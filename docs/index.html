@@ -167,12 +167,12 @@
     </section>
 
     <div class="chips">
-      <button class="chip" data-fill="Text ">WhatsApp</button>
-      <button class="chip" data-fill="Call ">Call</button>
-      <button class="chip" data-fill="SMS ">SMS</button>
+      <button class="chip" data-fill="Text " data-hint="e.g. Text Mom hello">WhatsApp</button>
+      <button class="chip" data-fill="Call " data-hint="e.g. Call Mom">Call</button>
+      <button class="chip" data-fill="SMS " data-hint="e.g. SMS Mom hello">SMS</button>
       <button class="chip" data-prompt="Weather">Weather</button>
-      <button class="chip" data-fill="Play ">YouTube</button>
-      <button class="chip" data-fill="Maps ">Maps</button>
+      <button class="chip" data-fill="Play " data-hint="e.g. Play believer">YouTube</button>
+      <button class="chip" data-fill="Maps " data-hint="e.g. Maps nearest cafe">Maps</button>
       <button class="chip" data-prompt="Read my notes">Notes</button>
       <button class="chip" data-prompt="Timer for 5 minutes">5m Timer</button>
     </div>
@@ -345,22 +345,38 @@
     } catch (_) {}
   }
 
+  let chatHistory = [];
+
   async function askGemini(text) {
     const key = getKey();
-    if (!key) return null;
+    if (!key) return { ok: false, text: "Open Settings (gear icon) and paste your Gemini API key from your laptop's .env file." };
     const contacts = getContacts().map((c) => c.name).join(", ") || "none";
     const sys = `You are Nova, a concise mobile AI voice assistant. Current time: ${new Date().toLocaleString()}. Contacts: ${contacts}. Reply in 1-2 short plain sentences (no markdown or emojis).`;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(getModel())}:generateContent?key=${encodeURIComponent(key)}`;
+    const contents = [
+      ...chatHistory.slice(-6),
+      { role: "user", parts: [{ text }] },
+    ];
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: sys }] },
-        contents: [{ role: "user", parts: [{ text }] }],
+        contents,
       }),
     });
     const data = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+    if (!res.ok) {
+      const msg = data?.error?.message || `HTTP ${res.status}`;
+      return { ok: false, text: `Gemini error: ${msg}` };
+    }
+    const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (out) {
+      chatHistory.push({ role: "user", parts: [{ text }] });
+      chatHistory.push({ role: "model", parts: [{ text: out }] });
+      return { ok: true, text: out };
+    }
+    return { ok: false, text: "No reply received from Gemini." };
   }
 
   async function handleCommand(raw) {
@@ -445,9 +461,10 @@
     // Gemini AI Q&A
     else {
       try {
-        reply = (await askGemini(text)) || "Add your Gemini API key in Settings for full AI answers — or try Call, Text, SMS, Weather, Play, Maps, or Timer!";
-      } catch (_) {
-        reply = "Couldn't reach Gemini right now. Check your API key in Settings.";
+        const g = await askGemini(text);
+        reply = g.text;
+      } catch (err) {
+        reply = `Network error reaching Gemini: ${err.message || err}`;
       }
     }
 
@@ -464,18 +481,28 @@
   document.querySelectorAll(".chip").forEach((c) => {
     c.onclick = () => {
       if (c.dataset.prompt) handleCommand(c.dataset.prompt);
-      else { cmdInput.value = c.dataset.fill; cmdInput.focus(); }
+      else {
+        cmdInput.value = c.dataset.fill;
+        if (c.dataset.hint) cmdInput.placeholder = c.dataset.hint;
+        cmdInput.focus();
+      }
     };
   });
 
   // ── Live Mobile Voice (works on HTTPS!) ──────────────────
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let activeRec = null;
   function startVoice() {
-    if (!SR) { setStatus("idle", "Type below (voice not supported here)"); return; }
+    if (!SR) { setStatus("idle", "Type below (voice not supported in this browser)"); return; }
+    if (activeRec) {
+      try { activeRec.stop(); } catch (_) {}
+      return;
+    }
     const rec = new SR();
-    rec.lang = "en-US"; rec.interimResults = true;
+    activeRec = rec;
+    rec.lang = "en-US"; rec.interimResults = true; rec.maxAlternatives = 1;
     let finalText = "";
-    setStatus("listening", "Listening...");
+    setStatus("listening", "Listening... speak now");
     rec.onresult = (e) => {
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -484,12 +511,20 @@
       }
       statusEl.textContent = `"${(finalText + " " + interim).trim()}"`;
     };
-    rec.onerror = () => setStatus("idle", "Allow mic & try again");
+    rec.onerror = (e) => {
+      activeRec = null;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        setStatus("idle", "Allow Microphone permission in browser settings");
+      } else {
+        setStatus("idle", "Didn't catch that — tap mic to try again");
+      }
+    };
     rec.onend = () => {
+      activeRec = null;
       if (finalText.trim()) handleCommand(finalText.trim());
       else setStatus("idle");
     };
-    rec.start();
+    try { rec.start(); } catch (_) { activeRec = null; setStatus("idle"); }
   }
   document.getElementById("micBtn").onclick = startVoice;
   canvas.onclick = startVoice;
