@@ -699,13 +699,17 @@ class NovaWebApp:
                 data = self._read_json()
 
                 if self.path == "/api/mobile_command":
-                    result = app.mobile_brain.respond(str(data.get("text", "")))
+                    text = str(data.get("text", ""))
+                    log.info("HTTP /api/mobile_command: %r", text[:120])
+                    result = app.mobile_brain.respond(text)
                     self._send_json(result)
                     return
 
                 if self.path == "/api/send":
+                    text = str(data.get("text", ""))
+                    log.info("HTTP /api/send (remote=%s): %r", not self._is_direct_local(), text[:120])
                     app.voice.resume_wake()
-                    res = app._process_command_sync(str(data.get("text", "")))
+                    res = app._process_command_sync(text)
                     self._send_json(res)
                     return
 
@@ -776,6 +780,7 @@ class NovaWebApp:
                     return
 
                 if self.path == "/api/clear":
+                    log.info("HTTP /api/clear (remote=%s)", not self._is_direct_local())
                     app.brain.clear_history()
                     app.messages.clear()
                     app._add_welcome()

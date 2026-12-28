@@ -81,8 +81,11 @@
     color: var(--text);
     font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
     user-select: none;
+    -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
   }
+  input, textarea, .bubble { user-select: text; -webkit-user-select: text; }
+  button, input, .tile, .orb-stage { touch-action: manipulation; }
 
   /* ── Soft Pastel Aurora Backdrop on Crisp White ─────────── */
   .aurora {
@@ -704,6 +707,7 @@
     body[data-theme="obsidian"] .hud-card,
     body[data-theme="obsidian"] .tile { background: rgba(18, 25, 44, 0.93); }
     #bgCanvas { display: none; }
+    #cmdInput { font-size: 16px; }
   }
   @media (max-width: 420px) {
     .topbar { padding: 6px 8px 6px 10px; }
@@ -731,6 +735,9 @@
     .shell { gap: 6px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
     .chat { min-height: 60px; }
   }
+  body.kbd-open .hud-strip, body.kbd-open .hero, body.kbd-open .tiles { display: none; }
+  body.kbd-open .shell { gap: 6px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
+  body.kbd-open .chat { min-height: 60px; }
 </style>
 </head>
 <body data-state="idle" data-theme="pearl">
@@ -840,9 +847,9 @@
     </div>
 
     <!-- Composer -->
-    <form class="composer" id="cmdForm" action="javascript:void(0)" autocomplete="off">
+    <form class="composer" id="cmdForm" autocomplete="off">
       <input id="cmdInput" type="text" placeholder="Ask Nova anything..." autocomplete="off" enterkeyhint="send" />
-      <button class="send-btn" id="sendBtn" type="submit" title="Send">
+      <button class="send-btn" id="sendBtn" type="button" title="Send">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       </button>
       <button class="mic-btn" id="micBtn" type="button" title="Speak (Ctrl+Space)">
@@ -1429,14 +1436,15 @@
 
   const isRemotePwa = location.hostname.endsWith("github.io") || location.protocol === "file:";
   const TUNNEL_SOURCES = [
-    "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
     "https://raw.githubusercontent.com/abddeveloper-hub/nova-assistance/main/docs/tunnel.json",
     "./tunnel.json",
+    "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
   ];
   const qp = new URLSearchParams(window.location.search);
   if (qp.get("pin")) localStorage.setItem("nova_pin", qp.get("pin").trim());
-  let novaPin = localStorage.getItem("nova_pin") || "";
-  let remoteBase = (localStorage.getItem("nova_remote_url") || "").replace(/\/+$/, "");
+  let novaPin = localStorage.getItem("nova_pin") || localStorage.getItem("nova_mobile_pin") || "";
+  if (novaPin && !localStorage.getItem("nova_pin")) localStorage.setItem("nova_pin", novaPin);
+  let remoteBase = (localStorage.getItem("nova_remote_url") || localStorage.getItem("nova_mobile_laptop_url") || "").replace(/\/+$/, "");
 
   async function pollHud() {
     if (document.hidden) return;
@@ -1629,46 +1637,55 @@
     }
   }
 
+  let connectingPromise = null;
   async function ensureRemoteConnection(activate = false) {
     if (!isRemotePwa) return true;
     if (!novaPin) {
       document.getElementById("pinOverlay").classList.add("open");
       return false;
     }
-    const fireActivate = (base) => {
-      if (!activate || !base) return;
-      fetch(`${base}/api/laptop_power`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
-        body: JSON.stringify({ active: true, open_ui: true }),
-      }).catch(() => {});
-    };
-    if (remoteBase) {
-      const chk = await probeEndpoint(remoteBase, novaPin);
-      if (chk && chk.authorized) {
-        fireActivate(remoteBase);
-        return true;
+    if (connectingPromise) return connectingPromise;
+    connectingPromise = (async () => {
+      const fireActivate = (base) => {
+        if (!activate || !base) return;
+        fetch(`${base}/api/laptop_power`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
+          body: JSON.stringify({ active: true, open_ui: true }),
+        }).catch(() => {});
+      };
+      if (remoteBase) {
+        const chk = await probeEndpoint(remoteBase, novaPin);
+        if (chk && chk.authorized) {
+          fireActivate(remoteBase);
+          return true;
+        }
+        if (chk && !chk.authorized) {
+          document.getElementById("pinOverlay").classList.add("open");
+          return false;
+        }
       }
-      if (chk && !chk.authorized) {
-        document.getElementById("pinOverlay").classList.add("open");
-        return false;
+      const candidates = await discoverTunnelUrls(novaPin);
+      for (const cand of candidates) {
+        const chk = await probeEndpoint(cand, novaPin);
+        if (chk && chk.authorized) {
+          remoteBase = cand;
+          localStorage.setItem("nova_remote_url", cand);
+          fireActivate(remoteBase);
+          return true;
+        }
+        if (chk && !chk.authorized) {
+          document.getElementById("pinOverlay").classList.add("open");
+          return false;
+        }
       }
+      return false;
+    })();
+    try {
+      return await connectingPromise;
+    } finally {
+      connectingPromise = null;
     }
-    const candidates = await discoverTunnelUrls(novaPin);
-    for (const cand of candidates) {
-      const chk = await probeEndpoint(cand, novaPin);
-      if (chk && chk.authorized) {
-        remoteBase = cand;
-        localStorage.setItem("nova_remote_url", cand);
-        fireActivate(remoteBase);
-        return true;
-      }
-      if (chk && !chk.authorized) {
-        document.getElementById("pinOverlay").classList.add("open");
-        return false;
-      }
-    }
-    return false;
   }
 
   function apiUrl(path) {
@@ -1865,11 +1882,31 @@
   }
 
   let hasLocalActivity = false;
-  document.getElementById("cmdForm").onsubmit = (e) => {
-    e.preventDefault();
+  let lastSubmitTs = 0;
+  function submitComposer() {
+    const now = Date.now();
+    if (now - lastSubmitTs < 180) return;
+    lastSubmitTs = now;
     hasLocalActivity = true;
     sendText(cmdInput.value);
-  };
+  }
+  document.getElementById("cmdForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitComposer();
+  });
+  document.getElementById("sendBtn").addEventListener("click", (e) => {
+    e.preventDefault();
+    submitComposer();
+  });
+  if (window.visualViewport) {
+    const updateKbd = () => {
+      const vv = window.visualViewport;
+      const open = isMobileDevice && vv.height < window.screen.height * 0.72 && vv.height < 620;
+      document.body.classList.toggle("kbd-open", open);
+      if (open) chatEl.scrollTop = chatEl.scrollHeight;
+    };
+    window.visualViewport.addEventListener("resize", updateKbd);
+  }
   cmdInput.addEventListener("keydown", (e) => {
     if (e.key === "ArrowUp" && cmdHistory.length) {
       e.preventDefault();
@@ -1998,7 +2035,7 @@
       return;
     }
     if (recBusy && activeRec) { try { activeRec.stop(); } catch (_) {} return; }
-    if (greet) playChime();
+    if (greet && !isMobileDevice && !isRemotePwa) playChime();
     recBusy = true;
     const syncLocalWake = !isRemotePwa && targetMode === "laptop";
     if (syncLocalWake) post("/api/voice_pause").catch(() => {});
@@ -2349,7 +2386,16 @@
 
   // ── PWA Service Worker & Native Install Prompt ───────────
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
+    let reloadingSw = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloadingSw || sessionStorage.getItem("nova_sw_reloaded")) return;
+      reloadingSw = true;
+      sessionStorage.setItem("nova_sw_reloaded", "1");
+      location.reload();
+    });
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => { try { reg.update(); } catch (_) {} })
+      .catch(() => {});
   }
   let deferredInstallPrompt = null;
   const installAppBtn = document.getElementById("installAppBtn");

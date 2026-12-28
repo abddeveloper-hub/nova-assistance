@@ -1,6 +1,5 @@
-const CACHE_NAME = "nova-pwa-v4";
-const APP_SHELL = [
-  "./",
+const CACHE_NAME = "nova-pwa-v5";
+const STATIC_ASSETS = [
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",
@@ -10,22 +9,26 @@ const APP_SHELL = [
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", (event) => {
-  const url = event.request.url;
+  const req = event.request;
+  const url = req.url;
+  const accept = req.headers.get("accept") || "";
   if (
-    event.request.method !== "GET" ||
+    req.method !== "GET" ||
+    req.mode === "navigate" ||
+    accept.includes("text/html") ||
     url.includes("/api/") ||
     url.includes("tunnel.json") ||
     url.includes("trycloudflare.com") ||
@@ -36,14 +39,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+          caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(req))
   );
 });
