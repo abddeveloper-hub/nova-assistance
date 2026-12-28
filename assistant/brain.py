@@ -620,7 +620,9 @@ class AssistantBrain:
             "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
             "Never give up or say you cannot do something if ANY of your tools can fulfill the intent directly or partially. "
             "For multi-part commands, chain multiple tools together in sequence. "
-            "Always interpret casual, natural speech generously and pick the closest tool: "
+            "When the user says 'open <app>' or 'launch <app>' (without asking to search the web), ALWAYS use open_app (NEVER web_search!). "
+            "Never call web_search just because an app name sounds like a brand (e.g. Photoshop, Instagram, Pinterest, ChatGPT, Gemini, Word, VN) — use open_app! "
+            "For Instagram: only call web_search(site='instagram') if the user gave an explicit profile @username or search topic (never pass random words like 'hi' to instagram). "
             "'insta' -> instagram, 'yt' -> youtube, 'photoshop'/'word'/'excel'/'vn'/'snipping tool'/'xbox'/'myasus' -> open_app. "
             "'wifi settings'/'bluetooth settings'/'update windows' -> open_windows_setting. "
             "'how much storage left'/'pc info' -> get_pc_info. "
@@ -734,9 +736,12 @@ class AssistantBrain:
         m = re.match(r"^open\s+(downloads|documents|desktop|pictures|music|videos|screenshots)(?:\s+folder)?$", low)
         if m:
             return BrainReply(self.executor.execute("open_folder", {"folder_name": m.group(1)})["message"])
-        m = re.match(r"^open\s+(chrome|google chrome|edge|whatsapp|whats|notepad|calculator|calc|spotify|vs code|vscode|settings|camera|explorer|files|phone link|youtube|yt|instagram|insta|linkedin|gemini|chatgpt|gmail)$", low)
+        m = re.match(r"^(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+app)?$", low)
         if m:
-            return BrainReply(self.executor.execute("open_app", {"app_name": m.group(1)})["message"])
+            app_q = m.group(1).strip()
+            # Skip fast-path for websites with dots or WhatsApp chat phrases ("open rahul on whatsapp")
+            if "." not in app_q and " on whatsapp" not in app_q and "search " not in app_q and "folder" not in app_q:
+                return BrainReply(self.executor.execute("open_app", {"app_name": app_q})["message"])
         return None
 
     def _respond_gemini(self, user_text: str) -> BrainReply:

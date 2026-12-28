@@ -614,18 +614,19 @@ class ActionExecutor:
 
     def _tool_open_app(self, app_name: str) -> dict:
         key = app_name.strip().lower()
-        target = APP_MAP.get(key)
+
+        # 1. Exact built-in desktop executables & system URIs (WhatsApp, Calc, Notepad, Chrome, Edge, Settings...)
+        desktop_first = {k: v for k, v in APP_MAP.items() if v[0] != "url"}
+        target = desktop_first.get(key)
         if not target:
-            for k, v in APP_MAP.items():
+            for k, v in desktop_first.items():
                 if k == key or (len(key) >= 4 and (k in key or key in k)):
                     target = v
                     break
 
         if target:
             kind, value = target
-            if kind == "url":
-                webbrowser.open(value)
-            elif kind == "uri":
+            if kind == "uri":
                 os.startfile(value)  # type: ignore[attr-defined]
             elif kind == "path":
                 chosen = next((p for p in value if os.path.exists(p)), value[-1])
@@ -637,13 +638,13 @@ class ActionExecutor:
                 subprocess.Popen(["cmd", "/c", "start", "", value], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return {"ok": True, "message": f"Opening {app_name}."}
 
-        # Search Windows Start Menu .lnk shortcuts
+        # 2. Search installed Windows Start Menu .lnk shortcuts FIRST (Word, Photoshop, VN, Git, etc.)
         shortcut = _scan_start_menu_shortcuts(app_name)
         if shortcut is not None:
             os.startfile(str(shortcut))  # type: ignore[attr-defined]
             return {"ok": True, "message": f"Opening {shortcut.stem}."}
 
-        # Search ALL Microsoft Store / UWP / PWA apps via shell:AppsFolder
+        # 3. Search ALL Microsoft Store / UWP / PWA desktop apps (Instagram, Pinterest, ChatGPT, MyASUS, Snipping Tool...)
         uwp = _find_uwp_app_id(app_name)
         if uwp is not None:
             uwp_name, app_id = uwp
@@ -655,9 +656,15 @@ class ActionExecutor:
             )
             return {"ok": True, "message": f"Opening {uwp_name}."}
 
+        # 4. Fallback to web URLs (YouTube, Gmail, Instagram web, etc.) only if no desktop app matched
+        url_target = APP_MAP.get(key)
+        if url_target and url_target[0] == "url":
+            webbrowser.open(url_target[1])
+            return {"ok": True, "message": f"Opening {app_name} in browser."}
+
         try:
             subprocess.Popen(["cmd", "/c", "start", "", app_name], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return {"ok": True, "message": f"Trying to open {app_name}."}
+            return {"ok": True, "message": f"Opening {app_name}."}
         except Exception as exc:
             return {"ok": False, "error": f"Could not open {app_name}: {exc}"}
 
@@ -723,9 +730,14 @@ class ActionExecutor:
         if s in {"youtube", "yt"}:
             url = f"https://www.youtube.com/results?search_query={enc}"
         elif s in {"instagram", "ig", "insta"}:
-            handle = re.sub(r"[^a-zA-Z0-9._]", "", q.lstrip("@"))
-            if handle and " " not in q:
-                url = f"https://www.instagram.com/{handle}/"
+            ql = q.lower()
+            if not q or ql in {"instagram", "insta", "ig", "home", "feed"}:
+                url = "https://www.instagram.com/"
+            elif ql in {"dm", "dms", "messages", "inbox", "chat"}:
+                url = "https://www.instagram.com/direct/inbox/"
+            elif q.startswith("@") or (" " not in q and len(q) >= 3):
+                handle = re.sub(r"[^a-zA-Z0-9._]", "", q.lstrip("@"))
+                url = f"https://www.instagram.com/{handle}/" if handle else "https://www.instagram.com/"
             else:
                 url = f"https://www.google.com/search?q={urllib.parse.quote_plus('site:instagram.com ' + q)}"
         elif s == "amazon":
