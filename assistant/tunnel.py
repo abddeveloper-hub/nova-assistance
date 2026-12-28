@@ -126,7 +126,10 @@ class TunnelManager:
             _git_no_window("add", rel, timeout=10)
             c = _git_no_window("commit", "--only", rel, "-m", "chore: sync encrypted tunnel link", timeout=15)
             if c.returncode == 0 or "nothing to commit" in (c.stdout + c.stderr).lower():
-                p = _git_no_window("push", "origin", "main", timeout=25)
+                p = _git_no_window("push", "origin", "main", timeout=45)
+                if p.returncode != 0:
+                    _git_no_window("pull", "--rebase", "--autostash", "origin", "main", timeout=30)
+                    p = _git_no_window("push", "origin", "main", timeout=45)
                 if p.returncode == 0:
                     log.info("Synced encrypted tunnel pointer to GitHub for %s", url)
                 else:
@@ -144,6 +147,11 @@ class TunnelManager:
         while not self._stop_event.is_set():
             self.last_error = ""
             try:
+                subprocess.run(
+                    ["taskkill", "/F", "/IM", "cloudflared.exe"],
+                    capture_output=True,
+                    creationflags=_CREATE_NO_WINDOW,
+                )
                 proc = subprocess.Popen(
                     [exe, "tunnel", "--url", f"http://127.0.0.1:{self._port}"],
                     stdout=subprocess.PIPE,
