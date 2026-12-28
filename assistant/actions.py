@@ -810,18 +810,30 @@ class ActionExecutor:
         return q.lstrip("@").strip()
 
     @staticmethod
-    def _find_instagram_pwa_window():
-        """Return a pywinauto window wrapper for the Instagram desktop PWA (excluding regular browser tabs)."""
-        from pywinauto import Desktop
-
+    def _find_instagram_pwa_hwnd() -> Optional[int]:
+        """Find the HWND of the Instagram desktop PWA via fast Win32 EnumWindows (0.002s)."""
+        user32 = ctypes.windll.user32
         browser_suffixes = ("- google chrome", "- microsoft edge", "- brave", "- mozilla firefox", "- opera")
-        for w in Desktop(backend="uia").windows(title_re=r".*Instagram.*"):
-            title = (w.window_text() or "").strip()
-            tl = title.lower()
-            if not title or any(suf in tl for suf in browser_suffixes):
-                continue
-            return w
-        return None
+        found: Optional[int] = None
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(hwnd, _lparam):
+            nonlocal found
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            tl = buf.value.strip().lower()
+            if "instagram" in tl and not any(suf in tl for suf in browser_suffixes):
+                found = int(hwnd)
+                return False
+            return True
+
+        user32.EnumWindows(_cb, 0)
+        return found
 
     def _open_in_instagram_app(self, query: str) -> Optional[dict]:
         """Navigate or search directly inside the Instagram Windows desktop app instead of opening Chrome."""
@@ -832,43 +844,44 @@ class ActionExecutor:
         ql = clean_q.lower()
 
         try:
-            win = self._find_instagram_pwa_window()
-            if win is None:
+            user32 = ctypes.windll.user32
+            hwnd = self._find_instagram_pwa_hwnd()
+            if hwnd is None:
                 uwp = _find_uwp_app_id("instagram")
                 if uwp is None:
                     return None
                 subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{uwp[1]}"])
-                deadline = time.time() + 7.0
+                deadline = time.time() + 10.0
                 while time.time() < deadline:
-                    win = self._find_instagram_pwa_window()
-                    if win is not None:
+                    hwnd = self._find_instagram_pwa_hwnd()
+                    if hwnd is not None:
                         break
-                    time.sleep(0.35)
-                if win is None:
+                    time.sleep(0.3)
+                if hwnd is None:
                     return None
-                time.sleep(1.2)
+                time.sleep(1.5)
 
-            hwnd = win.handle
-            try:
-                ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE if minimized
-            except Exception:
-                pass
-            try:
-                win.set_focus()
-            except Exception:
-                try:
-                    ctypes.windll.user32.SetForegroundWindow(hwnd)
-                except Exception:
-                    pass
-            time.sleep(0.25)
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE so Edge PWA wakes up UIA Document
+                time.sleep(0.6)
 
             spec = Desktop(backend="uia").window(handle=hwnd)
+            try:
+                spec.set_focus()
+            except Exception:
+                try:
+                    user32.SetForegroundWindow(hwnd)
+                except Exception:
+                    pass
+            time.sleep(0.2)
+
             doc = spec.child_window(control_type="Document")
+            doc.wait("exists", timeout=6.0)
 
             def _invoke_nav(title_pattern: str) -> bool:
                 try:
                     link = doc.child_window(title_re=title_pattern, control_type="Hyperlink")
-                    if link.exists(timeout=1.5):
+                    if link.exists(timeout=2.0):
                         ctrl = link.wrapper_object()
                         try:
                             ctrl.invoke()
@@ -897,12 +910,20 @@ class ActionExecutor:
             if not edit_spec.exists(timeout=0.35):
                 if not _invoke_nav(r"^Search$"):
                     return None
-                edit_spec.wait("exists", timeout=6.0)
+                if not edit_spec.exists(timeout=2.5):
+                    # Retry with direct click_input in case DOM ignored UIA invoke
+                    try:
+                        link = doc.child_window(title_re=r"^Search$", control_type="Hyperlink")
+                        if link.exists(timeout=1.0):
+                            link.wrapper_object().click_input()
+                    except Exception:
+                        pass
+                edit_spec.wait("exists", timeout=5.0)
 
             edit_ctrl = edit_spec.wrapper_object()
             edit_rect = edit_ctrl.rectangle()
             edit_ctrl.click_input()
-            time.sleep(0.12)
+            time.sleep(0.1)
             pyautogui.FAILSAFE = False
             pyautogui.hotkey("ctrl", "a")
             pyautogui.press("backspace")
@@ -915,30 +936,35 @@ class ActionExecutor:
                 pyautogui.hotkey("ctrl", "v")
 
             # Wait for dropdown results directly beneath the Search input
-            time.sleep(1.0)
+            time.sleep(1.1)
             q_tokens = [t for t in re.split(r"[\s._]+", ql) if len(t) >= 2]
             best_ctrl = None
             best_label = ""
             best_score = -10**9
 
-            deadline = time.time() + 2.5
+            # Find the shallowest ancestor containing both Search input and result links
+            deadline = time.time() + 3.0
             while time.time() < deadline:
                 try:
-                    panel = edit_ctrl.parent().parent()
+                    anc = edit_ctrl.parent()
                     candidates = []
-                    for c in panel.descendants():
-                        if c.element_info.control_type != "Hyperlink":
-                            continue
-                        txt = (c.window_text() or "").strip()
-                        if not txt or txt.lower() in {"clear", "clear all"}:
-                            continue
-                        r = c.rectangle()
-                        if (
-                            r.left >= edit_rect.left - 100
-                            and r.right <= edit_rect.right + 100
-                            and edit_rect.bottom + 5 < r.top < edit_rect.bottom + 550
-                        ):
-                            candidates.append((c, txt, r))
+                    for _ in range(4):
+                        anc = anc.parent()
+                        if anc is None:
+                            break
+                        for c in anc.descendants(control_type="Hyperlink"):
+                            txt = (c.window_text() or "").strip()
+                            if not txt or txt.lower() in {"clear", "clear all"}:
+                                continue
+                            r = c.rectangle()
+                            if (
+                                r.left >= edit_rect.left - 120
+                                and r.right <= edit_rect.right + 120
+                                and edit_rect.bottom + 5 < r.top < edit_rect.bottom + 550
+                            ):
+                                candidates.append((c, txt, r))
+                        if candidates:
+                            break
                     if candidates:
                         for c, txt, r in candidates:
                             tl = txt.lower()
