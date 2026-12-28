@@ -24,14 +24,19 @@ class MobileBrain:
     def __init__(self, settings: Settings, contacts: ContactsStore) -> None:
         self.settings = settings
         self.contacts = contacts
+        self._client = None
+        self._tool = None
 
     def _get_client(self):
         if not self.settings.gemini_api_key:
             return None
+        if self._client is not None:
+            return self._client
         try:
             from google import genai
 
-            return genai.Client(api_key=self.settings.gemini_api_key)
+            self._client = genai.Client(api_key=self.settings.gemini_api_key)
+            return self._client
         except Exception as exc:
             log.warning("Mobile Gemini init failed: %s", exc)
             return None
@@ -263,30 +268,25 @@ class MobileBrain:
                     "Keep replies short (1-2 sentences, no markdown or emojis). "
                     "Use phone_whatsapp, phone_call, phone_sms, phone_youtube, phone_maps, phone_search, phone_open_url, phone_timer, add_note, list_notes."
                 )
-                tool = self._build_tools()
-                config = types.GenerateContentConfig(
+                if self._tool is None:
+                    self._tool = self._build_tools()
+                cfg_kwargs = dict(
                     system_instruction=sys_prompt,
-                    tools=[tool],
+                    tools=[self._tool],
                     automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-                    temperature=0.4,
+                    temperature=0.3,
                 )
+                if "3." in (self.settings.gemini_model or ""):
+                    cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+                config = types.GenerateContentConfig(**cfg_kwargs)
                 contents = [types.Content(role="user", parts=[types.Part.from_text(text=clean)])]
                 resp = client.models.generate_content(model=self.settings.gemini_model, contents=contents, config=config)
 
-                action_out: Optional[dict] = None
                 calls = resp.function_calls or []
                 if calls:
                     call = calls[0]
                     result, action_out = self._exec_mobile_tool(call.name, dict(call.args or {}))
-                    contents.append(resp.candidates[0].content)
-                    contents.append(
-                        types.Content(
-                            role="user",
-                            parts=[types.Part.from_function_response(name=call.name, response=result)],
-                        )
-                    )
-                    resp2 = client.models.generate_content(model=self.settings.gemini_model, contents=contents, config=config)
-                    reply = (resp2.text or result.get("message") or "Done.").strip()
+                    reply = (result.get("message") or result.get("error") or "Done.").strip()
                     return {"reply": reply, "action": action_out}
                 return {"reply": (resp.text or "Done.").strip(), "action": None}
             except Exception as exc:
