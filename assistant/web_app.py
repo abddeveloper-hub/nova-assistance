@@ -10,6 +10,7 @@ import queue
 import secrets
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -23,7 +24,7 @@ from .brain import AssistantBrain, BrainReply
 from .config import ContactsStore, Settings
 from .logger import get_logger
 from .mobile_brain import MobileBrain
-from .tray import NovaTray
+from .tunnel import TrayController, TunnelManager
 from .voice import VoiceEngine
 from .voice_id import VoiceprintStore
 
@@ -72,47 +73,6 @@ def _get_lan_ip() -> str:
 
 def _is_loopback(ip: str) -> bool:
     return ip in {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
-
-
-def _get_tailscale_ip() -> str:
-    """Return this PC's Tailscale IPv4 address if Tailscale is installed & connected."""
-    try:
-        import psutil
-
-        for iface, addrs in psutil.net_if_addrs().items():
-            is_ts_iface = "tailscale" in iface.lower()
-            for a in addrs:
-                if int(getattr(a, "family", 0)) == int(socket.AF_INET):
-                    ip = (a.address or "").strip()
-                    parts = ip.split(".")
-                    if len(parts) == 4 and parts[0] == "100":
-                        second = int(parts[1])
-                        if is_ts_iface or 64 <= second <= 127:
-                            return ip
-    except Exception:
-        pass
-
-    candidates = [
-        "tailscale",
-        r"C:\Program Files\Tailscale\tailscale.exe",
-        r"C:\Program Files (x86)\Tailscale\tailscale.exe",
-    ]
-    creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    for exe in candidates:
-        try:
-            out = subprocess.check_output(
-                [exe, "ip", "-4"],
-                stderr=subprocess.DEVNULL,
-                timeout=5,
-                creationflags=creation,
-            ).decode("utf-8", errors="ignore").strip()
-            for line in out.splitlines():
-                ip = line.strip()
-                if ip and re.match(r"^\d+\.\d+\.\d+\.\d+$", ip):
-                    return ip
-        except Exception:
-            continue
-    return ""
 
 
 def _pick_free_port(preferred: int = FIXED_UI_PORT, bind_host: str = "127.0.0.1") -> int:
@@ -222,9 +182,9 @@ def _focus_nova_window(title_hint: str) -> bool:
 
 
 class NovaWebApp:
-    """Runs the local UI server, global hotkey, voice engine, tray icon, and floating app window."""
+    """Runs the local UI server, global hotkey, voice engine, and opens the floating app window."""
 
-    def __init__(self, standby: bool = False) -> None:
+    def __init__(self) -> None:
         self.settings = Settings.load()
         if not self.settings.remote_pin:
             pin = f"{secrets.randbelow(900000) + 100000}"
@@ -236,9 +196,7 @@ class NovaWebApp:
         self.brain = AssistantBrain(self.settings, self.executor)
         self.mobile_brain = MobileBrain(self.settings, self.contacts)
         self._lan_ip = _get_lan_ip()
-        self._ts_ip_cache: tuple[float, str] = (0.0, "")
         self._port = FIXED_UI_PORT
-        self.standby = standby
         self.hub = EventHub()
         self.messages: List[dict] = []
         self._msg_seq = 0
@@ -246,13 +204,28 @@ class NovaWebApp:
         self._hotkey_registered = False
         self._stop_event = threading.Event()
         self._browser_proc: Optional[subprocess.Popen] = None
-        self._server: Optional[QuietHTTPServer] = None
-        self.tray: Optional[NovaTray] = None
         self._url: Optional[str] = None
         self._open_lock = threading.Lock()
         self._last_open_ts = 0.0
         self._last_listen_ts = 0.0
         self._voice_gen = 0
+        self._server = None
+        self._laptop_active = bool(self.settings.wake_word_enabled)
+
+        self.tunnel = TunnelManager(
+            port=self._port,
+            pin_getter=lambda: self.settings.remote_pin,
+            on_url=lambda _url: self.tray.refresh() if hasattr(self, "tray") else None,
+        )
+        self.tray = TrayController(
+            assistant_name=self.settings.assistant_name,
+            is_active=lambda: self._laptop_active,
+            get_tunnel_url=lambda: self.tunnel.url,
+            on_open_ui=self._bring_window_to_front_or_open,
+            on_toggle_active=lambda: self._set_laptop_power(not self._laptop_active, open_ui=False),
+            on_restart_tunnel=self.tunnel.restart,
+            on_quit=self._quit_app,
+        )
 
         self.voice = VoiceEngine(
             self.settings,
@@ -265,39 +238,8 @@ class NovaWebApp:
 
         self._add_welcome()
         self._register_hotkey()
-        if self.settings.wake_word_enabled and not self.standby:
+        if self.settings.wake_word_enabled:
             self.voice.start_wake_listener()
-
-    @property
-    def tailscale_url(self) -> str:
-        now = time.time()
-        ts, cached = self._ts_ip_cache
-        if now - ts > 10.0:
-            cached = _get_tailscale_ip()
-            self._ts_ip_cache = (now, cached)
-        return f"http://{cached}:{self._port}" if cached else ""
-
-    def set_standby(self, standby: bool, open_ui: bool = False) -> None:
-        self.standby = standby
-        if standby:
-            self.voice.set_wake_enabled(False)
-            self._push_state("idle", "Standby mode • Tap Start to wake")
-        else:
-            if self.settings.wake_word_enabled:
-                self.voice.set_wake_enabled(True)
-            if open_ui:
-                self._bring_window_to_front_or_open()
-            self._push_state("idle")
-        self.hub.publish({"type": "header", "data": self._header_state()})
-        if self.tray:
-            self.tray.refresh()
-
-    def shutdown(self) -> None:
-        self._stop_event.set()
-        if self._server is not None:
-            threading.Thread(target=self._server.shutdown, daemon=True).start()
-        if self.tray is not None:
-            self.tray.stop()
 
     def _add_welcome(self) -> None:
         if self.brain.is_gemini_ready:
@@ -312,18 +254,34 @@ class NovaWebApp:
             )
         self.messages.append({"role": "assistant", "text": msg})
 
+    def _set_laptop_power(self, active: bool, open_ui: bool = False) -> None:
+        self._laptop_active = bool(active)
+        self.voice.set_wake_enabled(self._laptop_active)
+        self.settings.wake_word_enabled = self._laptop_active
+        self.settings.save_key("WAKE_WORD_ENABLED", "true" if self._laptop_active else "false")
+        if self._laptop_active and open_ui:
+            threading.Thread(target=self._bring_window_to_front_or_open, daemon=True).start()
+        self.tray.refresh()
+        header = self._header_state()
+        self.hub.publish({"type": "header", "data": header})
+
+    def _quit_app(self) -> None:
+        self._stop_event.set()
+        if self._server is not None:
+            threading.Thread(target=self._server.shutdown, daemon=True).start()
+
     def _header_state(self) -> dict:
         return {
             "assistant_name": self.settings.assistant_name,
             "gemini_ready": self.brain.is_gemini_ready,
             "wake_word_enabled": self.settings.wake_word_enabled,
+            "laptop_active": self._laptop_active,
+            "tunnel_url": self.tunnel.url,
             "tts_enabled": self.settings.tts_enabled,
             "voice_lock_enabled": self.settings.voice_lock_enabled and self.voiceprint.is_enrolled,
             "voice_enrolled": self.voiceprint.is_enrolled,
             "wake_words": self.settings.wake_words,
             "hotkey": self.settings.hotkey,
-            "standby": self.standby,
-            "tailscale_url": self.tailscale_url,
         }
 
     def _push_message(self, role: str, text: str) -> dict:
@@ -469,9 +427,21 @@ class NovaWebApp:
             def log_message(self, format, *args):  # silence HTTP access logs
                 return
 
+            def _send_cors_headers(self) -> None:
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Nova-Pin")
+
+            def do_OPTIONS(self) -> None:
+                self.send_response(204)
+                self._send_cors_headers()
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
             def _send_json(self, payload: dict, status: int = 200) -> None:
                 body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 self.send_response(status)
+                self._send_cors_headers()
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
@@ -570,6 +540,7 @@ class NovaWebApp:
                         {
                             "remote_enabled": app.settings.remote_enabled,
                             "lan_url": f"http://{app._lan_ip}:{app._port}",
+                            "tunnel_url": app.tunnel.url,
                             "pin": app.settings.remote_pin,
                         }
                     )
@@ -623,6 +594,7 @@ class NovaWebApp:
                     img.save(buf, format="JPEG", quality=70)
                     raw = buf.getvalue()
                     self.send_response(200)
+                    self._send_cors_headers()
                     self.send_header("Content-Type", "image/jpeg")
                     self.send_header("Content-Length", str(len(raw)))
                     self.send_header("Cache-Control", "no-store")
@@ -665,8 +637,6 @@ class NovaWebApp:
                             "remote_enabled": s.remote_enabled,
                             "remote_pin": s.remote_pin,
                             "lan_url": f"http://{app._lan_ip}:{app._port}",
-                            "tailscale_url": app.tailscale_url,
-                            "standby": app.standby,
                         }
                     )
                     return
@@ -708,18 +678,9 @@ class NovaWebApp:
                     return
 
                 if self.path == "/api/send":
-                    if app.standby:
-                        app.set_standby(False, open_ui=False)
                     app.voice.resume_wake()
                     res = app._process_command_sync(str(data.get("text", "")))
                     self._send_json(res)
-                    return
-
-                if self.path == "/api/power_mode":
-                    active = bool(data.get("active", True))
-                    open_ui = bool(data.get("open_ui", False))
-                    app.set_standby(not active, open_ui=open_ui)
-                    self._send_json({"ok": True, "standby": app.standby, "header": app._header_state()})
                     return
 
                 if self.path == "/api/listen":
@@ -751,6 +712,20 @@ class NovaWebApp:
                         daemon=True,
                     ).start()
                     self._send_json({"ok": True})
+                    return
+
+                if self.path == "/api/laptop_power":
+                    active = bool(data.get("active", True))
+                    open_ui = bool(data.get("open_ui", False))
+                    app._set_laptop_power(active, open_ui=open_ui)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "active": app._laptop_active,
+                            "tunnel_url": app.tunnel.url,
+                            "lan_url": f"http://{app._lan_ip}:{app._port}",
+                        }
+                    )
                     return
 
                 if self.path == "/api/toggle_wake":
@@ -912,20 +887,21 @@ class NovaWebApp:
         bind_host = "0.0.0.0" if self.settings.remote_enabled else "127.0.0.1"
         port = _pick_free_port(bind_host=bind_host)
         self._port = port
+        self.tunnel._port = port
         server = QuietHTTPServer((bind_host, port), self._make_handler())
         self._server = server
         self._url = f"http://127.0.0.1:{port}/"
-        self.tray = NovaTray(self)
-        self.tray.start()
+        if self.settings.remote_enabled and "--no-tunnel" not in sys.argv:
+            self.tunnel.start()
+        if "--no-tray" not in sys.argv:
+            self.tray.start()
         if self.settings.remote_enabled:
-            ts_info = f" | Tailscale: {self.tailscale_url}" if self.tailscale_url else ""
             log.info(
-                "Nova UI server running locally at %s and on Wi-Fi at http://%s:%d (PIN=%s)%s",
+                "Nova UI server running locally at %s and on Wi-Fi at http://%s:%d (PIN=%s)",
                 self._url,
                 self._lan_ip,
                 port,
                 self.settings.remote_pin,
-                ts_info,
             )
         else:
             log.info("Nova UI server running at %s", self._url)
@@ -939,9 +915,9 @@ class NovaWebApp:
             pass
         finally:
             self._stop_event.set()
+            self.tunnel.stop()
+            self.tray.stop()
             self.voice.stop()
-            if self.tray is not None:
-                self.tray.stop()
             server.server_close()
             try:
                 import keyboard
