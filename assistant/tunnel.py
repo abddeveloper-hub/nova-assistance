@@ -96,46 +96,11 @@ class TunnelManager:
             self._watchdog_thread = threading.Thread(target=self._watchdog_loop, daemon=True)
             self._watchdog_thread.start()
 
-    def _wait_for_doh(self, url: str, timeout_sec: float = 70.0) -> bool:
-        """Wait for initial DNS propagation BEFORE querying DoH so 1.1.1.1 doesn't negative-cache NXDOMAIN (60s TTL)."""
-        host = urllib.parse.urlparse(url).hostname or ""
-        if not host:
-            return False
-        # Give Cloudflare ~10s to publish the quick-tunnel DNS record before the first lookup
-        if self._stop_event.wait(10.0) or url != self.url:
-            return False
-        resolvers = (
-            f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A",
-            f"https://dns.google/resolve?name={urllib.parse.quote(host)}&type=A",
-        )
-        deadline = time.time() + timeout_sec
-        idx = 0
-        while time.time() < deadline and not self._stop_event.is_set() and url == self.url:
-            try:
-                doh_req = urllib.request.Request(
-                    resolvers[idx % len(resolvers)],
-                    headers={"Accept": "application/dns-json"},
-                )
-                with urllib.request.urlopen(doh_req, timeout=5) as resp:
-                    doh = json.loads(resp.read().decode("utf-8"))
-                if doh.get("Status") == 0 and doh.get("Answer"):
-                    return True
-            except Exception:
-                pass
-            idx += 1
-            if self._stop_event.wait(10.0):
-                return False
-        return False
-
-    def _verify_and_publish(self, url: str) -> None:
-        if not self._wait_for_doh(url, timeout_sec=70.0):
-            if url == self.url and not self._stop_event.is_set():
-                log.warning("New tunnel %s did not resolve on DoH (NXDOMAIN); restarting tunnel...", url)
-                self.url = ""
-                self.restart()
+    def _wait_and_publish(self, url: str) -> None:
+        # Wait briefly so cloudflared finishes edge registration without poisoning DoH negative cache.
+        if self._stop_event.wait(6.0) or url != self.url:
             return
-        if url == self.url and not self._stop_event.is_set():
-            self._publish_encrypted_url(url)
+        self._publish_encrypted_url(url)
 
     def _is_tunnel_healthy(self, url: str) -> Optional[bool]:
         """Return True if tunnel is healthy, False if Cloudflare expired/530/502 it, None if offline."""
@@ -181,7 +146,7 @@ class TunnelManager:
                     self.restart()
                 continue
             no_url_ticks = 0
-            if (now - self._url_ts) < 35.0:
+            if (now - self._url_ts) < 120.0:
                 fail_streak = 0
                 continue
             healthy = self._is_tunnel_healthy(self.url)
@@ -288,7 +253,7 @@ class TunnelManager:
                                 except Exception:
                                     pass
                             threading.Thread(
-                                target=self._verify_and_publish,
+                                target=self._wait_and_publish,
                                 args=(new_url,),
                                 daemon=True,
                             ).start()
