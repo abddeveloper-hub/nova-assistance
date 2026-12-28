@@ -1,4 +1,4 @@
-const CACHE_NAME = "nova-pwa-v9";
+const CACHE_NAME = "nova-pwa-v10";
 const STATIC_ASSETS = [
   "./manifest.json",
   "./icon.svg",
@@ -33,6 +33,8 @@ self.addEventListener("fetch", (event) => {
     url.includes("tunnel.json") ||
     url.includes("trycloudflare.com") ||
     url.includes("lhr.life") ||
+    url.includes("serveo.net") ||
+    url.includes("serveousercontent.com") ||
     url.includes("api.github.com") ||
     url.includes("raw.githubusercontent.com") ||
     url.includes("generativelanguage.googleapis.com")

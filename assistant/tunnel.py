@@ -27,6 +27,7 @@ MOBILE_PWA_URL = "https://abddeveloper-hub.github.io/nova-assistance/"
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TRYCLOUDFLARE_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com", re.IGNORECASE)
+_SERVEO_RE = re.compile(r"https://[a-z0-9.-]+\.(?:serveo\.net|serveousercontent\.com)", re.IGNORECASE)
 _LHR_RE = re.compile(r"https://[a-z0-9.-]+\.lhr\.life", re.IGNORECASE)
 
 
@@ -107,10 +108,19 @@ class TunnelManager:
             self._watchdog_thread.start()
 
     def _wait_and_publish(self, url: str) -> None:
-        # Wait briefly so cloudflared finishes edge registration before GitHub sync, without poisoning DoH early.
-        if self._stop_event.wait(8.0) or url != self.url:
-            return
-        if not self._stop_event.is_set():
+        if ".trycloudflare.com" in url:
+            if self._stop_event.wait(20.0) or url != self.url:
+                return
+            if self._is_tunnel_healthy(url) is False:
+                log.warning("Cloudflare tunnel %s failed DNS/health check; switching to serveo.net fallback...", url)
+                self._prefer_lhr_until = time.time() + 600.0
+                self.url = ""
+                self.restart()
+                return
+        else:
+            if self._stop_event.wait(2.5) or url != self.url:
+                return
+        if url == self.url and not self._stop_event.is_set():
             self._publish_encrypted_url(url)
 
     def _is_tunnel_healthy(self, url: str) -> Optional[bool]:
@@ -231,9 +241,9 @@ class TunnelManager:
 
         while not self._stop_event.is_set():
             self.last_error = ""
-            use_lhr = (not cf_exe) and bool(ssh_exe)
+            use_serveo = (not cf_exe) or (bool(ssh_exe) and time.time() < self._prefer_lhr_until)
             try:
-                if not use_lhr:
+                if not use_serveo:
                     subprocess.run(
                         ["taskkill", "/F", "/IM", "cloudflared.exe"],
                         capture_output=True,
@@ -278,38 +288,37 @@ class TunnelManager:
                             log.warning("Cloudflare: %s", line.strip()[:160])
                     proc.wait()
                 else:
-                    lhr_log = BASE_DIR / "logs" / "lhr_tunnel.log"
-                    lhr_log.parent.mkdir(parents=True, exist_ok=True)
-                    lhr_log.write_text("", encoding="utf-8")
+                    ssh_log = BASE_DIR / "logs" / "ssh_tunnel.log"
+                    ssh_log.parent.mkdir(parents=True, exist_ok=True)
+                    ssh_log.write_text("", encoding="utf-8")
                     cmd = [
                         ssh_exe,
                         "-T",
                         "-o", "StrictHostKeyChecking=no",
                         "-o", "UserKnownHostsFile=NUL",
                         "-o", "ServerAliveInterval=30",
-                        "-o", "ConnectTimeout=10",
+                        "-o", "ConnectTimeout=8",
                         "-o", "ExitOnForwardFailure=yes",
                         "-R", f"80:127.0.0.1:{self._port}",
-                        "nokey@localhost.run",
-                        "--", "--output", "json",
+                        "serveo.net",
                     ]
-                    with lhr_log.open("w", encoding="utf-8") as lhr_f:
+                    with ssh_log.open("w", encoding="utf-8") as ssh_f:
                         proc = subprocess.Popen(
                             cmd,
                             stdin=subprocess.DEVNULL,
-                            stdout=lhr_f,
+                            stdout=ssh_f,
                             stderr=subprocess.STDOUT,
                             creationflags=_CREATE_NO_WINDOW,
                         )
                         with self._lock:
                             self._proc = proc
-                        log.info("Started hidden localhost.run tunnel targeting 127.0.0.1:%d", self._port)
+                        log.info("Started hidden serveo.net tunnel targeting 127.0.0.1:%d", self._port)
                         while proc.poll() is None and not self._stop_event.is_set():
                             try:
-                                txt = lhr_log.read_text(encoding="utf-8", errors="replace")
+                                txt = ssh_log.read_text(encoding="utf-8", errors="replace")
                             except Exception:
                                 txt = ""
-                            m = _LHR_RE.search(txt)
+                            m = _SERVEO_RE.search(txt) or _LHR_RE.search(txt)
                             if m:
                                 new_url = m.group(0).rstrip("/")
                                 if new_url != self.url:
