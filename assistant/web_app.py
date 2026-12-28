@@ -478,6 +478,23 @@ class NovaWebApp:
                     self._send_json({"contacts": app.contacts.list_all()})
                     return
 
+                if route == "/api/live_screen":
+                    import io
+                    import pyautogui
+
+                    img = pyautogui.screenshot()
+                    img.thumbnail((1280, 1280))
+                    buf = io.BytesIO()
+                    img.save(buf, format="JPEG", quality=70)
+                    raw = buf.getvalue()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+
                 if route == "/api/hud":
                     import psutil
 

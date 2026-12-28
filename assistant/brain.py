@@ -267,6 +267,109 @@ def _build_gemini_tools():
             ),
         ),
         types.FunctionDeclaration(
+            name="move_item",
+            description="Move a file or folder between directories (e.g. desktop to documents).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "name": types.Schema(type=types.Type.STRING),
+                    "from_location": types.Schema(type=types.Type.STRING),
+                    "to_location": types.Schema(type=types.Type.STRING),
+                },
+                required=["name", "to_location"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="delete_to_trash",
+            description="Safely move a file or folder to the Windows Recycle Bin (never permanent delete).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "name": types.Schema(type=types.Type.STRING),
+                    "location": types.Schema(type=types.Type.STRING),
+                },
+                required=["name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="open_in_vscode",
+            description="Open a folder or project directly in VS Code.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "folder_name": types.Schema(type=types.Type.STRING),
+                    "location": types.Schema(type=types.Type.STRING),
+                },
+                required=["folder_name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="zip_folder",
+            description="Compress a folder into a .zip archive.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "folder_name": types.Schema(type=types.Type.STRING),
+                    "location": types.Schema(type=types.Type.STRING),
+                },
+                required=["folder_name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="organize_downloads",
+            description="Sort files in Downloads into clean category folders (Images, PDFs & Docs, Videos, Audio, Archives, Code, Installers).",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="summarize_file",
+            description="Read a text/markdown/code file and summarize it with Gemini.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "filename": types.Schema(type=types.Type.STRING),
+                    "location": types.Schema(type=types.Type.STRING),
+                },
+                required=["filename"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="transform_clipboard",
+            description="Translate, fix grammar, shorten, or rewrite text currently on the clipboard and copy the result back.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"instruction": types.Schema(type=types.Type.STRING)},
+                required=["instruction"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="cancel_shutdown",
+            description="Abort a scheduled Windows shutdown or restart.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="top_ram_apps",
+            description="Show the top 5 running apps using the most RAM.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="check_internet",
+            description="Check internet connectivity and latency.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="toggle_dark_mode",
+            description="Switch Windows theme between light, dark, or toggle.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"mode": types.Schema(type=types.Type.STRING, description="light, dark, or toggle")},
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="ring_laptop",
+            description="Ring a loud beep chime on the laptop (Find My PC).",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
             name="open_folder",
             description="Open a Windows folder (desktop, downloads, documents, pictures, music, videos, screenshots, home, or path).",
             parameters=types.Schema(

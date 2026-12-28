@@ -906,6 +906,185 @@ class ActionExecutor:
         src.rename(dst)
         return {"ok": True, "path": str(dst), "message": f"Renamed '{old_name}' to '{clean_new}' in {base.name}."}
 
+    def _tool_move_item(self, name: str, from_location: str = "desktop", to_location: str = "documents") -> dict:
+        import shutil
+
+        src_base = self._resolve_base_folder(from_location)
+        dst_base = self._resolve_base_folder(to_location)
+        src = src_base / name.strip()
+        if not src.exists():
+            return {"ok": False, "error": f"'{name}' not found in {src_base.name}."}
+        dst_base.mkdir(parents=True, exist_ok=True)
+        dst = dst_base / src.name
+        shutil.move(str(src), str(dst))
+        return {"ok": True, "message": f"Moved '{src.name}' to {dst_base.name}."}
+
+    def _tool_delete_to_trash(self, name: str, location: str = "desktop") -> dict:
+        base = self._resolve_base_folder(location)
+        target = base / name.strip()
+        if not target.exists():
+            return {"ok": False, "error": f"'{name}' not found in {base.name}."}
+        escaped = str(target).replace("'", "''")
+        kind = "DeleteDirectory" if target.is_dir() else "DeleteFile"
+        ps = (
+            f"Add-Type -AssemblyName Microsoft.VisualBasic; "
+            f"[Microsoft.VisualBasic.FileIO.FileSystem]::{kind}('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+        )
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+        if res.returncode == 0:
+            return {"ok": True, "message": f"Moved '{target.name}' to Recycle Bin."}
+        return {"ok": False, "error": f"Could not move '{target.name}' to Recycle Bin: {res.stderr.strip()}"}
+
+    def _tool_open_in_vscode(self, folder_name: str, location: str = "desktop") -> dict:
+        base = self._resolve_base_folder(location)
+        target = Path(folder_name) if os.path.isabs(folder_name) else (base / folder_name.strip())
+        if not target.exists():
+            target = self._resolve_base_folder(folder_name)
+        if not target.exists():
+            return {"ok": False, "error": f"Folder '{folder_name}' not found."}
+        subprocess.Popen(["cmd", "/c", "code", str(target)], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"ok": True, "message": f"Opening '{target.name}' in VS Code."}
+
+    def _tool_zip_folder(self, folder_name: str, location: str = "desktop") -> dict:
+        import shutil
+
+        base = self._resolve_base_folder(location)
+        target = base / folder_name.strip()
+        if not target.exists() or not target.is_dir():
+            return {"ok": False, "error": f"Folder '{folder_name}' not found in {base.name}."}
+        zip_path = shutil.make_archive(str(target), "zip", root_dir=str(target))
+        return {"ok": True, "path": zip_path, "message": f"Created zip file '{Path(zip_path).name}' in {base.name}."}
+
+    def _tool_organize_downloads(self) -> dict:
+        import shutil
+
+        dl = FOLDER_MAP["downloads"]()
+        if not dl.exists():
+            return {"ok": False, "error": "Downloads folder not found."}
+        categories = {
+            "Images": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"},
+            "PDFs & Docs": {".pdf", ".doc", ".docx", ".txt", ".md", ".xlsx", ".xls", ".pptx", ".csv"},
+            "Videos": {".mp4", ".mkv", ".avi", ".mov", ".webm"},
+            "Audio": {".mp3", ".wav", ".m4a", ".flac", ".ogg"},
+            "Archives": {".zip", ".rar", ".7z", ".tar", ".gz"},
+            "Installers": {".exe", ".msi"},
+            "Code": {".py", ".js", ".ts", ".html", ".css", ".json", ".java", ".cpp"},
+        }
+        moved = 0
+        for item in list(dl.iterdir()):
+            if not item.is_file():
+                continue
+            ext = item.suffix.lower()
+            for cat, exts in categories.items():
+                if ext in exts:
+                    dest_dir = dl / cat
+                    dest_dir.mkdir(exist_ok=True)
+                    dest = dest_dir / item.name
+                    if not dest.exists():
+                        shutil.move(str(item), str(dest))
+                        moved += 1
+                    break
+        return {"ok": True, "message": f"Organized Downloads — moved {moved} file(s) into folders."}
+
+    def _tool_summarize_file(self, filename: str, location: str = "downloads") -> dict:
+        from google import genai
+
+        if not self.settings.gemini_api_key:
+            return {"ok": False, "error": "Gemini API key is required to summarize files."}
+        base = self._resolve_base_folder(location)
+        target = base / filename.strip()
+        if not target.exists():
+            return {"ok": False, "error": f"'{filename}' not found in {base.name}."}
+        try:
+            content = target.read_text(encoding="utf-8", errors="ignore")[:12000]
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not read file: {exc}"}
+        if not content.strip():
+            return {"ok": False, "error": "File is empty or unreadable as text."}
+        client = genai.Client(api_key=self.settings.gemini_api_key)
+        resp = client.models.generate_content(
+            model=self.settings.gemini_model,
+            contents=f"Summarize this file concisely in 2-4 plain sentences (no markdown):\n\n{content}",
+        )
+        return {"ok": True, "message": (resp.text or "Could not summarize.").strip()}
+
+    def _tool_transform_clipboard(self, instruction: str) -> dict:
+        import pyperclip
+        from google import genai
+
+        if not self.settings.gemini_api_key:
+            return {"ok": False, "error": "Gemini API key is required to transform clipboard text."}
+        text = (pyperclip.paste() or "").strip()
+        if not text:
+            return {"ok": False, "error": "Your clipboard is empty."}
+        client = genai.Client(api_key=self.settings.gemini_api_key)
+        resp = client.models.generate_content(
+            model=self.settings.gemini_model,
+            contents=f"{instruction.strip()}. Return ONLY the transformed text:\n\n{text[:8000]}",
+        )
+        out = (resp.text or "").strip()
+        if out:
+            pyperclip.copy(out)
+        return {"ok": True, "message": f"Updated clipboard: {out[:220]}"}
+
+    def _tool_cancel_shutdown(self) -> dict:
+        subprocess.run(["shutdown", "/a"], capture_output=True)
+        return {"ok": True, "message": "Cancelled any scheduled shutdown or restart."}
+
+    def _tool_top_ram_apps(self) -> dict:
+        import psutil
+
+        usage: Dict[str, float] = {}
+        for p in psutil.process_iter(["name", "memory_info"]):
+            try:
+                name = p.info["name"] or "unknown"
+                mb = (p.info["memory_info"].rss if p.info["memory_info"] else 0) / (1024 * 1024)
+                usage[name] = usage.get(name, 0.0) + mb
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        top = sorted(usage.items(), key=lambda x: x[1], reverse=True)[:5]
+        summary = ", ".join(f"{n.replace('.exe', '')} ({mb:.0f} MB)" for n, mb in top)
+        return {"ok": True, "message": f"Top RAM apps: {summary}."}
+
+    def _tool_check_internet(self) -> dict:
+        import socket
+
+        t0 = time.time()
+        try:
+            sock = socket.create_connection(("8.8.8.8", 53), timeout=3)
+            sock.close()
+            ms = round((time.time() - t0) * 1000)
+            return {"ok": True, "message": f"Internet is connected ({ms} ms latency to 8.8.8.8)."}
+        except Exception:
+            return {"ok": False, "message": "No internet connection detected."}
+
+    def _tool_toggle_dark_mode(self, mode: str = "toggle") -> dict:
+        import winreg
+
+        key_path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+            cur, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+            m = mode.strip().lower()
+            if m == "dark":
+                new_val = 0
+            elif m == "light":
+                new_val = 1
+            else:
+                new_val = 0 if cur == 1 else 1
+            winreg.SetValueEx(key, "AppsUseLightTheme", 0, winreg.REG_DWORD, new_val)
+            winreg.SetValueEx(key, "SystemUsesLightTheme", 0, winreg.REG_DWORD, new_val)
+        return {"ok": True, "message": f"Switched Windows to {'light' if new_val == 1 else 'dark'} mode."}
+
+    def _tool_ring_laptop(self) -> dict:
+        try:
+            import winsound
+
+            for freq in (880, 1175, 880, 1175):
+                winsound.Beep(freq, 180)
+        except Exception:
+            pass
+        return {"ok": True, "message": "Ringing your laptop!"}
+
     def _tool_open_folder(self, folder_name: str) -> dict:
         key = folder_name.strip().lower()
         factory = FOLDER_MAP.get(key)
