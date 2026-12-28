@@ -1374,13 +1374,13 @@
   // ── Remote PIN & Laptop/Phone Mode ───────────────────────
   let novaPin = localStorage.getItem("nova_pin") || "";
   const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  let targetMode = localStorage.getItem("nova_target_mode") || (isMobileDevice ? "phone" : "laptop");
+  let targetMode = localStorage.getItem("nova_target_mode_v2") || "laptop";
   const modeLaptopBtn = document.getElementById("modeLaptopBtn");
   const modePhoneBtn = document.getElementById("modePhoneBtn");
 
   function setTargetMode(mode) {
     targetMode = mode === "phone" ? "phone" : "laptop";
-    localStorage.setItem("nova_target_mode", targetMode);
+    localStorage.setItem("nova_target_mode_v2", targetMode);
     modeLaptopBtn.classList.toggle("active", targetMode === "laptop");
     modePhoneBtn.classList.toggle("active", targetMode === "phone");
     if (appState === "idle") {
