@@ -1,0 +1,874 @@
+"""Full Windows desktop actions: WhatsApp, Phone Link, apps (incl. Start Menu scan), files, clipboard, typing, windows, brightness, volume, media, YouTube, weather, notes, timers, system, power."""
+
+from __future__ import annotations
+
+import ctypes
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+import webbrowser
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+
+from .config import BASE_DIR, ContactsStore, Settings
+from .logger import get_logger
+
+log = get_logger("nova.actions")
+
+NOTES_PATH = BASE_DIR / "notes.json"
+
+RISKY_ACTIONS = {
+    "send_whatsapp_message",
+    "make_whatsapp_call",
+    "make_phone_call",
+    "lock_screen",
+    "power_action",
+}
+
+APP_MAP: Dict[str, tuple] = {
+    "whatsapp": ("uri", "whatsapp:"),
+    "whats app": ("uri", "whatsapp:"),
+    "whats": ("uri", "whatsapp:"),
+    "wa": ("uri", "whatsapp:"),
+    "phone link": ("uri", "ms-phone:"),
+    "phone": ("uri", "ms-phone:"),
+    "settings": ("uri", "ms-settings:"),
+    "camera": ("uri", "microsoft.windows.camera:"),
+    "calculator": ("exe", "calc.exe"),
+    "calc": ("exe", "calc.exe"),
+    "notepad": ("exe", "notepad.exe"),
+    "paint": ("exe", "mspaint.exe"),
+    "explorer": ("exe", "explorer.exe"),
+    "file explorer": ("exe", "explorer.exe"),
+    "files": ("exe", "explorer.exe"),
+    "task manager": ("exe", "taskmgr.exe"),
+    "cmd": ("exe", "cmd.exe"),
+    "command prompt": ("exe", "cmd.exe"),
+    "powershell": ("exe", "powershell.exe"),
+    "terminal": ("exe", "wt.exe"),
+    "clock": ("uri", "ms-clock:"),
+    "calendar": ("uri", "outlookcal:"),
+    "store": ("uri", "ms-windows-store:"),
+    "microsoft store": ("uri", "ms-windows-store:"),
+    "edge": ("path", [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        "msedge.exe",
+    ]),
+    "microsoft edge": ("path", [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        "msedge.exe",
+    ]),
+    "chrome": ("path", [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        "chrome.exe",
+    ]),
+    "google chrome": ("path", [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        "chrome.exe",
+    ]),
+    "vs code": ("exe", "code"),
+    "vscode": ("exe", "code"),
+    "code": ("exe", "code"),
+    "spotify": ("uri", "spotify:"),
+    "discord": ("uri", "discord:"),
+    "telegram": ("uri", "tg:"),
+    "youtube": ("url", "https://www.youtube.com"),
+    "gmail": ("url", "https://mail.google.com"),
+    "chatgpt": ("url", "https://chatgpt.com"),
+    "google": ("url", "https://www.google.com"),
+}
+
+FOLDER_MAP = {
+    "desktop": lambda: Path.home() / "OneDrive" / "Desktop" if (Path.home() / "OneDrive" / "Desktop").exists() else Path.home() / "Desktop",
+    "downloads": lambda: Path.home() / "Downloads",
+    "documents": lambda: Path.home() / "OneDrive" / "Documents" if (Path.home() / "OneDrive" / "Documents").exists() else Path.home() / "Documents",
+    "pictures": lambda: Path.home() / "OneDrive" / "Pictures" if (Path.home() / "OneDrive" / "Pictures").exists() else Path.home() / "Pictures",
+    "music": lambda: Path.home() / "Music",
+    "videos": lambda: Path.home() / "Videos",
+    "screenshots": lambda: Path.home() / "Pictures" / "Nova Screenshots",
+    "home": lambda: Path.home(),
+}
+
+
+def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:
+    """Search Windows Start Menu .lnk shortcuts so Nova can open ANY installed app."""
+    roots = [
+        Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+        Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+    ]
+    q = query.strip().lower()
+    best: Optional[Path] = None
+    for root in roots:
+        if not root.exists():
+            continue
+        try:
+            for lnk in root.rglob("*.lnk"):
+                stem = lnk.stem.lower()
+                if stem == q:
+                    return lnk
+                if q in stem and best is None:
+                    best = lnk
+        except OSError:
+            continue
+    return best
+
+
+def _focus_window_by_title(title_regex: str) -> bool:
+    try:
+        from pywinauto import Desktop
+
+        desktop = Desktop(backend="uia")
+        windows = desktop.windows(title_re=title_regex, visible_only=True)
+        for win in windows:
+            try:
+                win.set_focus()
+                return True
+            except Exception:
+                continue
+    except Exception as exc:
+        log.debug("Window focus failed for %s: %s", title_regex, exc)
+    return False
+
+
+def _click_uia_button(title_regex: str, button_names: List[str], timeout: float = 4.0) -> bool:
+    try:
+        from pywinauto import Desktop
+
+        deadline = time.time() + timeout
+        lower_targets = [b.lower() for b in button_names]
+        desktop = Desktop(backend="uia")
+
+        while time.time() < deadline:
+            windows = desktop.windows(title_re=title_regex, visible_only=True)
+            for win in windows:
+                try:
+                    win.set_focus()
+                except Exception:
+                    pass
+                try:
+                    for ctrl in win.descendants(control_type="Button"):
+                        name = (ctrl.window_text() or "").strip().lower()
+                        if not name:
+                            continue
+                        if any(target in name for target in lower_targets):
+                            ctrl.click_input()
+                            return True
+                except Exception as exc:
+                    log.debug("UIA scan error: %s", exc)
+            time.sleep(0.4)
+    except Exception as exc:
+        log.debug("UIA button click unavailable: %s", exc)
+    return False
+
+
+def _press_key(key: str, presses: int = 1) -> None:
+    import pyautogui
+
+    pyautogui.FAILSAFE = False
+    pyautogui.press(key, presses=presses)
+
+
+def _get_endpoint_volume():
+    from pycaw.pycaw import AudioUtilities
+
+    devices = AudioUtilities.GetSpeakers()
+    if hasattr(devices, "EndpointVolume"):
+        return devices.EndpointVolume
+    from comtypes import CLSCTX_ALL
+    from pycaw.pycaw import IAudioEndpointVolume
+
+    interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+    return ctypes.cast(interface, ctypes.POINTER(IAudioEndpointVolume))
+
+
+def _set_volume_pycaw(level: int) -> bool:
+    try:
+        volume = _get_endpoint_volume()
+        clamped = max(0, min(100, int(level)))
+        volume.SetMasterVolumeLevelScalar(clamped / 100.0, None)
+        return True
+    except Exception as exc:
+        log.debug("pycaw set volume failed: %s", exc)
+        return False
+
+
+def _set_mute_pycaw(mute: Optional[bool]) -> bool:
+    try:
+        volume = _get_endpoint_volume()
+        if mute is None:
+            current = bool(volume.GetMute())
+            volume.SetMute(int(not current), None)
+        else:
+            volume.SetMute(int(bool(mute)), None)
+        return True
+    except Exception as exc:
+        log.debug("pycaw mute failed: %s", exc)
+        return False
+
+
+def _get_volume_pycaw() -> Optional[int]:
+    try:
+        volume = _get_endpoint_volume()
+        return round(volume.GetMasterVolumeLevelScalar() * 100)
+    except Exception:
+        return None
+
+
+def _load_notes() -> List[dict]:
+    if not NOTES_PATH.exists():
+        return []
+    try:
+        data = json.loads(NOTES_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def _save_notes(notes: List[dict]) -> None:
+    NOTES_PATH.write_text(json.dumps(notes, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+class ActionExecutor:
+    """Executes all Windows desktop, messaging, calling, file, and utility actions."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        contacts: ContactsStore,
+        on_timer_done: Optional[Callable[[str], None]] = None,
+    ) -> None:
+        self.settings = settings
+        self.contacts = contacts
+        self.on_timer_done = on_timer_done
+        self._timers: List[threading.Timer] = []
+
+    def describe_risky_action(self, name: str, args: dict) -> str:
+        if name == "send_whatsapp_message":
+            contact = self.contacts.resolve(str(args.get("contact", "")), self.settings.default_country_code)
+            target = contact["name"] if contact else str(args.get("contact", "unknown"))
+            return f"Send WhatsApp message to {target}: \"{args.get('message', '')}\"?"
+        if name == "make_whatsapp_call":
+            contact = self.contacts.resolve(str(args.get("contact", "")), self.settings.default_country_code)
+            target = contact["name"] if contact else str(args.get("contact", "unknown"))
+            kind = "video" if args.get("video", False) else "voice"
+            return f"Start a WhatsApp {kind} call with {target}?"
+        if name == "make_phone_call":
+            contact = self.contacts.resolve(str(args.get("contact", "")), self.settings.default_country_code)
+            target = contact["name"] if contact else str(args.get("contact", "unknown"))
+            return f"Call {target} using Phone Link?"
+        if name == "lock_screen":
+            return "Lock your Windows PC?"
+        if name == "power_action":
+            return f"{str(args.get('action', 'change power')).capitalize()} your Windows PC?"
+        return f"Run {name}?"
+
+    def execute(self, name: str, args: dict) -> dict:
+        log.info("Executing tool: %s(%s)", name, args)
+        handler = getattr(self, f"_tool_{name}", None)
+        if handler is None:
+            return {"ok": False, "error": f"Unknown tool: {name}"}
+        try:
+            return handler(**args)
+        except Exception as exc:
+            log.exception("Tool %s failed", name)
+            return {"ok": False, "error": str(exc)}
+
+    # ── Messaging & Calling ──────────────────────────────────────────────
+
+    def _find_whatsapp_hwnd(self) -> Optional[int]:
+        """Fast Win32 lookup for an existing WhatsApp Desktop window."""
+        try:
+            user32 = ctypes.windll.user32
+            found: List[int] = []
+
+            @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+            def enum_cb(hwnd, _lparam):
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length > 0:
+                    buf = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, buf, length + 1)
+                    if "whatsapp" in buf.value.lower():
+                        found.append(hwnd)
+                return True
+
+            user32.EnumWindows(enum_cb, 0)
+            return found[0] if found else None
+        except Exception:
+            return None
+
+    def _ensure_whatsapp_focused(self, timeout: float = 4.0) -> Optional[int]:
+        """Focus WhatsApp immediately if already open, otherwise launch and poll until ready."""
+        user32 = ctypes.windll.user32
+        hwnd = self._find_whatsapp_hwnd()
+        if not hwnd:
+            os.startfile("whatsapp:")  # type: ignore[attr-defined]
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                hwnd = self._find_whatsapp_hwnd()
+                if hwnd:
+                    time.sleep(0.35)
+                    break
+                time.sleep(0.15)
+        if not hwnd:
+            return None
+
+        SW_RESTORE = 9
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, SW_RESTORE)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.15)
+        return hwnd
+
+    def _focus_whatsapp_message_box(self, hwnd: int) -> None:
+        """Click directly inside WhatsApp Desktop's bottom message composer so typing/Enter always works."""
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        try:
+            from ctypes import wintypes
+
+            rect = wintypes.RECT()
+            ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            w = rect.right - rect.left
+            h = rect.bottom - rect.top
+            if w > 300 and h > 250:
+                # Message box is reliably at the bottom of the right-hand chat pane
+                click_x = rect.left + int(w * 0.62)
+                click_y = rect.bottom - 38
+                pyautogui.click(click_x, click_y)
+                time.sleep(0.12)
+        except Exception as exc:
+            log.debug("Message box click fallback error: %s", exc)
+
+    def _paste_and_send(self, message: str, auto_send: bool) -> None:
+        """Paste text safely (with real settle time so clipboard isn't raced) and press Enter."""
+        import pyautogui
+        import pyperclip
+
+        pyautogui.FAILSAFE = False
+        old_clip = ""
+        try:
+            old_clip = pyperclip.paste() or ""
+        except Exception:
+            pass
+
+        pyperclip.copy(message)
+        time.sleep(0.08)
+        pyautogui.hotkey("ctrl", "v")
+        time.sleep(0.28)
+        if auto_send:
+            pyautogui.press("enter")
+            time.sleep(0.22)
+        # Restore clipboard only AFTER WhatsApp has consumed Ctrl+V and Enter
+        try:
+            pyperclip.copy(old_clip)
+        except Exception:
+            pass
+
+    def _open_whatsapp_contact_by_search(self, contact_name: str) -> Optional[int]:
+        """Open ANY contact inside WhatsApp Desktop quickly using built-in Ctrl+F search."""
+        import pyautogui
+        import pyperclip
+
+        pyautogui.FAILSAFE = False
+        hwnd = self._ensure_whatsapp_focused()
+        if not hwnd:
+            return None
+
+        old_clip = ""
+        try:
+            old_clip = pyperclip.paste() or ""
+        except Exception:
+            pass
+
+        try:
+            pyautogui.hotkey("ctrl", "f")
+            time.sleep(0.22)
+            pyautogui.hotkey("ctrl", "a")
+            pyautogui.press("backspace")
+            pyperclip.copy(contact_name.strip())
+            time.sleep(0.06)
+            pyautogui.hotkey("ctrl", "v")
+            time.sleep(0.65)
+            pyautogui.press("down")
+            time.sleep(0.12)
+            pyautogui.press("enter")
+            time.sleep(0.38)
+            return hwnd
+        except Exception as exc:
+            log.warning("WhatsApp search automation failed: %s", exc)
+            return None
+        finally:
+            try:
+                pyperclip.copy(old_clip)
+            except Exception:
+                pass
+
+    def _tool_open_whatsapp_chat(self, contact: str) -> dict:
+        entry = self.contacts.resolve(contact, self.settings.default_country_code)
+        if entry:
+            phone_digits = re.sub(r"\D", "", entry["phone"])
+            if phone_digits:
+                already_open = self._find_whatsapp_hwnd() is not None
+                os.startfile(f"whatsapp://send?phone={phone_digits}")  # type: ignore[attr-defined]
+                time.sleep(0.75 if already_open else 1.8)
+                self._ensure_whatsapp_focused(timeout=2.5)
+                return {"ok": True, "message": f"Opened WhatsApp chat with {entry['name']}."}
+
+        hwnd = self._open_whatsapp_contact_by_search(contact)
+        if hwnd:
+            return {"ok": True, "message": f"Searched WhatsApp and opened the top chat for {contact}."}
+        return {"ok": False, "error": f"Could not open WhatsApp chat for {contact}."}
+
+    def _tool_send_whatsapp_message(self, contact: str, message: str) -> dict:
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        entry = self.contacts.resolve(contact, self.settings.default_country_code)
+        if entry:
+            phone_digits = re.sub(r"\D", "", entry["phone"])
+            if not phone_digits:
+                return {"ok": False, "error": f"Invalid phone number for {entry['name']}."}
+
+            already_open = self._find_whatsapp_hwnd() is not None
+            # Open chat WITHOUT relying on slow/flaky prefilled &text= URI focus
+            encoded_msg = urllib.parse.quote(message, safe="")
+            os.startfile(f"whatsapp://send?phone={phone_digits}&text={encoded_msg}")  # type: ignore[attr-defined]
+            time.sleep(0.9 if already_open else 2.0)
+
+            hwnd = self._ensure_whatsapp_focused(timeout=2.5)
+            if not hwnd:
+                return {"ok": False, "error": "WhatsApp window did not open."}
+
+            self._focus_whatsapp_message_box(hwnd)
+            if self.settings.whatsapp_auto_send:
+                pyautogui.press("enter")
+                time.sleep(0.2)
+                return {"ok": True, "message": f"Sent WhatsApp message to {entry['name']}."}
+            return {"ok": True, "message": f"Opened WhatsApp chat with {entry['name']} with your message ready."}
+
+        # Not in contacts.json -> fast search across ALL WhatsApp Desktop contacts!
+        hwnd = self._open_whatsapp_contact_by_search(contact)
+        if not hwnd:
+            return {"ok": False, "error": f"Could not open WhatsApp to search for '{contact}'."}
+
+        self._focus_whatsapp_message_box(hwnd)
+        self._paste_and_send(message, self.settings.whatsapp_auto_send)
+        if self.settings.whatsapp_auto_send:
+            return {
+                "ok": True,
+                "message": f"Sent WhatsApp message to '{contact}'.",
+            }
+        return {
+            "ok": True,
+            "message": f"Opened '{contact}' on WhatsApp and typed your message.",
+        }
+
+    def _tool_make_whatsapp_call(self, contact: str, video: bool = False) -> dict:
+        entry = self.contacts.resolve(contact, self.settings.default_country_code)
+        target_name = entry["name"] if entry else contact
+        if entry:
+            phone_digits = re.sub(r"\D", "", entry["phone"])
+            already_open = self._find_whatsapp_hwnd() is not None
+            os.startfile(f"whatsapp://send?phone={phone_digits}")  # type: ignore[attr-defined]
+            time.sleep(0.85 if already_open else 2.0)
+            self._ensure_whatsapp_focused(timeout=2.5)
+        else:
+            if not self._open_whatsapp_contact_by_search(contact):
+                return {"ok": False, "error": f"Could not open WhatsApp to search for '{contact}'."}
+
+        targets = ["video call"] if video else ["voice call", "audio call"]
+        clicked = _click_uia_button(r".*WhatsApp.*", targets, timeout=3.0)
+        kind = "video" if video else "voice"
+        if clicked:
+            return {"ok": True, "message": f"Starting WhatsApp {kind} call with {target_name}."}
+        return {"ok": True, "message": f"Opened {target_name}'s WhatsApp chat. Tap the {kind} call icon if needed."}
+
+    def _tool_make_phone_call(self, contact: str) -> dict:
+        entry = self.contacts.resolve(contact, self.settings.default_country_code)
+        if not entry:
+            return {
+                "ok": False,
+                "error": f"I couldn't find '{contact}' in your contacts. Add them in Contacts or give a phone number.",
+            }
+        phone = entry["phone"]
+        try:
+            os.startfile(f"tel:{phone}")  # type: ignore[attr-defined]
+        except OSError:
+            os.startfile("ms-phone:")  # type: ignore[attr-defined]
+
+        clicked = False
+        if self.settings.phone_link_auto_dial:
+            time.sleep(1.8)
+            clicked = _click_uia_button(r".*Phone Link.*", ["call", "dial"], timeout=4.0)
+
+        if clicked:
+            return {"ok": True, "message": f"Calling {entry['name']} ({phone}) via Phone Link."}
+        return {"ok": True, "message": f"Opened Phone Link to dial {entry['name']} ({phone})."}
+
+    # ── Contacts ─────────────────────────────────────────────────────────
+
+    def _tool_add_contact(self, name: str, phone: str, aliases: str = "") -> dict:
+        alias_list = [a.strip() for a in aliases.split(",") if a.strip()] if aliases else []
+        entry = self.contacts.add_or_update(name, phone, alias_list, self.settings.default_country_code)
+        return {"ok": True, "message": f"Saved contact {entry['name']} ({entry['phone']}).", "contact": entry}
+
+    def _tool_list_contacts(self) -> dict:
+        items = self.contacts.list_all()
+        if not items:
+            return {"ok": True, "contacts": [], "message": "No contacts saved yet."}
+        summary = ", ".join(f"{c['name']} ({c['phone']})" for c in items)
+        return {"ok": True, "contacts": items, "message": f"Saved contacts: {summary}"}
+
+    # ── Apps & Windows ───────────────────────────────────────────────────
+
+    def _tool_open_app(self, app_name: str) -> dict:
+        key = app_name.strip().lower()
+        target = APP_MAP.get(key)
+        if not target:
+            for k, v in APP_MAP.items():
+                if k == key or (len(key) >= 4 and (k in key or key in k)):
+                    target = v
+                    break
+
+        if target:
+            kind, value = target
+            if kind == "url":
+                webbrowser.open(value)
+            elif kind == "uri":
+                os.startfile(value)  # type: ignore[attr-defined]
+            elif kind == "path":
+                chosen = next((p for p in value if os.path.exists(p)), value[-1])
+                if os.path.exists(chosen):
+                    subprocess.Popen([chosen], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    subprocess.Popen(["cmd", "/c", "start", "", chosen], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                subprocess.Popen(["cmd", "/c", "start", "", value], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "message": f"Opening {app_name}."}
+
+        # Search Windows Start Menu for ANY installed app!
+        shortcut = _scan_start_menu_shortcuts(app_name)
+        if shortcut is not None:
+            os.startfile(str(shortcut))  # type: ignore[attr-defined]
+            return {"ok": True, "message": f"Opening {shortcut.stem}."}
+
+        try:
+            subprocess.Popen(["cmd", "/c", "start", "", app_name], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "message": f"Trying to open {app_name}."}
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not open {app_name}: {exc}"}
+
+    def _tool_close_app(self, app_name: str) -> dict:
+        import psutil
+
+        q = app_name.strip().lower()
+        alias_exe = {
+            "chrome": "chrome.exe",
+            "edge": "msedge.exe",
+            "notepad": "notepad.exe",
+            "calculator": "calculatorapp.exe",
+            "whatsapp": "whatsapp.exe",
+            "spotify": "spotify.exe",
+            "vs code": "code.exe",
+            "vscode": "code.exe",
+            "paint": "mspaint.exe",
+            "discord": "discord.exe",
+            "telegram": "telegram.exe",
+        }
+        target = alias_exe.get(q, q)
+        closed = 0
+        for proc in psutil.process_iter(["name"]):
+            try:
+                pname = (proc.info["name"] or "").lower()
+                if target in pname or q in pname:
+                    proc.terminate()
+                    closed += 1
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        if closed:
+            return {"ok": True, "message": f"Closed {app_name}."}
+        return {"ok": False, "error": f"I couldn't find a running window for {app_name}."}
+
+    def _tool_window_control(self, action: str) -> dict:
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        act = action.strip().lower()
+        if act in {"desktop", "show desktop", "minimize all"}:
+            pyautogui.hotkey("win", "d")
+            return {"ok": True, "message": "Showing desktop."}
+        if act == "minimize":
+            pyautogui.hotkey("win", "down")
+            return {"ok": True, "message": "Window minimized."}
+        if act == "maximize":
+            pyautogui.hotkey("win", "up")
+            return {"ok": True, "message": "Window maximized."}
+        if act in {"switch", "next window", "alt tab"}:
+            pyautogui.hotkey("alt", "tab")
+            return {"ok": True, "message": "Switched window."}
+        if act == "close":
+            pyautogui.hotkey("alt", "f4")
+            return {"ok": True, "message": "Closed active window."}
+        return {"ok": False, "error": f"Unknown window action: {action}"}
+
+    # ── Web & YouTube & Weather ──────────────────────────────────────────
+
+    def _tool_web_search(self, query: str) -> dict:
+        webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}")
+        return {"ok": True, "message": f"Searching Google for '{query}'."}
+
+    def _tool_open_website(self, url: str) -> dict:
+        target = url.strip()
+        if not target.startswith(("http://", "https://")):
+            target = "https://" + target
+        webbrowser.open(target)
+        return {"ok": True, "message": f"Opening {target}."}
+
+    def _tool_play_youtube(self, query: str) -> dict:
+        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}"
+        webbrowser.open(url)
+        return {"ok": True, "message": f"Opening YouTube results for '{query}'."}
+
+    def _tool_get_weather(self, city: str = "") -> dict:
+        loc = urllib.parse.quote(city.strip()) if city.strip() else ""
+        url = f"https://wttr.in/{loc}?format=%l:+%C,+%t,+humidity+%h,+wind+%w"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "curl/8.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                text = resp.read().decode("utf-8", errors="replace").strip()
+            return {"ok": True, "message": f"Weather: {text}"}
+        except Exception as exc:
+            return {"ok": False, "error": f"Couldn't fetch weather right now: {exc}"}
+
+    # ── Files & Folders ──────────────────────────────────────────────────
+
+    def _tool_open_folder(self, folder_name: str) -> dict:
+        key = folder_name.strip().lower()
+        factory = FOLDER_MAP.get(key)
+        path = factory() if factory else Path(folder_name).expanduser()
+        if path.exists():
+            os.startfile(str(path))  # type: ignore[attr-defined]
+            return {"ok": True, "message": f"Opening {path.name or str(path)} folder."}
+        return {"ok": False, "error": f"Folder '{folder_name}' not found."}
+
+    def _tool_search_files(self, query: str, folder: str = "home") -> dict:
+        base = FOLDER_MAP.get(folder.strip().lower(), FOLDER_MAP["home"])()
+        q = query.strip().lower()
+        matches: List[str] = []
+        skip_dirs = {".venv", "node_modules", ".git", "AppData", "__pycache__"}
+        for root, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
+            for fn in files:
+                if q in fn.lower():
+                    matches.append(str(Path(root) / fn))
+                    if len(matches) >= 5:
+                        break
+            if len(matches) >= 5:
+                break
+        if not matches:
+            return {"ok": True, "files": [], "message": f"No files matching '{query}' found in {base.name}."}
+        names = ", ".join(Path(p).name for p in matches)
+        return {"ok": True, "files": matches, "message": f"Found: {names}"}
+
+    # ── Clipboard & Typing ───────────────────────────────────────────────
+
+    def _tool_read_clipboard(self) -> dict:
+        import pyperclip
+
+        content = pyperclip.paste() or ""
+        if not content:
+            return {"ok": True, "text": "", "message": "Your clipboard is empty."}
+        preview = content[:300] + ("..." if len(content) > 300 else "")
+        return {"ok": True, "text": preview, "message": f"Clipboard says: {preview}"}
+
+    def _tool_write_clipboard(self, text: str) -> dict:
+        import pyperclip
+
+        pyperclip.copy(text)
+        return {"ok": True, "message": "Copied to clipboard."}
+
+    def _tool_type_text(self, text: str, press_enter: bool = False) -> dict:
+        import pyautogui
+        import pyperclip
+
+        pyperclip.copy(text)
+        pyautogui.hotkey("ctrl", "v")
+        if press_enter:
+            pyautogui.press("enter")
+        return {"ok": True, "message": "Typed your text."}
+
+    def _tool_press_hotkey(self, keys: str) -> dict:
+        import pyautogui
+
+        parts = [k.strip().lower() for k in keys.replace("-", "+").split("+") if k.strip()]
+        if not parts:
+            return {"ok": False, "error": "No keys provided."}
+        pyautogui.hotkey(*parts)
+        return {"ok": True, "message": f"Pressed {keys}."}
+
+    # ── Notes / Reminders ────────────────────────────────────────────────
+
+    def _tool_add_note(self, text: str) -> dict:
+        notes = _load_notes()
+        notes.append({"text": text.strip(), "created": dt.datetime.now().strftime("%b %d %I:%M %p")})
+        _save_notes(notes)
+        return {"ok": True, "message": f"Saved note: {text.strip()}"}
+
+    def _tool_list_notes(self) -> dict:
+        notes = _load_notes()
+        if not notes:
+            return {"ok": True, "notes": [], "message": "You have no saved notes yet."}
+        summary = "; ".join(f"{i + 1}. {n['text']}" for i, n in enumerate(notes[-10:]))
+        return {"ok": True, "notes": notes, "message": f"Your notes: {summary}"}
+
+    def _tool_clear_notes(self) -> dict:
+        _save_notes([])
+        return {"ok": True, "message": "Cleared all notes."}
+
+    # ── Volume, Brightness, Media ────────────────────────────────────────
+
+    def _tool_control_volume(self, action: str, level: Optional[int] = None) -> dict:
+        act = action.strip().lower()
+        if act == "set" and level is not None:
+            if _set_volume_pycaw(int(level)):
+                return {"ok": True, "message": f"Volume set to {max(0, min(100, int(level)))}%."}
+            return {"ok": False, "error": "Could not set exact volume on this device."}
+        if act in {"mute", "unmute", "toggle"}:
+            mute_val = True if act == "mute" else (False if act == "unmute" else None)
+            if not _set_mute_pycaw(mute_val):
+                _press_key("volumemute")
+            return {"ok": True, "message": f"Audio {act}d." if act != "toggle" else "Toggled mute."}
+        if act == "up":
+            cur = _get_volume_pycaw()
+            if cur is not None and _set_volume_pycaw(cur + 10):
+                return {"ok": True, "message": f"Volume increased to {min(100, cur + 10)}%."}
+            _press_key("volumeup", presses=5)
+            return {"ok": True, "message": "Volume increased."}
+        if act == "down":
+            cur = _get_volume_pycaw()
+            if cur is not None and _set_volume_pycaw(cur - 10):
+                return {"ok": True, "message": f"Volume decreased to {max(0, cur - 10)}%."}
+            _press_key("volumedown", presses=5)
+            return {"ok": True, "message": "Volume decreased."}
+        if act == "get":
+            cur = _get_volume_pycaw()
+            return {"ok": cur is not None, "volume": cur, "message": f"Volume is at {cur}%." if cur is not None else "Could not read volume."}
+        return {"ok": False, "error": f"Unknown volume action: {action}"}
+
+    def _tool_set_brightness(self, level: int) -> dict:
+        clamped = max(0, min(100, int(level)))
+        ps = (
+            f"(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods)"
+            f".WmiSetBrightness(1, {clamped})"
+        )
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+        if res.returncode == 0:
+            return {"ok": True, "message": f"Brightness set to {clamped}%."}
+        return {"ok": False, "error": "Could not change brightness on this display."}
+
+    def _tool_media_control(self, action: str) -> dict:
+        mapping = {
+            "play": "playpause",
+            "pause": "playpause",
+            "toggle": "playpause",
+            "playpause": "playpause",
+            "next": "nexttrack",
+            "skip": "nexttrack",
+            "previous": "prevtrack",
+            "prev": "prevtrack",
+            "stop": "stop",
+        }
+        key = mapping.get(action.strip().lower())
+        if not key:
+            return {"ok": False, "error": f"Unknown media action: {action}"}
+        _press_key(key)
+        return {"ok": True, "message": f"Media command '{action}' sent."}
+
+    # ── Timers, System, Screenshot, Power ────────────────────────────────
+
+    def _tool_set_timer(self, seconds: int, label: str = "Timer") -> dict:
+        secs = max(1, int(seconds))
+
+        def _done() -> None:
+            msg = f"Timer finished: {label}!"
+            log.info(msg)
+            if self.on_timer_done:
+                self.on_timer_done(msg)
+
+        timer = threading.Timer(secs, _done)
+        timer.daemon = True
+        timer.start()
+        self._timers.append(timer)
+
+        if secs >= 60:
+            mins, rem = divmod(secs, 60)
+            human = f"{mins} minute{'s' if mins != 1 else ''}" + (f" and {rem} seconds" if rem else "")
+        else:
+            human = f"{secs} second{'s' if secs != 1 else ''}"
+        return {"ok": True, "message": f"Timer '{label}' set for {human}."}
+
+    def _tool_get_datetime(self) -> dict:
+        now = dt.datetime.now()
+        return {
+            "ok": True,
+            "date": now.strftime("%A, %B %d, %Y"),
+            "time": now.strftime("%I:%M %p"),
+            "message": f"It's {now.strftime('%I:%M %p')} on {now.strftime('%A, %B %d, %Y')}.",
+        }
+
+    def _tool_get_system_status(self) -> dict:
+        import psutil
+
+        cpu = psutil.cpu_percent(interval=0.2)
+        mem = psutil.virtual_memory().percent
+        disk = psutil.disk_usage("C:\\").percent
+        bat = psutil.sensors_battery()
+        parts = [f"CPU {cpu:.0f}%", f"RAM {mem:.0f}%", f"Disk {disk:.0f}%"]
+        if bat:
+            state = "charging" if bat.power_plugged else "on battery"
+            parts.append(f"Battery {bat.percent:.0f}% ({state})")
+        return {"ok": True, "message": "System status: " + ", ".join(parts) + "."}
+
+    def _tool_take_screenshot(self) -> dict:
+        import pyautogui
+
+        out_dir = Path.home() / "Pictures" / "Nova Screenshots"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / f"screenshot_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+        img = pyautogui.screenshot()
+        img.save(str(path))
+        return {"ok": True, "path": str(path), "message": f"Screenshot saved as {path.name}."}
+
+    def _tool_lock_screen(self) -> dict:
+        ctypes.windll.user32.LockWorkStation()
+        return {"ok": True, "message": "Locking your PC."}
+
+    def _tool_power_action(self, action: str) -> dict:
+        act = action.strip().lower()
+        if act == "lock":
+            ctypes.windll.user32.LockWorkStation()
+            return {"ok": True, "message": "Locking your PC."}
+        if act == "sleep":
+            subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+            return {"ok": True, "message": "Putting your PC to sleep."}
+        if act == "restart":
+            subprocess.Popen(["shutdown", "/r", "/t", "5"])
+            return {"ok": True, "message": "Restarting your PC in 5 seconds."}
+        if act == "shutdown":
+            subprocess.Popen(["shutdown", "/s", "/t", "5"])
+            return {"ok": True, "message": "Shutting down your PC in 5 seconds."}
+        return {"ok": False, "error": f"Unknown power action: {action}"}

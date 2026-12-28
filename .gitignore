@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+*.mp3
+*.wav
+logs/
+.ui_profile/
+notes.json
+voiceprint.json
+contacts.json

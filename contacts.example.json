@@ -1,0 +1,10 @@
+{
+  "_comment": "Add your contacts below using international format (+countrycode and digits). You can also manage contacts inside the Nova UI.",
+  "contacts": {
+    "example": {
+      "name": "Example Contact",
+      "phone": "+919999999999",
+      "aliases": ["demo"]
+    }
+  }
+}

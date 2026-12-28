@@ -1,0 +1,18 @@
+{
+  "name": "Nova AI Assistant",
+  "short_name": "Nova",
+  "description": "Siri-style AI assistant for Laptop Remote Control & Mobile Mode",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f8fc",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

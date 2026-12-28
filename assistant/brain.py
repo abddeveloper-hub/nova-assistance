@@ -1,0 +1,641 @@
+"""AI Brain powered by Google Gemini (google-genai) with full desktop tool calling + offline fallback."""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
+
+from .actions import RISKY_ACTIONS, ActionExecutor
+from .config import Settings
+from .logger import get_logger
+
+log = get_logger("nova.brain")
+
+
+@dataclass
+class PendingAction:
+    tool_name: str
+    args: dict
+    prompt: str
+
+
+@dataclass
+class BrainReply:
+    text: str
+    pending_action: Optional[PendingAction] = None
+    used_offline: bool = False
+
+
+YES_WORDS = {"yes", "yeah", "yep", "yup", "sure", "confirm", "send it", "do it", "go ahead", "ok", "okay", "call"}
+NO_WORDS = {"no", "nope", "cancel", "stop", "don't", "dont", "never mind", "nevermind", "abort"}
+
+
+def _build_gemini_tools():
+    from google.genai import types
+
+    decls = [
+        types.FunctionDeclaration(
+            name="open_whatsapp_chat",
+            description="Open ANY contact or group chat inside WhatsApp Desktop by name or number (works even if not in contacts.json).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "contact": types.Schema(type=types.Type.STRING, description="Any WhatsApp contact/group name or phone number."),
+                },
+                required=["contact"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="send_whatsapp_message",
+            description="Send a WhatsApp message to ANY contact or group in WhatsApp Desktop (searches WhatsApp automatically if not in contacts.json).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "contact": types.Schema(type=types.Type.STRING, description="Any WhatsApp contact/group name, alias, or phone number."),
+                    "message": types.Schema(type=types.Type.STRING, description="Text message body."),
+                },
+                required=["contact", "message"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="make_whatsapp_call",
+            description="Start a WhatsApp voice or video call with ANY contact in WhatsApp Desktop (searches automatically if not in contacts.json).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "contact": types.Schema(type=types.Type.STRING, description="Any WhatsApp contact name or phone number."),
+                    "video": types.Schema(type=types.Type.BOOLEAN, description="True for video call, false for voice."),
+                },
+                required=["contact"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="make_phone_call",
+            description="Place a cellular phone call using Windows Microsoft Phone Link.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "contact": types.Schema(type=types.Type.STRING, description="Contact name or phone number."),
+                },
+                required=["contact"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="add_contact",
+            description="Save or update a contact in contacts.json.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "name": types.Schema(type=types.Type.STRING),
+                    "phone": types.Schema(type=types.Type.STRING),
+                    "aliases": types.Schema(type=types.Type.STRING, description="Optional comma-separated nicknames."),
+                },
+                required=["name", "phone"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="list_contacts",
+            description="List all saved contacts.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="open_app",
+            description="Open any installed Windows app (WhatsApp, Chrome, Edge, Spotify, Discord, VS Code, Notepad, Calculator, Settings, Start Menu apps, etc.).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"app_name": types.Schema(type=types.Type.STRING)},
+                required=["app_name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="close_app",
+            description="Close a running Windows application by name.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"app_name": types.Schema(type=types.Type.STRING)},
+                required=["app_name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="window_control",
+            description="Control desktop windows: desktop (show desktop), minimize, maximize, switch (alt+tab), close (alt+f4).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"action": types.Schema(type=types.Type.STRING)},
+                required=["action"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="web_search",
+            description="Search Google in the default browser.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"query": types.Schema(type=types.Type.STRING)},
+                required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="open_website",
+            description="Open a website URL or domain.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"url": types.Schema(type=types.Type.STRING)},
+                required=["url"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="play_youtube",
+            description="Search and open a song or video on YouTube.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"query": types.Schema(type=types.Type.STRING)},
+                required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="get_weather",
+            description="Get live weather for a city (or current location if omitted).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"city": types.Schema(type=types.Type.STRING)},
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="open_folder",
+            description="Open a Windows folder (desktop, downloads, documents, pictures, music, videos, screenshots, home, or path).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"folder_name": types.Schema(type=types.Type.STRING)},
+                required=["folder_name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="search_files",
+            description="Search files by filename inside a Windows user folder.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "query": types.Schema(type=types.Type.STRING),
+                    "folder": types.Schema(type=types.Type.STRING, description="home, desktop, downloads, documents, pictures"),
+                },
+                required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="read_clipboard",
+            description="Read the current text copied to the clipboard.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="write_clipboard",
+            description="Copy text to the clipboard.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"text": types.Schema(type=types.Type.STRING)},
+                required=["text"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="type_text",
+            description="Type text into the currently focused window.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "text": types.Schema(type=types.Type.STRING),
+                    "press_enter": types.Schema(type=types.Type.BOOLEAN),
+                },
+                required=["text"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="press_hotkey",
+            description="Press a keyboard shortcut such as ctrl+c, ctrl+v, ctrl+t, alt+tab.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"keys": types.Schema(type=types.Type.STRING)},
+                required=["keys"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="add_note",
+            description="Save a personal note or reminder item.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"text": types.Schema(type=types.Type.STRING)},
+                required=["text"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="list_notes",
+            description="Read saved notes/to-do items.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="clear_notes",
+            description="Clear all saved notes.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="control_volume",
+            description="Control Windows speaker volume: up, down, mute, unmute, toggle, set, get.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "action": types.Schema(type=types.Type.STRING),
+                    "level": types.Schema(type=types.Type.INTEGER, description="0-100 when action is set"),
+                },
+                required=["action"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="set_brightness",
+            description="Set laptop screen brightness (0-100).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"level": types.Schema(type=types.Type.INTEGER)},
+                required=["level"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="media_control",
+            description="Control music/video playback: play, pause, toggle, next, previous, stop.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"action": types.Schema(type=types.Type.STRING)},
+                required=["action"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="set_timer",
+            description="Set a countdown timer.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "seconds": types.Schema(type=types.Type.INTEGER),
+                    "label": types.Schema(type=types.Type.STRING),
+                },
+                required=["seconds"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="get_datetime",
+            description="Get current local date and time.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="get_system_status",
+            description="Get CPU, RAM, disk, and battery percentage.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="take_screenshot",
+            description="Take a desktop screenshot and save it.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="lock_screen",
+            description="Lock the Windows PC.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="power_action",
+            description="Control PC power state: lock, sleep, restart, shutdown.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"action": types.Schema(type=types.Type.STRING)},
+                required=["action"],
+            ),
+        ),
+    ]
+    return types.Tool(function_declarations=decls)
+
+
+class AssistantBrain:
+    """Manages Gemini tool-calling conversation, confirmations, and offline fallback."""
+
+    def __init__(self, settings: Settings, executor: ActionExecutor) -> None:
+        self.settings = settings
+        self.executor = executor
+        self.pending: Optional[PendingAction] = None
+        self._client = None
+        self._history: List[dict] = []
+        self._init_client()
+
+    def _init_client(self) -> None:
+        self._client = None
+        if not self.settings.gemini_api_key:
+            log.info("No GEMINI_API_KEY configured — running in offline command mode.")
+            return
+        try:
+            from google import genai
+
+            self._client = genai.Client(api_key=self.settings.gemini_api_key)
+            log.info("Gemini client initialized (model=%s).", self.settings.gemini_model)
+        except Exception as exc:
+            log.error("Failed to initialize Gemini client: %s", exc)
+            self._client = None
+
+    def reload_settings(self, settings: Settings) -> None:
+        self.settings = settings
+        self.executor.settings = settings
+        self._init_client()
+
+    @property
+    def is_gemini_ready(self) -> bool:
+        return self._client is not None
+
+    def clear_history(self) -> None:
+        self._history.clear()
+        self.pending = None
+
+    def confirm_pending(self, approved: bool) -> BrainReply:
+        if not self.pending:
+            return BrainReply("There's nothing waiting for confirmation.")
+        pending = self.pending
+        self.pending = None
+        if not approved:
+            return BrainReply("Okay, cancelled.")
+        result = self.executor.execute(pending.tool_name, pending.args)
+        msg = result.get("message") or result.get("error") or "Done."
+        return BrainReply(msg)
+
+    def _check_spoken_confirmation(self, user_text: str) -> Optional[BrainReply]:
+        if not self.pending:
+            return None
+        low = user_text.strip().lower().strip(".,!?")
+        words = set(low.split())
+        if low in YES_WORDS or ("yes" in words and "no" not in words) or low.startswith("send "):
+            return self.confirm_pending(True)
+        if low in NO_WORDS or words & {"cancel", "abort", "nevermind"} or low.startswith("no "):
+            return self.confirm_pending(False)
+        self.pending = None
+        return None
+
+    def _system_instruction(self) -> str:
+        contacts = self.executor.contacts.list_all()
+        contact_names = ", ".join(c["name"] for c in contacts) if contacts else "none yet"
+        now = dt.datetime.now().strftime("%A, %B %d, %Y %I:%M %p")
+        return (
+            f"You are {self.settings.assistant_name}, a fast, helpful, Siri-like Windows desktop AI assistant with full system tools. "
+            f"Current local time: {now}. Saved contacts: {contact_names}. "
+            "Keep spoken replies short, natural, and direct (1-2 sentences unless asked for detail). "
+            "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
+            "Always use tools for WhatsApp messaging/calling, Phone Link calls, opening/closing apps, files, folders, "
+            "YouTube, weather, notes, clipboard, typing, shortcuts, volume, brightness, media, timers, screenshots, and power. "
+            "You have full access to ALL WhatsApp Desktop contacts and groups — even ones NOT in contacts.json! "
+            "Never refuse a WhatsApp request because a name isn't saved; directly call send_whatsapp_message, "
+            "make_whatsapp_call, or open_whatsapp_chat with the contact or group name the user said. "
+            "If the user says 'text X ...' or 'message X ...', use send_whatsapp_message. "
+            "If the user says 'call X' without saying WhatsApp, use make_phone_call."
+        )
+
+    def respond(self, user_text: str) -> BrainReply:
+        text = user_text.strip()
+        if not text:
+            return BrainReply("I didn't catch that. Try again?")
+
+        conf_reply = self._check_spoken_confirmation(text)
+        if conf_reply is not None:
+            return conf_reply
+
+        if self._client is not None:
+            try:
+                return self._respond_gemini(text)
+            except Exception as exc:
+                log.warning("Gemini request failed, falling back to offline parser: %s", exc)
+                fallback = self._respond_offline(text)
+                if fallback is not None:
+                    return fallback
+                return BrainReply(f"Gemini error: {exc}", used_offline=True)
+
+        offline = self._respond_offline(text)
+        if offline is not None:
+            return offline
+        return BrainReply(
+            "I'm in offline mode because no Gemini API key is set. Open Settings to add your key, "
+            "or try commands like 'Open WhatsApp', 'Text Mom hello', 'Call Mom', 'Weather', or 'Battery'.",
+            used_offline=True,
+        )
+
+    def _queue_or_execute(self, name: str, args: dict) -> Tuple[Optional[PendingAction], Optional[dict]]:
+        if name in RISKY_ACTIONS and not self.settings.auto_confirm_risky_actions:
+            prompt = self.executor.describe_risky_action(name, args)
+            pending = PendingAction(tool_name=name, args=args, prompt=prompt)
+            self.pending = pending
+            return pending, None
+        return None, self.executor.execute(name, args)
+
+    def _respond_gemini(self, user_text: str) -> BrainReply:
+        from google.genai import types
+
+        tool = _build_gemini_tools()
+        contents = []
+        for turn in self._history[-8:]:
+            contents.append(types.Content(role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]))
+        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
+
+        config = types.GenerateContentConfig(
+            system_instruction=self._system_instruction(),
+            tools=[tool],
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            temperature=0.4,
+        )
+
+        response = self._client.models.generate_content(
+            model=self.settings.gemini_model,
+            contents=contents,
+            config=config,
+        )
+
+        final_text = ""
+        for _ in range(5):
+            calls = response.function_calls or []
+            if not calls:
+                final_text = (response.text or "").strip()
+                break
+
+            response_parts = []
+            for call_part in calls:
+                fn_name = call_part.name
+                fn_args = dict(call_part.args) if call_part.args else {}
+                pending, result = self._queue_or_execute(fn_name, fn_args)
+                if pending is not None:
+                    self._history.append({"role": "user", "text": user_text})
+                    self._history.append({"role": "model", "text": pending.prompt})
+                    return BrainReply(pending.prompt, pending_action=pending)
+                response_parts.append(
+                    types.Part.from_function_response(name=fn_name, response=result or {})
+                )
+
+            contents.append(response.candidates[0].content)
+            contents.append(types.Content(role="user", parts=response_parts))
+            response = self._client.models.generate_content(
+                model=self.settings.gemini_model,
+                contents=contents,
+                config=config,
+            )
+        else:
+            final_text = (response.text or "Done.").strip()
+
+        if not final_text:
+            final_text = "Done."
+
+        self._history.append({"role": "user", "text": user_text})
+        self._history.append({"role": "model", "text": final_text})
+        return BrainReply(final_text)
+
+    def _respond_offline(self, text: str) -> Optional[BrainReply]:
+        low = text.lower().strip()
+
+        # Open specific WhatsApp chat ("open Rahul's chat on whatsapp" / "open Rahul on whatsapp")
+        m = re.match(r"^open\s+(.+?)(?:'s\s+chat)?\s+on\s+whatsapp$", text, re.IGNORECASE)
+        if m:
+            res = self.executor.execute("open_whatsapp_chat", {"contact": m.group(1).strip()})
+            return BrainReply(res.get("message") or res.get("error", "Done."), used_offline=True)
+
+        # WhatsApp call (check before message!)
+        m = re.match(r"^(?:whatsapp\s+(video\s+)?call|call\s+(.+?)\s+on\s+whatsapp)\s*(.*)$", text, re.IGNORECASE)
+        if m:
+            is_video = bool(m.group(1)) or "video" in low
+            contact = re.sub(r"\s+on\s+whatsapp$", "", (m.group(2) or m.group(3)).strip(), flags=re.IGNORECASE).strip()
+            if contact:
+                pending, result = self._queue_or_execute("make_whatsapp_call", {"contact": contact, "video": is_video})
+                if pending:
+                    return BrainReply(pending.prompt, pending_action=pending, used_offline=True)
+                return BrainReply(result.get("message") or result.get("error", "Done."), used_offline=True)
+
+        # WhatsApp message
+        wa_patterns = [
+            r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp|text|message)\s+(.+?)\s+on\s+whatsapp(?:\s+(?:saying|that|:|-))?\s+(.+)$",
+            r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp|text|message)\s+(.+?)\s+(?:saying|that|:|-)\s*(.+)$",
+            r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp|text|message)\s+([a-zA-Z0-9+\-]+)\s+(.+)$",
+        ]
+        if not low.startswith("add contact"):
+            for pat in wa_patterns:
+                m = re.match(pat, text, re.IGNORECASE)
+                if m:
+                    contact, msg = m.group(1).strip(), m.group(2).strip()
+                    if contact and msg:
+                        pending, result = self._queue_or_execute("send_whatsapp_message", {"contact": contact, "message": msg})
+                        if pending:
+                            return BrainReply(pending.prompt, pending_action=pending, used_offline=True)
+                        return BrainReply(result.get("message") or result.get("error", "Done."), used_offline=True)
+
+        # Phone call
+        m = re.match(r"^(?:call|dial|phone)\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            pending, result = self._queue_or_execute("make_phone_call", {"contact": m.group(1).strip()})
+            if pending:
+                return BrainReply(pending.prompt, pending_action=pending, used_offline=True)
+            return BrainReply(result.get("message") or result.get("error", "Done."), used_offline=True)
+
+        # Contacts
+        m = re.match(r"^add\s+contact\s+([a-zA-Z0-9 ]+?)\s+(?:with\s+number|number|phone)?\s*(\+?[0-9\-\s]{7,})$", text, re.IGNORECASE)
+        if m:
+            return BrainReply(self.executor.execute("add_contact", {"name": m.group(1).strip(), "phone": m.group(2).strip()}).get("message", "Done."), used_offline=True)
+        if any(p in low for p in ("list contacts", "show contacts", "my contacts")):
+            return BrainReply(self.executor.execute("list_contacts", {})["message"], used_offline=True)
+
+        # Notes
+        m = re.match(r"^(?:note|remember\s+to|remember|add\s+note)\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            return BrainReply(self.executor.execute("add_note", {"text": m.group(1).strip()})["message"], used_offline=True)
+        if any(p in low for p in ("list notes", "read notes", "my notes", "show notes")):
+            return BrainReply(self.executor.execute("list_notes", {})["message"], used_offline=True)
+        if "clear notes" in low:
+            return BrainReply(self.executor.execute("clear_notes", {})["message"], used_offline=True)
+
+        # Weather
+        m = re.search(r"weather(?:\s+in\s+(.+))?", low)
+        if m:
+            city = (m.group(1) or "").strip("?. ")
+            res = self.executor.execute("get_weather", {"city": city})
+            return BrainReply(res.get("message") or res.get("error", "Done."), used_offline=True)
+
+        # YouTube
+        m = re.match(r"^play\s+(.+?)(?:\s+on\s+youtube)?$", text, re.IGNORECASE)
+        if m and "music" not in low:
+            return BrainReply(self.executor.execute("play_youtube", {"query": m.group(1).strip()})["message"], used_offline=True)
+
+        # Folders
+        m = re.match(r"^open\s+(downloads|documents|desktop|pictures|music|videos|screenshots)(?:\s+folder)?$", low)
+        if m:
+            return BrainReply(self.executor.execute("open_folder", {"folder_name": m.group(1)})["message"], used_offline=True)
+
+        # Close app
+        m = re.match(r"^close\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            res = self.executor.execute("close_app", {"app_name": m.group(1).strip()})
+            return BrainReply(res.get("message") or res.get("error", "Done."), used_offline=True)
+
+        # Time / Date
+        if any(p in low for p in ("what time", "current time", "what's the time", "what date", "today's date", "what day")):
+            return BrainReply(self.executor.execute("get_datetime", {})["message"], used_offline=True)
+
+        # Timer
+        m = re.search(r"timer\s+(?:for\s+)?(\d+)\s*(second|sec|minute|min|hour|hr)s?", low)
+        if m:
+            mult = 3600 if m.group(2).startswith(("hour", "hr")) else (60 if m.group(2).startswith("min") else 1)
+            return BrainReply(self.executor.execute("set_timer", {"seconds": int(m.group(1)) * mult, "label": "Timer"})["message"], used_offline=True)
+
+        # Open app / website
+        m = re.match(r"^(?:open|launch|start)\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            target = m.group(1).strip()
+            if "." in target and " " not in target:
+                res = self.executor.execute("open_website", {"url": target})
+            else:
+                res = self.executor.execute("open_app", {"app_name": target})
+            return BrainReply(res.get("message") or res.get("error", "Done."), used_offline=True)
+
+        # Search web
+        m = re.match(r"^(?:search(?:\s+for|\s+google\s+for)?|google)\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            return BrainReply(self.executor.execute("web_search", {"query": m.group(1).strip()})["message"], used_offline=True)
+
+        # Brightness
+        m = re.search(r"brightness\s+(?:to\s+)?(\d{1,3})", low)
+        if m:
+            res = self.executor.execute("set_brightness", {"level": int(m.group(1))})
+            return BrainReply(res.get("message") or res.get("error", "Done."), used_offline=True)
+
+        # Volume
+        m = re.search(r"volume\s+(?:to\s+)?(\d{1,3})", low)
+        if m:
+            return BrainReply(self.executor.execute("control_volume", {"action": "set", "level": int(m.group(1))})["message"], used_offline=True)
+        if "mute" in low:
+            return BrainReply(self.executor.execute("control_volume", {"action": "unmute" if "unmute" in low else "mute"})["message"], used_offline=True)
+        if "volume up" in low or "louder" in low:
+            return BrainReply(self.executor.execute("control_volume", {"action": "up"})["message"], used_offline=True)
+        if "volume down" in low or "quieter" in low:
+            return BrainReply(self.executor.execute("control_volume", {"action": "down"})["message"], used_offline=True)
+
+        # Media / Windows / Clipboard / Status / Screenshot / Power
+        if any(p in low for p in ("pause music", "play music", "pause video", "resume music")):
+            return BrainReply(self.executor.execute("media_control", {"action": "toggle"})["message"], used_offline=True)
+        if any(p in low for p in ("next song", "next track", "skip song")):
+            return BrainReply(self.executor.execute("media_control", {"action": "next"})["message"], used_offline=True)
+        if any(p in low for p in ("previous song", "previous track")):
+            return BrainReply(self.executor.execute("media_control", {"action": "previous"})["message"], used_offline=True)
+        if "show desktop" in low:
+            return BrainReply(self.executor.execute("window_control", {"action": "desktop"})["message"], used_offline=True)
+        if "read clipboard" in low or "what's on my clipboard" in low:
+            return BrainReply(self.executor.execute("read_clipboard", {})["message"], used_offline=True)
+        if any(p in low for p in ("battery", "cpu", "ram", "disk", "system status")):
+            return BrainReply(self.executor.execute("get_system_status", {})["message"], used_offline=True)
+        if "screenshot" in low:
+            return BrainReply(self.executor.execute("take_screenshot", {})["message"], used_offline=True)
+        if any(p in low for p in ("lock screen", "lock my pc", "lock computer")):
+            pending, result = self._queue_or_execute("lock_screen", {})
+            if pending:
+                return BrainReply(pending.prompt, pending_action=pending, used_offline=True)
+            return BrainReply(result["message"], used_offline=True)
+        if "sleep pc" in low or "put pc to sleep" in low:
+            pending, result = self._queue_or_execute("power_action", {"action": "sleep"})
+            if pending:
+                return BrainReply(pending.prompt, pending_action=pending, used_offline=True)
+            return BrainReply(result["message"], used_offline=True)
+
+        return None
