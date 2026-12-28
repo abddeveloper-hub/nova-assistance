@@ -322,7 +322,7 @@ def _build_gemini_tools():
         ),
         types.FunctionDeclaration(
             name="summarize_file",
-            description="Read a text/markdown/code file and summarize it with Gemini.",
+            description="Read a text, PDF (.pdf), markdown, or code file and summarize it with Gemini.",
             parameters=types.Schema(
                 type=types.Type.OBJECT,
                 properties={

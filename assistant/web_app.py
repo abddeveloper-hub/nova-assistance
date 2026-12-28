@@ -478,6 +478,31 @@ class NovaWebApp:
                     self._send_json({"contacts": app.contacts.list_all()})
                     return
 
+                if route == "/api/download":
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    rel = (qs.get("path", [""])[0]).strip()
+                    if not rel:
+                        self._send_json({"ok": False, "error": "Missing path parameter"}, status=400)
+                        return
+                    home = Path.home().resolve()
+                    target = Path(rel).expanduser().resolve()
+                    try:
+                        target.relative_to(home)
+                    except ValueError:
+                        self._send_json({"ok": False, "error": "Access restricted to user home folder"}, status=403)
+                        return
+                    if not target.exists() or not target.is_file():
+                        self._send_json({"ok": False, "error": "File not found"}, status=404)
+                        return
+                    raw = target.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Disposition", f'attachment; filename="{target.name}"')
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+
                 if route == "/api/live_screen":
                     import io
                     import pyautogui

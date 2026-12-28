@@ -996,7 +996,14 @@ class ActionExecutor:
         if not target.exists():
             return {"ok": False, "error": f"'{filename}' not found in {base.name}."}
         try:
-            content = target.read_text(encoding="utf-8", errors="ignore")[:12000]
+            if target.suffix.lower() == ".pdf":
+                from pypdf import PdfReader
+
+                reader = PdfReader(str(target))
+                pages = [p.extract_text() or "" for p in reader.pages[:15]]
+                content = "\n".join(pages)[:12000]
+            else:
+                content = target.read_text(encoding="utf-8", errors="ignore")[:12000]
         except Exception as exc:
             return {"ok": False, "error": f"Could not read file: {exc}"}
         if not content.strip():

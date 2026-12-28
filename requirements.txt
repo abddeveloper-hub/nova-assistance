@@ -15,3 +15,4 @@ pywinauto>=0.6.9
 psutil>=6.0.0
 pycaw>=20240210
 comtypes>=1.4.8
+pypdf>=5.0.0

@@ -771,7 +771,7 @@
       <button class="tile" data-prompt="Read my notes"><span class="tile-dot t-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>Notes</button>
       <button class="tile" data-fill="Play "><span class="tile-dot t-yt"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>YouTube</button>
       <button class="tile" data-prompt="Open Downloads folder"><span class="tile-dot t-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>Files</button>
-      <button class="tile" data-prompt="Show desktop"><span class="tile-dot t-desk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>Desktop</button>
+      <button class="tile" id="liveViewTile"><span class="tile-dot t-desk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>Live PC</button>
       <button class="tile" data-prompt="Look at my screen and describe it"><span class="tile-dot t-shot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>Screen AI</button>
     </div>
 
@@ -1558,6 +1558,18 @@
   document.querySelectorAll(".tile").forEach((tile) => {
     tile.onclick = () => {
       ripple = 1;
+      if (tile.id === "liveViewTile") {
+        const pinQ = novaPin ? `?pin=${encodeURIComponent(novaPin)}&t=${Date.now()}` : `?t=${Date.now()}`;
+        const wrap = document.createElement("div");
+        wrap.className = "msg assistant";
+        const b = document.createElement("div");
+        b.className = "bubble";
+        b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><img src="/api/live_screen${pinQ}" alt="Laptop screen" style="width:100%;max-width:290px;border-radius:10px;border:1px solid var(--border);display:block;" />`;
+        wrap.appendChild(b);
+        chatEl.appendChild(wrap);
+        chatEl.scrollTop = chatEl.scrollHeight;
+        return;
+      }
       if (tile.dataset.prompt) sendText(tile.dataset.prompt);
       else if (tile.dataset.fill) { cmdInput.value = tile.dataset.fill; cmdInput.focus(); }
     };
