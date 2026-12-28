@@ -108,15 +108,24 @@ class TunnelManager:
 
     def _wait_and_publish(self, url: str) -> None:
         # Wait before first DNS/HTTP probe so resolvers don't cache NXDOMAIN (60s TTL) during rollout.
-        delay = 3.0 if ".lhr.life" in url else 14.0
-        if self._stop_event.wait(delay) or url != self.url:
+        if ".lhr.life" in url:
+            if self._stop_event.wait(2.5) or url != self.url:
+                return
+            if not self._stop_event.is_set():
+                self._publish_encrypted_url(url)
             return
-        if ".trycloudflare.com" in url and self._is_tunnel_healthy(url) is False:
-            log.warning("Cloudflare tunnel %s failed DNS/health check; switching to localhost.run fallback...", url)
-            self._prefer_lhr_until = time.time() + 600.0
-            self.url = ""
-            self.restart()
+        # Cloudflare quick tunnels can take ~20-30s to propagate globally
+        if self._stop_event.wait(26.0) or url != self.url:
             return
+        if self._is_tunnel_healthy(url) is False:
+            if self._stop_event.wait(10.0) or url != self.url:
+                return
+            if self._is_tunnel_healthy(url) is False:
+                log.warning("Cloudflare tunnel %s failed DNS/health check; switching to localhost.run fallback...", url)
+                self._prefer_lhr_until = time.time() + 600.0
+                self.url = ""
+                self.restart()
+                return
         if url == self.url and not self._stop_event.is_set():
             self._publish_encrypted_url(url)
 
@@ -247,60 +256,94 @@ class TunnelManager:
                         creationflags=_CREATE_NO_WINDOW,
                     )
                     cmd = [cf_exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self._port}"]
-                    label = "Cloudflare"
-                    url_re = _TRYCLOUDFLARE_RE
+                    proc = subprocess.Popen(
+                        cmd,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        creationflags=_CREATE_NO_WINDOW,
+                    )
+                    with self._lock:
+                        self._proc = proc
+                    log.info("Started hidden Cloudflare tunnel targeting 127.0.0.1:%d", self._port)
+
+                    assert proc.stdout is not None
+                    for line in proc.stdout:
+                        if self._stop_event.is_set():
+                            break
+                        m = _TRYCLOUDFLARE_RE.search(line)
+                        if m:
+                            new_url = m.group(0).rstrip("/")
+                            if new_url != self.url:
+                                self.url = new_url
+                                self._url_ts = time.time()
+                                log.info("Live hidden tunnel URL: %s", new_url)
+                                if self._on_url:
+                                    try:
+                                        self._on_url(new_url)
+                                    except Exception:
+                                        pass
+                                threading.Thread(
+                                    target=self._wait_and_publish,
+                                    args=(new_url,),
+                                    daemon=True,
+                                ).start()
+                        elif "ERR " in line or "failed to request quick Tunnel" in line:
+                            log.warning("Cloudflare: %s", line.strip()[:160])
+                    proc.wait()
                 else:
+                    lhr_log = BASE_DIR / "logs" / "lhr_tunnel.log"
+                    lhr_log.parent.mkdir(parents=True, exist_ok=True)
+                    lhr_log.write_text("", encoding="utf-8")
                     cmd = [
                         ssh_exe,
                         "-T",
-                        "-o", "BatchMode=yes",
                         "-o", "StrictHostKeyChecking=no",
                         "-o", "UserKnownHostsFile=NUL",
                         "-o", "ServerAliveInterval=30",
+                        "-o", "ConnectTimeout=10",
                         "-o", "ExitOnForwardFailure=yes",
                         "-R", f"80:127.0.0.1:{self._port}",
                         "nokey@localhost.run",
+                        "--", "--output", "json",
                     ]
-                    label = "localhost.run"
-                    url_re = _LHR_RE
-
-                proc = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    creationflags=_CREATE_NO_WINDOW,
-                )
-                with self._lock:
-                    self._proc = proc
-                log.info("Started hidden %s tunnel targeting 127.0.0.1:%d", label, self._port)
-
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    if self._stop_event.is_set():
-                        break
-                    m = url_re.search(line)
-                    if m:
-                        new_url = m.group(0).rstrip("/")
-                        if new_url != self.url:
-                            self.url = new_url
-                            self._url_ts = time.time()
-                            log.info("Live hidden tunnel URL: %s", new_url)
-                            if self._on_url:
-                                try:
-                                    self._on_url(new_url)
-                                except Exception:
-                                    pass
-                            threading.Thread(
-                                target=self._wait_and_publish,
-                                args=(new_url,),
-                                daemon=True,
-                            ).start()
-                    elif "ERR " in line or "failed to request quick Tunnel" in line:
-                        log.warning("%s: %s", label, line.strip()[:160])
-                proc.wait()
+                    with lhr_log.open("w", encoding="utf-8") as lhr_f:
+                        proc = subprocess.Popen(
+                            cmd,
+                            stdin=subprocess.DEVNULL,
+                            stdout=lhr_f,
+                            stderr=subprocess.STDOUT,
+                            creationflags=_CREATE_NO_WINDOW,
+                        )
+                        with self._lock:
+                            self._proc = proc
+                        log.info("Started hidden localhost.run tunnel targeting 127.0.0.1:%d", self._port)
+                        while proc.poll() is None and not self._stop_event.is_set():
+                            try:
+                                txt = lhr_log.read_text(encoding="utf-8", errors="replace")
+                            except Exception:
+                                txt = ""
+                            m = _LHR_RE.search(txt)
+                            if m:
+                                new_url = m.group(0).rstrip("/")
+                                if new_url != self.url:
+                                    self.url = new_url
+                                    self._url_ts = time.time()
+                                    log.info("Live hidden tunnel URL: %s", new_url)
+                                    if self._on_url:
+                                        try:
+                                            self._on_url(new_url)
+                                        except Exception:
+                                            pass
+                                    threading.Thread(
+                                        target=self._wait_and_publish,
+                                        args=(new_url,),
+                                        daemon=True,
+                                    ).start()
+                            if self._stop_event.wait(0.8):
+                                break
             except Exception as exc:
                 self.last_error = str(exc)
                 log.warning("Hidden tunnel error: %s", exc)
