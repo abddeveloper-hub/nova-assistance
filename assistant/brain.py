@@ -227,6 +227,46 @@ def _build_gemini_tools():
             ),
         ),
         types.FunctionDeclaration(
+            name="create_folder",
+            description="Create a new folder with a given name in Desktop, Downloads, Documents, Pictures, Music, Videos, or any path, and optionally open it.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "name": types.Schema(type=types.Type.STRING, description="Name of the new folder."),
+                    "location": types.Schema(type=types.Type.STRING, description="Parent folder: desktop, downloads, documents, pictures, music, videos, or full path."),
+                    "open_after": types.Schema(type=types.Type.BOOLEAN, description="True to open the new folder in Explorer."),
+                },
+                required=["name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="create_file",
+            description="Create a new file (e.g. .txt, .py, .html, .md) with optional content inside a folder.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "filename": types.Schema(type=types.Type.STRING),
+                    "content": types.Schema(type=types.Type.STRING),
+                    "location": types.Schema(type=types.Type.STRING),
+                    "open_after": types.Schema(type=types.Type.BOOLEAN),
+                },
+                required=["filename"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="rename_item",
+            description="Rename an existing file or folder inside a directory.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "old_name": types.Schema(type=types.Type.STRING),
+                    "new_name": types.Schema(type=types.Type.STRING),
+                    "location": types.Schema(type=types.Type.STRING),
+                },
+                required=["old_name", "new_name"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="open_folder",
             description="Open a Windows folder (desktop, downloads, documents, pictures, music, videos, screenshots, home, or path).",
             parameters=types.Schema(

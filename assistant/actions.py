@@ -866,6 +866,46 @@ class ActionExecutor:
 
     # ── Files & Folders ──────────────────────────────────────────────────
 
+    def _resolve_base_folder(self, folder_name: str) -> Path:
+        key = (folder_name or "desktop").strip().lower()
+        factory = FOLDER_MAP.get(key)
+        return factory() if factory else Path(folder_name).expanduser()
+
+    def _tool_create_folder(self, name: str, location: str = "desktop", open_after: bool = True) -> dict:
+        clean_name = re.sub(r'[<>:"/\\|?*]', "", name).strip()
+        if not clean_name:
+            return {"ok": False, "error": "Please provide a valid folder name."}
+        base = self._resolve_base_folder(location)
+        target = base / clean_name
+        target.mkdir(parents=True, exist_ok=True)
+        if open_after:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        return {"ok": True, "path": str(target), "message": f"Created folder '{clean_name}' in {base.name}." + (" Opened it." if open_after else "")}
+
+    def _tool_create_file(self, filename: str, content: str = "", location: str = "desktop", open_after: bool = False) -> dict:
+        clean_name = re.sub(r'[<>:"/\\|?*]', "", filename).strip()
+        if not clean_name:
+            return {"ok": False, "error": "Please provide a valid file name."}
+        base = self._resolve_base_folder(location)
+        base.mkdir(parents=True, exist_ok=True)
+        target = base / clean_name
+        target.write_text(content, encoding="utf-8")
+        if open_after:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        return {"ok": True, "path": str(target), "message": f"Created file '{clean_name}' in {base.name}."}
+
+    def _tool_rename_item(self, old_name: str, new_name: str, location: str = "desktop") -> dict:
+        base = self._resolve_base_folder(location)
+        src = base / old_name.strip()
+        clean_new = re.sub(r'[<>:"/\\|?*]', "", new_name).strip()
+        if not src.exists():
+            return {"ok": False, "error": f"'{old_name}' not found in {base.name}."}
+        if not clean_new:
+            return {"ok": False, "error": "Please provide a valid new name."}
+        dst = base / clean_new
+        src.rename(dst)
+        return {"ok": True, "path": str(dst), "message": f"Renamed '{old_name}' to '{clean_new}' in {base.name}."}
+
     def _tool_open_folder(self, folder_name: str) -> dict:
         key = folder_name.strip().lower()
         factory = FOLDER_MAP.get(key)
