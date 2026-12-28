@@ -299,7 +299,7 @@ class NovaWebApp:
             text = "Say 'yes' / 'no' or click Confirm / Cancel"
         self.hub.publish({"type": "state", "state": state, "text": text})
 
-    def _process_command_sync(self, text: str, skip_user_id: Optional[int] = None) -> dict:
+    def _process_command_sync(self, text: str, skip_user_id: Optional[int] = None, speak_on_pc: bool = True) -> dict:
         clean = text.strip()
         if not clean:
             return {"ok": False, "reply": "Didn't catch that. Try again?", "pending_prompt": None}
@@ -310,7 +310,7 @@ class NovaWebApp:
         except Exception as exc:
             log.exception("Brain error on %r", clean)
             reply = BrainReply(f"Sorry, I hit an error: {exc}")
-        bot_entry = self._handle_reply(reply)
+        bot_entry = self._handle_reply(reply, speak_on_pc=speak_on_pc)
         return {
             "ok": True,
             "user_id": user_entry["id"],
@@ -335,12 +335,12 @@ class NovaWebApp:
             reply = BrainReply(f"Sorry, I hit an error: {exc}")
         self._handle_reply(reply)
 
-    def _handle_reply(self, reply: BrainReply) -> dict:
+    def _handle_reply(self, reply: BrainReply, speak_on_pc: bool = True) -> dict:
         bot_entry = self._push_message("assistant", reply.text)
         self.hub.publish(
             {"type": "confirm", "prompt": reply.pending_action.prompt if reply.pending_action else None}
         )
-        if self.settings.tts_enabled:
+        if speak_on_pc and self.settings.tts_enabled:
             self.voice.speak(reply.text)
         self._push_state("idle")
         return bot_entry
@@ -710,9 +710,10 @@ class NovaWebApp:
 
                 if self.path == "/api/send":
                     text = str(data.get("text", ""))
-                    log.info("HTTP /api/send (remote=%s): %r", not self._is_direct_local(), text[:120])
+                    is_remote = not self._is_direct_local()
+                    log.info("HTTP /api/send (remote=%s): %r", is_remote, text[:120])
                     app.voice.resume_wake()
-                    res = app._process_command_sync(text)
+                    res = app._process_command_sync(text, speak_on_pc=not is_remote)
                     self._send_json(res)
                     return
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import threading
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -574,6 +575,7 @@ class AssistantBrain:
     def __init__(self, settings: Settings, executor: ActionExecutor) -> None:
         self.settings = settings
         self.executor = executor
+        self._lock = threading.RLock()
         self.pending: Optional[PendingAction] = None
         self._client = None
         self._history: List[dict] = []
@@ -663,16 +665,17 @@ class AssistantBrain:
         return f"Context: [{ctx_line}] | Recent actions: [{recent}]"
 
     def confirm_pending(self, approved: bool) -> BrainReply:
-        if not self.pending:
-            return BrainReply("There's nothing waiting for confirmation.")
-        pending = self.pending
-        self.pending = None
-        if not approved:
-            return BrainReply("Okay, cancelled.")
-        result = self.executor.execute(pending.tool_name, pending.args)
-        self._record_action("confirmed", pending.tool_name, pending.args, result)
-        msg = result.get("message") or result.get("error") or "Done."
-        return BrainReply(msg)
+        with self._lock:
+            if not self.pending:
+                return BrainReply("There's nothing waiting for confirmation.")
+            pending = self.pending
+            self.pending = None
+            if not approved:
+                return BrainReply("Okay, cancelled.")
+            result = self.executor.execute(pending.tool_name, pending.args)
+            self._record_action("confirmed", pending.tool_name, pending.args, result)
+            msg = result.get("message") or result.get("error") or "Done."
+            return BrainReply(msg)
 
     def _check_spoken_confirmation(self, user_text: str) -> Optional[BrainReply]:
         if not self.pending:
@@ -736,41 +739,42 @@ class AssistantBrain:
         )
 
     def respond(self, user_text: str) -> BrainReply:
-        text = user_text.strip()
-        if not text:
-            return BrainReply("I didn't catch that. Try again?")
+        with self._lock:
+            text = user_text.strip()
+            if not text:
+                return BrainReply("I didn't catch that. Try again?")
 
-        conf_reply = self._check_spoken_confirmation(text)
-        if conf_reply is not None:
-            return conf_reply
+            conf_reply = self._check_spoken_confirmation(text)
+            if conf_reply is not None:
+                return conf_reply
 
-        # Fast-path: run unmistakable simple commands locally in <150ms (no cloud round-trip!)
-        fast_reply = self._try_fast_command(text)
-        if fast_reply is not None:
-            self._session_ctx["last_user_command"] = text
-            self._history.append({"role": "user", "text": text})
-            trace = self._recent_actions[-1] if self._recent_actions else fast_reply.text
-            self._history.append({"role": "model", "text": f"{fast_reply.text} [Executed: {trace}]"})
-            return fast_reply
+            # Fast-path: run unmistakable simple commands locally in <150ms (no cloud round-trip!)
+            fast_reply = self._try_fast_command(text)
+            if fast_reply is not None:
+                self._session_ctx["last_user_command"] = text
+                self._history.append({"role": "user", "text": text})
+                trace = self._recent_actions[-1] if self._recent_actions else fast_reply.text
+                self._history.append({"role": "model", "text": f"{fast_reply.text} [Executed: {trace}]"})
+                return fast_reply
 
-        if self._client is not None:
-            try:
-                return self._respond_gemini(text)
-            except Exception as exc:
-                log.warning("Gemini request failed, falling back to offline parser: %s", exc)
-                fallback = self._respond_offline(text)
-                if fallback is not None:
-                    return fallback
-                return BrainReply(f"Gemini error: {exc}", used_offline=True)
+            if self._client is not None:
+                try:
+                    return self._respond_gemini(text)
+                except Exception as exc:
+                    log.warning("Gemini request failed, falling back to offline parser: %s", exc)
+                    fallback = self._respond_offline(text)
+                    if fallback is not None:
+                        return fallback
+                    return BrainReply(f"Gemini error: {exc}", used_offline=True)
 
-        offline = self._respond_offline(text)
-        if offline is not None:
-            return offline
-        return BrainReply(
-            "I'm in offline mode because no Gemini API key is set. Open Settings to add your key, "
-            "or try commands like 'Open WhatsApp', 'Text Mom hello', 'Call Mom', 'Weather', or 'Battery'.",
-            used_offline=True,
-        )
+            offline = self._respond_offline(text)
+            if offline is not None:
+                return offline
+            return BrainReply(
+                "I'm in offline mode because no Gemini API key is set. Open Settings to add your key, "
+                "or try commands like 'Open WhatsApp', 'Text Mom hello', 'Call Mom', 'Weather', or 'Battery'.",
+                used_offline=True,
+            )
 
     def _queue_or_execute(self, name: str, args: dict) -> Tuple[Optional[PendingAction], Optional[dict]]:
         if name in RISKY_ACTIONS and not self.settings.auto_confirm_risky_actions:
@@ -796,6 +800,14 @@ class AssistantBrain:
     def _try_fast_command(self, text: str) -> Optional[BrainReply]:
         """Instant local execution for high-frequency commands (skips 2-3s Gemini latency)."""
         low = text.lower().strip(" .!?")
+        if low in {"hi", "hello", "hey", "hi nova", "hello nova", "hey nova", "yo", "hii"}:
+            return BrainReply(f"Hey! I'm {self.settings.assistant_name}. How can I help?")
+        if low in {"ok", "okay", "alright", "got it", "cool", "nice"}:
+            return BrainReply("Got it! Let me know what's next.")
+        if low in {"thanks", "thank you", "thank u", "thx"}:
+            return BrainReply("You're welcome!")
+        if low in {"how are you", "how are u", "how r u"}:
+            return BrainReply("Doing great and ready whenever you are!")
         if " and " in low or " then " in low or "," in text:
             return None
 
@@ -1002,19 +1014,33 @@ class AssistantBrain:
             contents.append(types.Content(role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]))
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
 
-        config = types.GenerateContentConfig(
+        cfg_kwargs = dict(
             system_instruction=self._system_instruction(),
             tools=[tool],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             temperature=0.2,
             max_output_tokens=8192,
         )
+        if "3." in (self.settings.gemini_model or ""):
+            cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+        config = types.GenerateContentConfig(**cfg_kwargs)
 
         response = self._client.models.generate_content(
             model=self.settings.gemini_model,
             contents=contents,
             config=config,
         )
+
+        # Direct action tools already return a clear spoken message; skip a second LLM round-trip for speed
+        direct_reply_tools = {
+            "open_app", "close_app", "window_control", "web_search", "search_in_app",
+            "click_on_page", "browser_action", "youtube_control", "play_youtube",
+            "open_website", "create_folder", "open_folder", "create_file",
+            "send_whatsapp_message", "open_whatsapp_chat", "make_whatsapp_call",
+            "make_phone_call", "control_volume", "set_brightness", "media_control",
+            "set_timer", "add_note", "add_reminder", "take_screenshot", "open_windows_setting",
+            "type_text", "press_shortcut", "add_contact",
+        }
 
         final_text = ""
         executed_traces: List[str] = []
@@ -1025,6 +1051,8 @@ class AssistantBrain:
                 break
 
             response_parts = []
+            direct_msgs: List[str] = []
+            all_direct = True
             for call_part in calls:
                 fn_name = call_part.name
                 fn_args = dict(call_part.args) if call_part.args else {}
@@ -1034,9 +1062,17 @@ class AssistantBrain:
                     self._history.append({"role": "model", "text": pending.prompt})
                     return BrainReply(pending.prompt, pending_action=pending)
                 executed_traces.append(self._record_action(user_text, fn_name, fn_args, result))
+                if fn_name in direct_reply_tools and isinstance(result, dict) and (result.get("message") or result.get("error")):
+                    direct_msgs.append(str(result.get("message") or result.get("error")))
+                else:
+                    all_direct = False
                 response_parts.append(
                     types.Part.from_function_response(name=fn_name, response=result or {})
                 )
+
+            if all_direct and direct_msgs:
+                final_text = " ".join(direct_msgs)
+                break
 
             contents.append(response.candidates[0].content)
             contents.append(types.Content(role="user", parts=response_parts))

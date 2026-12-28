@@ -1450,7 +1450,9 @@
     if (document.hidden) return;
     if (isRemotePwa && !remoteBase) return;
     try {
-      const h = await apiGet("/api/hud");
+      const r = await fetchWithTimeout(apiUrl("/api/hud"), { headers: authHeaders() }, 8000);
+      if (!r.ok) return;
+      const h = await r.json();
       document.getElementById("hudCpu").textContent = `${h.cpu}%`;
       document.getElementById("barCpu").style.width = `${Math.min(100, h.cpu)}%`;
       document.getElementById("hudRam").textContent = `${h.ram}%`;
@@ -1852,6 +1854,7 @@
 
     // Laptop Mode: render user message immediately + render direct HTTP reply
     // (guarantees commands & replies are ALWAYS visible on mobile even if SSE is buffered!)
+    try { window.speechSynthesis?.cancel(); } catch (_) {}
     const localUserBubble = addMessage("user", clean);
     setState("thinking");
     try {
@@ -2047,6 +2050,7 @@
       return;
     }
     if (recBusy && activeRec) { try { activeRec.stop(); } catch (_) {} return; }
+    try { window.speechSynthesis?.cancel(); } catch (_) {}
     if (greet && !isMobileDevice && !isRemotePwa) playChime();
     recBusy = true;
     const syncLocalWake = !isRemotePwa && targetMode === "laptop";
