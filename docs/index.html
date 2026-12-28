@@ -151,6 +151,7 @@
         <span id="modeSub">Standalone • Works without PC</span>
       </div>
       <div class="top-btns">
+        <button class="chip" id="wakeLaptopTopBtn" style="display:none;padding:5px 10px;font-size:11px;background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;border:none;" title="Wake &amp; open Nova on your laptop">▶ Start PC</button>
         <button class="icon-btn" id="helpBtn" title="Commands" aria-label="Commands">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         </button>
@@ -239,8 +240,12 @@
         <input id="sModel" value="gemini-3.5-flash-lite" />
       </div>
       <div>
-        <label>Optional Laptop Tunnel URL (to control your PC from anywhere)</label>
-        <input id="sLaptopUrl" placeholder="e.g. https://xxxx.trycloudflare.com" />
+        <label>Permanent Laptop URL (Tailscale e.g. http://100.x.y.z:47831)</label>
+        <input id="sLaptopUrl" placeholder="e.g. http://100.x.y.z:47831" />
+      </div>
+      <div>
+        <label>Laptop PIN (6 digits, for Start PC button)</label>
+        <input id="sLaptopPin" type="password" placeholder="e.g. 509855" />
       </div>
       <button class="btn-primary" id="saveSettingsBtn">Save Settings</button>
       <a id="openLaptopBtn" class="action-pill" style="text-align:center;display:none;" target="_blank" rel="noopener">Open Laptop Remote Control</a>
@@ -600,17 +605,53 @@
     renderContacts();
   };
 
+  const getLaptopPin = () => localStorage.getItem("nova_mobile_laptop_pin") || "";
+
   function syncLaptopBtn() {
     const url = getLaptopUrl();
     const btn = document.getElementById("openLaptopBtn");
-    if (url) { btn.href = url; btn.style.display = "block"; }
-    else btn.style.display = "none";
+    const topBtn = document.getElementById("wakeLaptopTopBtn");
+    if (url) {
+      btn.href = url;
+      btn.style.display = "block";
+      if (topBtn) topBtn.style.display = "inline-flex";
+    } else {
+      btn.style.display = "none";
+      if (topBtn) topBtn.style.display = "none";
+    }
   }
+
+  document.getElementById("wakeLaptopTopBtn").onclick = async () => {
+    const base = getLaptopUrl().replace(/\/+$/, "");
+    if (!base) { openD("settingsDrawer"); return; }
+    setStatus("thinking", "Waking Nova on laptop...");
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (getLaptopPin()) headers["X-Nova-Pin"] = getLaptopPin();
+      const res = await fetch(`${base}/api/power_mode`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ active: true, open_ui: true }),
+      });
+      if (res.ok) {
+        addMsg("assistant", "Nova is awake on your laptop! Opening Laptop Remote...", {
+          type: "open_url",
+          url: base,
+          label: "Open Laptop Control",
+        });
+        setStatus("idle", "Laptop Nova started!");
+        return;
+      }
+    } catch (_) {}
+    window.open(base, "_blank", "noopener");
+    setStatus("idle");
+  };
 
   document.getElementById("settingsBtn").onclick = () => {
     document.getElementById("sKey").value = getKey();
     document.getElementById("sModel").value = getModel();
     document.getElementById("sLaptopUrl").value = getLaptopUrl();
+    document.getElementById("sLaptopPin").value = getLaptopPin();
     syncLaptopBtn();
     openD("settingsDrawer");
   };
@@ -618,9 +659,11 @@
     localStorage.setItem("nova_mobile_gemini_key", document.getElementById("sKey").value.trim());
     localStorage.setItem("nova_mobile_model", document.getElementById("sModel").value.trim() || "gemini-3.5-flash-lite");
     localStorage.setItem("nova_mobile_laptop_url", document.getElementById("sLaptopUrl").value.trim());
+    localStorage.setItem("nova_mobile_laptop_pin", document.getElementById("sLaptopPin").value.trim());
     syncLaptopBtn();
     closeD();
   };
+  syncLaptopBtn();
 
   addMsg("assistant", "Hi! I'm Nova Mobile. Tap the mic or a quick button below. Open Settings (gear icon) once to add your Gemini API key!");
 </script>

@@ -23,6 +23,7 @@ from .brain import AssistantBrain, BrainReply
 from .config import ContactsStore, Settings
 from .logger import get_logger
 from .mobile_brain import MobileBrain
+from .tray import NovaTray
 from .voice import VoiceEngine
 from .voice_id import VoiceprintStore
 
@@ -71,6 +72,31 @@ def _get_lan_ip() -> str:
 
 def _is_loopback(ip: str) -> bool:
     return ip in {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+
+
+def _get_tailscale_ip() -> str:
+    """Return this PC's Tailscale IPv4 address if Tailscale is installed & connected."""
+    candidates = [
+        "tailscale",
+        r"C:\Program Files\Tailscale\tailscale.exe",
+        r"C:\Program Files (x86)\Tailscale\tailscale.exe",
+    ]
+    creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    for exe in candidates:
+        try:
+            out = subprocess.check_output(
+                [exe, "ip", "-4"],
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                creationflags=creation,
+            ).decode("utf-8", errors="ignore").strip()
+            for line in out.splitlines():
+                ip = line.strip()
+                if ip and re.match(r"^\d+\.\d+\.\d+\.\d+$", ip):
+                    return ip
+        except Exception:
+            continue
+    return ""
 
 
 def _pick_free_port(preferred: int = FIXED_UI_PORT, bind_host: str = "127.0.0.1") -> int:
@@ -180,9 +206,9 @@ def _focus_nova_window(title_hint: str) -> bool:
 
 
 class NovaWebApp:
-    """Runs the local UI server, global hotkey, voice engine, and opens the floating app window."""
+    """Runs the local UI server, global hotkey, voice engine, tray icon, and floating app window."""
 
-    def __init__(self) -> None:
+    def __init__(self, standby: bool = False) -> None:
         self.settings = Settings.load()
         if not self.settings.remote_pin:
             pin = f"{secrets.randbelow(900000) + 100000}"
@@ -194,7 +220,9 @@ class NovaWebApp:
         self.brain = AssistantBrain(self.settings, self.executor)
         self.mobile_brain = MobileBrain(self.settings, self.contacts)
         self._lan_ip = _get_lan_ip()
+        self._ts_ip_cache: tuple[float, str] = (0.0, "")
         self._port = FIXED_UI_PORT
+        self.standby = standby
         self.hub = EventHub()
         self.messages: List[dict] = []
         self._msg_seq = 0
@@ -202,6 +230,8 @@ class NovaWebApp:
         self._hotkey_registered = False
         self._stop_event = threading.Event()
         self._browser_proc: Optional[subprocess.Popen] = None
+        self._server: Optional[QuietHTTPServer] = None
+        self.tray: Optional[NovaTray] = None
         self._url: Optional[str] = None
         self._open_lock = threading.Lock()
         self._last_open_ts = 0.0
@@ -219,8 +249,39 @@ class NovaWebApp:
 
         self._add_welcome()
         self._register_hotkey()
-        if self.settings.wake_word_enabled:
+        if self.settings.wake_word_enabled and not self.standby:
             self.voice.start_wake_listener()
+
+    @property
+    def tailscale_url(self) -> str:
+        now = time.time()
+        ts, cached = self._ts_ip_cache
+        if now - ts > 10.0:
+            cached = _get_tailscale_ip()
+            self._ts_ip_cache = (now, cached)
+        return f"http://{cached}:{self._port}" if cached else ""
+
+    def set_standby(self, standby: bool, open_ui: bool = False) -> None:
+        self.standby = standby
+        if standby:
+            self.voice.set_wake_enabled(False)
+            self._push_state("idle", "Standby mode • Tap Start to wake")
+        else:
+            if self.settings.wake_word_enabled:
+                self.voice.set_wake_enabled(True)
+            if open_ui:
+                self._bring_window_to_front_or_open()
+            self._push_state("idle")
+        self.hub.publish({"type": "header", "data": self._header_state()})
+        if self.tray:
+            self.tray.refresh()
+
+    def shutdown(self) -> None:
+        self._stop_event.set()
+        if self._server is not None:
+            threading.Thread(target=self._server.shutdown, daemon=True).start()
+        if self.tray is not None:
+            self.tray.stop()
 
     def _add_welcome(self) -> None:
         if self.brain.is_gemini_ready:
@@ -245,6 +306,8 @@ class NovaWebApp:
             "voice_enrolled": self.voiceprint.is_enrolled,
             "wake_words": self.settings.wake_words,
             "hotkey": self.settings.hotkey,
+            "standby": self.standby,
+            "tailscale_url": self.tailscale_url,
         }
 
     def _push_message(self, role: str, text: str) -> dict:
@@ -586,6 +649,8 @@ class NovaWebApp:
                             "remote_enabled": s.remote_enabled,
                             "remote_pin": s.remote_pin,
                             "lan_url": f"http://{app._lan_ip}:{app._port}",
+                            "tailscale_url": app.tailscale_url,
+                            "standby": app.standby,
                         }
                     )
                     return
@@ -627,9 +692,18 @@ class NovaWebApp:
                     return
 
                 if self.path == "/api/send":
+                    if app.standby:
+                        app.set_standby(False, open_ui=False)
                     app.voice.resume_wake()
                     res = app._process_command_sync(str(data.get("text", "")))
                     self._send_json(res)
+                    return
+
+                if self.path == "/api/power_mode":
+                    active = bool(data.get("active", True))
+                    open_ui = bool(data.get("open_ui", False))
+                    app.set_standby(not active, open_ui=open_ui)
+                    self._send_json({"ok": True, "standby": app.standby, "header": app._header_state()})
                     return
 
                 if self.path == "/api/listen":
@@ -823,14 +897,19 @@ class NovaWebApp:
         port = _pick_free_port(bind_host=bind_host)
         self._port = port
         server = QuietHTTPServer((bind_host, port), self._make_handler())
+        self._server = server
         self._url = f"http://127.0.0.1:{port}/"
+        self.tray = NovaTray(self)
+        self.tray.start()
         if self.settings.remote_enabled:
+            ts_info = f" | Tailscale: {self.tailscale_url}" if self.tailscale_url else ""
             log.info(
-                "Nova UI server running locally at %s and on Wi-Fi at http://%s:%d (PIN=%s)",
+                "Nova UI server running locally at %s and on Wi-Fi at http://%s:%d (PIN=%s)%s",
                 self._url,
                 self._lan_ip,
                 port,
                 self.settings.remote_pin,
+                ts_info,
             )
         else:
             log.info("Nova UI server running at %s", self._url)
@@ -845,6 +924,8 @@ class NovaWebApp:
         finally:
             self._stop_event.set()
             self.voice.stop()
+            if self.tray is not None:
+                self.tray.stop()
             server.server_close()
             try:
                 import keyboard
