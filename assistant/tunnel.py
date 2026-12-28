@@ -27,7 +27,7 @@ MOBILE_PWA_URL = "https://abddeveloper-hub.github.io/nova-assistance/"
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TRYCLOUDFLARE_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com", re.IGNORECASE)
-_LHR_RE = re.compile(r"https://[a-z0-9-]+\.lhr\.life", re.IGNORECASE)
+_LHR_RE = re.compile(r"https://[a-z0-9.-]+\.lhr\.life", re.IGNORECASE)
 
 
 def find_ssh() -> Optional[str]:
