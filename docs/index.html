@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content, viewport-fit=cover" />
 <meta name="theme-color" content="#6366f1" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -149,7 +149,8 @@
     display: flex;
     flex-direction: column;
     height: 100vh;
-    padding: 12px 13px 13px;
+    height: 100dvh;
+    padding: 12px 13px calc(13px + env(safe-area-inset-bottom, 0px));
     gap: 9px;
   }
 
@@ -585,6 +586,9 @@
   /* ── Laptop / Phone Mode Switch & Mobile PIN Overlay ───── */
   .mode-switch {
     display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
     padding: 3px;
     border-radius: 999px;
     background: var(--panel);
@@ -708,6 +712,24 @@
     .top-btns { gap: 2px; }
     .icon-btn { width: 27px; height: 27px; border-radius: 8px; }
     .icon-btn svg { width: 13px; height: 13px; }
+    .mode-tab { font-size: 10px; padding: 4px 9px; }
+  }
+  @media (max-height: 700px) {
+    .shell { padding: 8px 10px calc(9px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+    .hud-card { padding: 4px 8px; }
+    .orb-stage { width: 118px; height: 110px; }
+    #orbCanvas { width: 118px; height: 110px; }
+    #waveCanvas { width: 170px; height: 14px; margin-top: -5px; }
+    .status-pill { font-size: 10.5px; padding: 3px 11px; }
+    .tiles { gap: 5px; }
+    .tile { padding: 6px 5px; font-size: 9.5px; border-radius: 11px; }
+    .composer { padding: 4px 5px 4px 13px; }
+    .send-btn, .mic-btn { width: 35px; height: 35px; }
+  }
+  @media (max-height: 540px) {
+    .hud-strip, .hero, .tiles { display: none; }
+    .shell { gap: 6px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
+    .chat { min-height: 60px; }
   }
 </style>
 </head>
@@ -818,15 +840,15 @@
     </div>
 
     <!-- Composer -->
-    <div class="composer">
-      <input id="cmdInput" type="text" placeholder="Ask Nova anything..." autocomplete="off" />
-      <button class="send-btn" id="sendBtn" title="Send">
+    <form class="composer" id="cmdForm" action="javascript:void(0)" autocomplete="off">
+      <input id="cmdInput" type="text" placeholder="Ask Nova anything..." autocomplete="off" enterkeyhint="send" />
+      <button class="send-btn" id="sendBtn" type="submit" title="Send">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       </button>
-      <button class="mic-btn" id="micBtn" title="Speak (Ctrl+Space)">
+      <button class="mic-btn" id="micBtn" type="button" title="Speak (Ctrl+Space)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
       </button>
-    </div>
+    </form>
   </div>
 
   <div class="backdrop" id="backdrop"></div>
@@ -1613,33 +1635,32 @@
       document.getElementById("pinOverlay").classList.add("open");
       return false;
     }
-    const discoverP = discoverTunnelUrls(novaPin);
+    const fireActivate = (base) => {
+      if (!activate || !base) return;
+      fetch(`${base}/api/laptop_power`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
+        body: JSON.stringify({ active: true, open_ui: true }),
+      }).catch(() => {});
+    };
     if (remoteBase) {
       const chk = await probeEndpoint(remoteBase, novaPin);
       if (chk && chk.authorized) {
-        if (activate) {
-          await fetch(`${remoteBase}/api/laptop_power`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
-            body: JSON.stringify({ active: true, open_ui: true }),
-          }).catch(() => {});
-        }
+        fireActivate(remoteBase);
         return true;
       }
+      if (chk && !chk.authorized) {
+        document.getElementById("pinOverlay").classList.add("open");
+        return false;
+      }
     }
-    const candidates = await discoverP;
+    const candidates = await discoverTunnelUrls(novaPin);
     for (const cand of candidates) {
       const chk = await probeEndpoint(cand, novaPin);
       if (chk && chk.authorized) {
         remoteBase = cand;
         localStorage.setItem("nova_remote_url", cand);
-        if (activate) {
-          await fetch(`${remoteBase}/api/laptop_power`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
-            body: JSON.stringify({ active: true, open_ui: true }),
-          }).catch(() => {});
-        }
+        fireActivate(remoteBase);
         return true;
       }
       if (chk && !chk.authorized) {
@@ -1673,14 +1694,24 @@
     return h;
   }
 
+  async function fetchWithTimeout(url, opts = {}, timeoutMs = 12000) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...opts, signal: ctrl.signal });
+    } finally {
+      clearTimeout(tid);
+    }
+  }
+
   async function apiGet(path) {
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
-    let res = await fetch(apiUrl(path), { headers: authHeaders() });
+    let res = await fetchWithTimeout(apiUrl(path), { headers: authHeaders() }, 12000);
     if (isRemotePwa && !res.ok && res.status !== 401) {
       remoteBase = "";
       localStorage.removeItem("nova_remote_url");
       if (await ensureRemoteConnection(false)) {
-        res = await fetch(apiUrl(path), { headers: authHeaders() });
+        res = await fetchWithTimeout(apiUrl(path), { headers: authHeaders() }, 12000);
       }
     }
     if (res.status === 401) {
@@ -1693,11 +1724,12 @@
 
   async function post(path, body = {}) {
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
-    const sendReq = () => fetch(apiUrl(path), {
+    const timeoutMs = path === "/api/send" ? 45000 : 12000;
+    const sendReq = () => fetchWithTimeout(apiUrl(path), {
       method: "POST",
       headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(body),
-    });
+    }, timeoutMs);
     let res;
     try {
       res = await sendReq();
@@ -1811,15 +1843,35 @@
       setState("idle");
     } catch (err) {
       removeThinking();
-      addMessage("assistant", "Could not reach Nova on your laptop. Check connection.");
+      const wrap = addMessage("assistant", "Could not reach Nova on your laptop. Make sure Nova is running on your laptop, or switch to Phone mode.");
+      const b = wrap && wrap.querySelector(".bubble");
+      if (b && isRemotePwa) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;";
+        const retryBtn = document.createElement("button");
+        retryBtn.className = "action-btn-pill";
+        retryBtn.textContent = "Retry Laptop";
+        retryBtn.onclick = () => sendText(clean);
+        const phoneBtn = document.createElement("button");
+        phoneBtn.className = "action-btn-pill";
+        phoneBtn.textContent = "Use Phone Mode";
+        phoneBtn.onclick = () => { setTargetMode("phone"); sendText(clean); };
+        row.appendChild(retryBtn);
+        row.appendChild(phoneBtn);
+        b.appendChild(row);
+      }
       setState("error", "Connection error");
     }
   }
 
-  document.getElementById("sendBtn").onclick = () => sendText(cmdInput.value);
+  let hasLocalActivity = false;
+  document.getElementById("cmdForm").onsubmit = (e) => {
+    e.preventDefault();
+    hasLocalActivity = true;
+    sendText(cmdInput.value);
+  };
   cmdInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") sendText(cmdInput.value);
-    else if (e.key === "ArrowUp" && cmdHistory.length) {
+    if (e.key === "ArrowUp" && cmdHistory.length) {
       e.preventDefault();
       histIdx = Math.max(0, histIdx - 1);
       cmdInput.value = cmdHistory[histIdx] || "";
@@ -1938,7 +1990,8 @@
     ripple = 1;
     if (!SpeechRec) {
       if (isRemotePwa || targetMode === "phone") {
-        setState("error", "Voice not supported in this browser — type below");
+        setState("error", "Type your command below (voice unsupported here)");
+        cmdInput.focus();
       } else {
         post("/api/listen_py").catch(() => {});
       }
@@ -2025,6 +2078,13 @@
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         finished = true; recBusy = false; activeRec = null;
         setState("error", "Allow Microphone permission in browser settings");
+        if (syncLocalWake) post("/api/voice_done").catch(() => {});
+        return;
+      }
+      const hadSpeech = !!(finalText.trim() || lastTranscript.trim());
+      if (!hadSpeech && (e.error === "no-speech" || e.error === "audio-capture" || e.error === "network")) {
+        finished = true; recBusy = false; activeRec = null;
+        setState("idle", e.error === "network" ? "Voice offline — type command below" : "Didn't catch that — tap mic or type");
         if (syncLocalWake) post("/api/voice_done").catch(() => {});
         return;
       }
@@ -2207,9 +2267,13 @@
   async function connectApp() {
     const data = await apiGet("/api/state");
     applyHeader(data);
-    seenMsgIds.clear();
-    chatEl.innerHTML = "";
-    (data.messages || []).forEach((m) => addMessage(m.role, m.text, m.id ?? null));
+    if (!hasLocalActivity || chatEl.children.length === 0) {
+      seenMsgIds.clear();
+      chatEl.innerHTML = "";
+      (data.messages || []).forEach((m) => addMessage(m.role, m.text, m.id ?? null));
+    } else {
+      (data.messages || []).forEach((m) => { if (m.id !== undefined && m.id !== null) seenMsgIds.add(m.id); });
+    }
     setConfirmation(data.pending_prompt || null);
 
     if (isRemotePwa) {
@@ -2255,6 +2319,9 @@
       err.textContent = "Wrong PIN — check Nova Settings on your laptop.";
     }
   };
+  document.getElementById("pinInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); document.getElementById("pinSubmitBtn").click(); }
+  });
 
   async function init() {
     if (isRemotePwa) {
@@ -2282,7 +2349,7 @@
 
   // ── PWA Service Worker & Native Install Prompt ───────────
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   }
   let deferredInstallPrompt = null;
   const installAppBtn = document.getElementById("installAppBtn");
