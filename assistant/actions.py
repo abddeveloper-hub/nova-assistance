@@ -175,6 +175,59 @@ def is_installed_app(app_name: str) -> bool:
     return False
 
 
+def get_active_desktop_context() -> str:
+    """Return a concise summary of the top visible non-Nova desktop windows (fast Win32 EnumWindows)."""
+    try:
+        user32 = ctypes.windll.user32
+        titles: List[str] = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _enum_cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.strip()
+            if not title:
+                return True
+            tl = title.lower()
+            if tl in {
+                "program manager",
+                "windows input experience",
+                "nova",
+                "nova ai assistant",
+                "settings",
+                "search",
+            } or tl.startswith("nova -") or tl.startswith("nova "):
+                return True
+            if title not in titles:
+                titles.append(title)
+            return len(titles) < 12
+
+        user32.EnumWindows(_enum_cb, 0)
+        if not titles:
+            return "none"
+        top = titles[0]
+        known = []
+        for t in titles:
+            tl = t.lower()
+            if "instagram" in tl and "chrome" not in tl and "microsoft edge" not in tl and "Instagram app" not in known:
+                known.append("Instagram app")
+            elif "whatsapp" in tl and "WhatsApp app" not in known:
+                known.append("WhatsApp app")
+            elif "spotify" in tl and "Spotify" not in known:
+                known.append("Spotify")
+            elif "pinterest" in tl and "Pinterest app" not in known:
+                known.append("Pinterest app")
+        extra = f" | Open apps: {', '.join(known)}" if known else ""
+        return f"Top window: {top[:70]}{extra}"
+    except Exception:
+        return "unknown"
+
+
 def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:
     """Search Windows Start Menu .lnk shortcuts so Nova can open ANY installed app."""
     roots = [
@@ -740,6 +793,187 @@ class ActionExecutor:
 
     # ── Web & YouTube & Weather ──────────────────────────────────────────
 
+    @staticmethod
+    def _clean_instagram_query(query: str) -> str:
+        """Strip filler words like 'account', 'profile', 'on instagram' from an Instagram search/handle."""
+        q = re.sub(r"\s+", " ", (query or "").strip())
+        q = re.sub(r"\b(?:on|in)\s+(?:instagram|insta|ig)\b", "", q, flags=re.IGNORECASE).strip()
+        q = re.sub(r"^(?:open|search|find|show|go\s+to|the)\s+", "", q, flags=re.IGNORECASE).strip()
+        for _ in range(3):
+            q = re.sub(
+                r"\b(?:official\s+)?(?:account|profile|page|handle|id|channel|user)\b$",
+                "",
+                q,
+                flags=re.IGNORECASE,
+            ).strip()
+        q = re.sub(r"['’]s$", "", q).strip()
+        return q.lstrip("@").strip()
+
+    @staticmethod
+    def _find_instagram_pwa_window():
+        """Return a pywinauto window wrapper for the Instagram desktop PWA (excluding regular browser tabs)."""
+        from pywinauto import Desktop
+
+        browser_suffixes = ("- google chrome", "- microsoft edge", "- brave", "- mozilla firefox", "- opera")
+        for w in Desktop(backend="uia").windows(title_re=r".*Instagram.*"):
+            title = (w.window_text() or "").strip()
+            tl = title.lower()
+            if not title or any(suf in tl for suf in browser_suffixes):
+                continue
+            return w
+        return None
+
+    def _open_in_instagram_app(self, query: str) -> Optional[dict]:
+        """Navigate or search directly inside the Instagram Windows desktop app instead of opening Chrome."""
+        import pyautogui
+        from pywinauto import Desktop
+
+        clean_q = self._clean_instagram_query(query)
+        ql = clean_q.lower()
+
+        try:
+            win = self._find_instagram_pwa_window()
+            if win is None:
+                uwp = _find_uwp_app_id("instagram")
+                if uwp is None:
+                    return None
+                subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{uwp[1]}"])
+                deadline = time.time() + 7.0
+                while time.time() < deadline:
+                    win = self._find_instagram_pwa_window()
+                    if win is not None:
+                        break
+                    time.sleep(0.35)
+                if win is None:
+                    return None
+                time.sleep(1.2)
+
+            hwnd = win.handle
+            try:
+                ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE if minimized
+            except Exception:
+                pass
+            try:
+                win.set_focus()
+            except Exception:
+                try:
+                    ctypes.windll.user32.SetForegroundWindow(hwnd)
+                except Exception:
+                    pass
+            time.sleep(0.25)
+
+            spec = Desktop(backend="uia").window(handle=hwnd)
+            doc = spec.child_window(control_type="Document")
+
+            def _invoke_nav(title_pattern: str) -> bool:
+                try:
+                    link = doc.child_window(title_re=title_pattern, control_type="Hyperlink")
+                    if link.exists(timeout=1.5):
+                        ctrl = link.wrapper_object()
+                        try:
+                            ctrl.invoke()
+                        except Exception:
+                            ctrl.click_input()
+                        return True
+                except Exception:
+                    pass
+                return False
+
+            if not ql or ql in {"instagram", "insta", "ig", "home", "feed"}:
+                _invoke_nav(r"^Home$")
+                return {"ok": True, "message": "Instagram desktop app is open."}
+            if ql in {"dm", "dms", "messages", "message", "inbox", "chat"}:
+                if _invoke_nav(r".*Messages.*"):
+                    return {"ok": True, "message": "Opened Messages in the Instagram app."}
+            if ql in {"reels", "reel"}:
+                if _invoke_nav(r"^Reels$"):
+                    return {"ok": True, "message": "Opened Reels in the Instagram app."}
+            if ql in {"notifications", "notification", "activity"}:
+                if _invoke_nav(r"^Notifications$"):
+                    return {"ok": True, "message": "Opened Notifications in the Instagram app."}
+
+            # Open or reuse the in-app Search box
+            edit_spec = doc.child_window(title="Search input", control_type="Edit")
+            if not edit_spec.exists(timeout=0.35):
+                if not _invoke_nav(r"^Search$"):
+                    return None
+                edit_spec.wait("exists", timeout=6.0)
+
+            edit_ctrl = edit_spec.wrapper_object()
+            edit_rect = edit_ctrl.rectangle()
+            edit_ctrl.click_input()
+            time.sleep(0.12)
+            pyautogui.FAILSAFE = False
+            pyautogui.hotkey("ctrl", "a")
+            pyautogui.press("backspace")
+            if clean_q.isascii():
+                pyautogui.write(clean_q, interval=0.02)
+            else:
+                import pyperclip
+
+                pyperclip.copy(clean_q)
+                pyautogui.hotkey("ctrl", "v")
+
+            # Wait for dropdown results directly beneath the Search input
+            time.sleep(1.0)
+            q_tokens = [t for t in re.split(r"[\s._]+", ql) if len(t) >= 2]
+            best_ctrl = None
+            best_label = ""
+            best_score = -10**9
+
+            deadline = time.time() + 2.5
+            while time.time() < deadline:
+                try:
+                    panel = edit_ctrl.parent().parent()
+                    candidates = []
+                    for c in panel.descendants():
+                        if c.element_info.control_type != "Hyperlink":
+                            continue
+                        txt = (c.window_text() or "").strip()
+                        if not txt or txt.lower() in {"clear", "clear all"}:
+                            continue
+                        r = c.rectangle()
+                        if (
+                            r.left >= edit_rect.left - 100
+                            and r.right <= edit_rect.right + 100
+                            and edit_rect.bottom + 5 < r.top < edit_rect.bottom + 550
+                        ):
+                            candidates.append((c, txt, r))
+                    if candidates:
+                        for c, txt, r in candidates:
+                            tl = txt.lower()
+                            score = 0
+                            if ql and ql in tl:
+                                score += 12
+                            score += sum(5 for tok in q_tokens if tok in tl)
+                            if "verified" in tl:
+                                score += 4
+                            if not tl.endswith("'s profile picture"):
+                                score += 3
+                            score -= r.top / 1000.0
+                            if score > best_score:
+                                best_score = score
+                                best_ctrl = c
+                                best_label = txt
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.4)
+
+            if best_ctrl is not None:
+                try:
+                    best_ctrl.invoke()
+                except Exception:
+                    best_ctrl.click_input()
+                short_name = best_label.split("'s profile picture")[-1].strip() or best_label
+                short_name = short_name.split("•")[0].strip()[:60]
+                return {"ok": True, "message": f"Opened {short_name} in the Instagram app."}
+
+            return {"ok": True, "message": f"Searched for '{clean_q}' in the Instagram app."}
+        except Exception as exc:
+            log.warning("Instagram desktop UIA search failed, falling back to browser: %s", exc)
+            return None
+
     def _tool_web_search(self, query: str, site: str = "google") -> dict:
         q = query.strip()
         s = (site or "google").strip().lower()
@@ -747,16 +981,20 @@ class ActionExecutor:
         if s in {"youtube", "yt"}:
             url = f"https://www.youtube.com/results?search_query={enc}"
         elif s in {"instagram", "ig", "insta"}:
-            ql = q.lower()
-            if not q or ql in {"instagram", "insta", "ig", "home", "feed"}:
+            app_res = self._open_in_instagram_app(q)
+            if app_res is not None:
+                return app_res
+            clean_q = self._clean_instagram_query(q)
+            ql = clean_q.lower()
+            if not clean_q or ql in {"instagram", "insta", "ig", "home", "feed"}:
                 url = "https://www.instagram.com/"
             elif ql in {"dm", "dms", "messages", "inbox", "chat"}:
                 url = "https://www.instagram.com/direct/inbox/"
-            elif q.startswith("@") or (" " not in q and len(q) >= 3):
-                handle = re.sub(r"[^a-zA-Z0-9._]", "", q.lstrip("@"))
+            elif " " not in clean_q and len(clean_q) >= 3:
+                handle = re.sub(r"[^a-zA-Z0-9._]", "", clean_q)
                 url = f"https://www.instagram.com/{handle}/" if handle else "https://www.instagram.com/"
             else:
-                url = f"https://www.google.com/search?q={urllib.parse.quote_plus('site:instagram.com ' + q)}"
+                url = f"https://www.google.com/search?q={urllib.parse.quote_plus('site:instagram.com ' + clean_q)}"
         elif s == "amazon":
             url = f"https://www.amazon.in/s?k={enc}"
         elif s == "flipkart":

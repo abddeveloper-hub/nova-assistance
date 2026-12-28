@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from .actions import RISKY_ACTIONS, ActionExecutor, is_installed_app
+from .actions import RISKY_ACTIONS, ActionExecutor, get_active_desktop_context, is_installed_app
 from .config import Settings
 from .logger import get_logger
 
@@ -129,14 +129,14 @@ def _build_gemini_tools():
         ),
         types.FunctionDeclaration(
             name="web_search",
-            description="Search directly on Google, YouTube, Instagram, Amazon, Flipkart, GitHub, X/Twitter, Reddit, Wikipedia, or Maps.",
+            description="Search directly on Google, YouTube, Instagram (uses the Instagram desktop app when installed), Amazon, Flipkart, GitHub, X/Twitter, Reddit, Wikipedia, or Maps.",
             parameters=types.Schema(
                 type=types.Type.OBJECT,
                 properties={
-                    "query": types.Schema(type=types.Type.STRING, description="Search query or Instagram @username."),
+                    "query": types.Schema(type=types.Type.STRING, description="Clean search query, person/brand name, or @username (do NOT include filler words like 'account' or 'profile')."),
                     "site": types.Schema(
                         type=types.Type.STRING,
-                        description="Site to search: google, youtube, instagram, amazon, flipkart, github, twitter, reddit, wikipedia, maps.",
+                        description="Site or app to search: google, youtube, instagram, amazon, flipkart, github, twitter, reddit, wikipedia, maps.",
                     ),
                 },
                 required=["query"],
@@ -613,16 +613,23 @@ class AssistantBrain:
         contacts = self.executor.contacts.list_all()
         contact_names = ", ".join(c["name"] for c in contacts) if contacts else "none yet"
         now = dt.datetime.now().strftime("%A, %B %d, %Y %I:%M %p")
+        desktop_ctx = get_active_desktop_context()
         return (
             f"You are {self.settings.assistant_name}, a fast, helpful, Siri-like Windows desktop AI assistant with full system tools. "
-            f"Current local time: {now}. Saved contacts: {contact_names}. "
+            f"Current local time: {now}. Saved contacts: {contact_names}. Active desktop state: {desktop_ctx}. "
             "Keep spoken replies short, natural, and direct (1-2 sentences unless asked for detail). "
             "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
             "Never give up or say you cannot do something if ANY of your tools can fulfill the intent directly or partially. "
             "For multi-part commands, chain multiple tools together in sequence. "
+            "CRITICAL APP CONTEXT RULE: Follow-up commands apply inside the currently open or recently opened app whenever natural! "
+            "For example, if Instagram was just opened or 'Instagram app' is open in Active desktop state, and the user says "
+            "'open kkr account', 'open virat kohli', 'open messages', or 'open reels', call web_search(query='kkr', site='instagram') "
+            "(which searches inside the Instagram desktop app directly, NOT the browser!). "
+            "Never search Google in Chrome for an account/profile when the user wants it inside Instagram. "
+            "Always strip filler words like 'account', 'profile', 'page' from the query (pass 'kkr', not 'KKR account'). "
             "When the user says 'open <app>' or 'launch <app>' (without asking to search the web), ALWAYS use open_app (NEVER web_search!). "
             "Never call web_search just because an app name sounds like a brand (e.g. Photoshop, Instagram, Pinterest, ChatGPT, Gemini, Word, VN) — use open_app! "
-            "For Instagram: only call web_search(site='instagram') if the user gave an explicit profile @username or search topic (never pass random words like 'hi' to instagram). "
+            "For Instagram: only call web_search(site='instagram') if the user gave an explicit profile @username, account/person name, section (messages/reels), or search topic (never pass random words like 'hi' to instagram). "
             "'insta' -> instagram, 'yt' -> youtube, 'photoshop'/'word'/'excel'/'vn'/'snipping tool'/'xbox'/'myasus' -> open_app. "
             "'wifi settings'/'bluetooth settings'/'update windows' -> open_windows_setting. "
             "'how much storage left'/'pc info' -> get_pc_info. "
