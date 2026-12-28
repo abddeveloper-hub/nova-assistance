@@ -366,12 +366,12 @@ class ActionExecutor:
             pass
 
         pyperclip.copy(message)
-        time.sleep(0.08)
+        time.sleep(0.04)
         pyautogui.hotkey("ctrl", "v")
-        time.sleep(0.28)
+        time.sleep(0.15)
         if auto_send:
             pyautogui.press("enter")
-            time.sleep(0.22)
+            time.sleep(0.12)
         # Restore clipboard only AFTER WhatsApp has consumed Ctrl+V and Enter
         try:
             pyperclip.copy(old_clip)

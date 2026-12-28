@@ -336,6 +336,7 @@ class AssistantBrain:
         self.pending: Optional[PendingAction] = None
         self._client = None
         self._history: List[dict] = []
+        self._gemini_tool = None
         self._init_client()
 
     def _init_client(self) -> None:
@@ -419,6 +420,13 @@ class AssistantBrain:
         if conf_reply is not None:
             return conf_reply
 
+        # Fast-path: run unmistakable simple commands locally in <150ms (no cloud round-trip!)
+        fast_reply = self._try_fast_command(text)
+        if fast_reply is not None:
+            self._history.append({"role": "user", "text": text})
+            self._history.append({"role": "model", "text": fast_reply.text})
+            return fast_reply
+
         if self._client is not None:
             try:
                 return self._respond_gemini(text)
@@ -446,12 +454,57 @@ class AssistantBrain:
             return pending, None
         return None, self.executor.execute(name, args)
 
+    def _try_fast_command(self, text: str) -> Optional[BrainReply]:
+        """Instant local execution for simple single-step commands (skips 2-3s Gemini latency)."""
+        low = text.lower().strip(" .!?")
+        if " and " in low or " then " in low or "," in text:
+            return None
+
+        if low in {"what time is it", "what's the time", "time", "current time", "what date is it", "today's date"}:
+            return BrainReply(self.executor.execute("get_datetime", {})["message"])
+        if low in {"battery", "check battery", "check my battery", "system status", "cpu", "ram", "check system"}:
+            return BrainReply(self.executor.execute("get_system_status", {})["message"])
+        if low in {"screenshot", "take a screenshot", "take screenshot", "snap"}:
+            return BrainReply(self.executor.execute("take_screenshot", {})["message"])
+        if low in {"show desktop", "minimize all"}:
+            return BrainReply(self.executor.execute("window_control", {"action": "desktop"})["message"])
+        if low in {"mute", "mute audio", "mute volume"}:
+            return BrainReply(self.executor.execute("control_volume", {"action": "mute"})["message"])
+        if low in {"unmute", "unmute audio", "unmute volume"}:
+            return BrainReply(self.executor.execute("control_volume", {"action": "unmute"})["message"])
+        if low in {"volume up", "louder"}:
+            return BrainReply(self.executor.execute("control_volume", {"action": "up"})["message"])
+        if low in {"volume down", "quieter"}:
+            return BrainReply(self.executor.execute("control_volume", {"action": "down"})["message"])
+        if low in {"read my notes", "list notes", "my notes", "show notes"}:
+            return BrainReply(self.executor.execute("list_notes", {})["message"])
+        if low in {"pause", "pause music", "play music", "resume music"}:
+            return BrainReply(self.executor.execute("media_control", {"action": "toggle"})["message"])
+        if low in {"next song", "skip song", "next track"}:
+            return BrainReply(self.executor.execute("media_control", {"action": "next"})["message"])
+
+        m = re.match(r"^(?:set\s+)?volume\s+(?:to\s+)?(\d{1,3})%?$", low)
+        if m:
+            return BrainReply(self.executor.execute("control_volume", {"action": "set", "level": int(m.group(1))})["message"])
+        m = re.match(r"^(?:set\s+)?brightness\s+(?:to\s+)?(\d{1,3})%?$", low)
+        if m:
+            return BrainReply(self.executor.execute("set_brightness", {"level": int(m.group(1))})["message"])
+        m = re.match(r"^open\s+(downloads|documents|desktop|pictures|music|videos|screenshots)(?:\s+folder)?$", low)
+        if m:
+            return BrainReply(self.executor.execute("open_folder", {"folder_name": m.group(1)})["message"])
+        m = re.match(r"^open\s+(chrome|google chrome|edge|whatsapp|whats|notepad|calculator|calc|spotify|vs code|vscode|settings|camera|explorer|files|phone link|youtube|gmail)$", low)
+        if m:
+            return BrainReply(self.executor.execute("open_app", {"app_name": m.group(1)})["message"])
+        return None
+
     def _respond_gemini(self, user_text: str) -> BrainReply:
         from google.genai import types
 
-        tool = _build_gemini_tools()
+        if self._gemini_tool is None:
+            self._gemini_tool = _build_gemini_tools()
+        tool = self._gemini_tool
         contents = []
-        for turn in self._history[-8:]:
+        for turn in self._history[-6:]:
             contents.append(types.Content(role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]))
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
 
@@ -459,7 +512,8 @@ class AssistantBrain:
             system_instruction=self._system_instruction(),
             tools=[tool],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            temperature=0.4,
+            temperature=0.35,
+            max_output_tokens=180,
         )
 
         response = self._client.models.generate_content(
