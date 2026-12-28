@@ -96,6 +96,38 @@ class TunnelManager:
             self._watchdog_thread = threading.Thread(target=self._watchdog_loop, daemon=True)
             self._watchdog_thread.start()
 
+    def _wait_for_doh(self, url: str, timeout_sec: float = 22.0) -> bool:
+        """Wait until Cloudflare 1.1.1.1 DoH resolves the new trycloudflare subdomain (avoids publishing NXDOMAIN)."""
+        host = urllib.parse.urlparse(url).hostname or ""
+        if not host:
+            return False
+        deadline = time.time() + timeout_sec
+        while time.time() < deadline and not self._stop_event.is_set() and url == self.url:
+            try:
+                doh_req = urllib.request.Request(
+                    f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A",
+                    headers={"Accept": "application/dns-json"},
+                )
+                with urllib.request.urlopen(doh_req, timeout=4) as resp:
+                    doh = json.loads(resp.read().decode("utf-8"))
+                if doh.get("Status") == 0 and doh.get("Answer"):
+                    return True
+            except Exception:
+                pass
+            if self._stop_event.wait(2.0):
+                return False
+        return False
+
+    def _verify_and_publish(self, url: str) -> None:
+        if not self._wait_for_doh(url, timeout_sec=22.0):
+            if url == self.url and not self._stop_event.is_set():
+                log.warning("New tunnel %s did not resolve on DoH (NXDOMAIN); restarting tunnel...", url)
+                self.url = ""
+                self.restart()
+            return
+        if url == self.url and not self._stop_event.is_set():
+            self._publish_encrypted_url(url)
+
     def _is_tunnel_healthy(self, url: str) -> Optional[bool]:
         """Return True if tunnel is healthy, False if Cloudflare expired/530/502 it, None if offline."""
         host = urllib.parse.urlparse(url).hostname or ""
@@ -127,11 +159,20 @@ class TunnelManager:
     def _watchdog_loop(self) -> None:
         last_tick = time.time()
         fail_streak = 0
+        no_url_ticks = 0
         while not self._stop_event.wait(40.0):
             now = time.time()
             woke_from_sleep = (now - last_tick) > 75.0
             last_tick = now
-            if not self.url or (now - self._url_ts) < 35.0:
+            if not self.url:
+                no_url_ticks += 1
+                if no_url_ticks >= 2:
+                    no_url_ticks = 0
+                    log.warning("Tunnel had no live URL for >80s; restarting cloudflared...")
+                    self.restart()
+                continue
+            no_url_ticks = 0
+            if (now - self._url_ts) < 35.0:
                 fail_streak = 0
                 continue
             healthy = self._is_tunnel_healthy(self.url)
@@ -209,7 +250,7 @@ class TunnelManager:
                     creationflags=_CREATE_NO_WINDOW,
                 )
                 proc = subprocess.Popen(
-                    [exe, "tunnel", "--url", f"http://127.0.0.1:{self._port}"],
+                    [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self._port}"],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
@@ -238,10 +279,12 @@ class TunnelManager:
                                 except Exception:
                                     pass
                             threading.Thread(
-                                target=self._publish_encrypted_url,
+                                target=self._verify_and_publish,
                                 args=(new_url,),
                                 daemon=True,
                             ).start()
+                    elif "ERR " in line or "failed to request quick Tunnel" in line:
+                        log.warning("cloudflared: %s", line.strip()[:160])
                 proc.wait()
             except Exception as exc:
                 self.last_error = str(exc)

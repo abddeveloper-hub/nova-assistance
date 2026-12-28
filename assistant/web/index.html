@@ -1664,6 +1664,8 @@
           document.getElementById("pinOverlay").classList.add("open");
           return false;
         }
+        remoteBase = "";
+        localStorage.removeItem("nova_remote_url");
       }
       const candidates = await discoverTunnelUrls(novaPin);
       for (const cand of candidates) {
@@ -1678,6 +1680,8 @@
           document.getElementById("pinOverlay").classList.add("open");
           return false;
         }
+        remoteBase = "";
+        localStorage.removeItem("nova_remote_url");
       }
       return false;
     })();
@@ -1723,12 +1727,15 @@
 
   async function apiGet(path) {
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
+    if (isRemotePwa && !remoteBase) throw new Error("Laptop unreachable");
     let res = await fetchWithTimeout(apiUrl(path), { headers: authHeaders() }, 12000);
     if (isRemotePwa && !res.ok && res.status !== 401) {
       remoteBase = "";
       localStorage.removeItem("nova_remote_url");
-      if (await ensureRemoteConnection(false)) {
+      if (await ensureRemoteConnection(false) && remoteBase) {
         res = await fetchWithTimeout(apiUrl(path), { headers: authHeaders() }, 12000);
+      } else {
+        throw new Error("Laptop unreachable");
       }
     }
     if (res.status === 401) {
@@ -1741,6 +1748,7 @@
 
   async function post(path, body = {}) {
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
+    if (isRemotePwa && !remoteBase) throw new Error("Laptop unreachable");
     const timeoutMs = path === "/api/send" ? 45000 : 12000;
     const sendReq = () => fetchWithTimeout(apiUrl(path), {
       method: "POST",
@@ -1755,7 +1763,7 @@
       if (isRemotePwa) {
         remoteBase = "";
         localStorage.removeItem("nova_remote_url");
-        if (await ensureRemoteConnection(false)) {
+        if (await ensureRemoteConnection(false) && remoteBase) {
           res = await sendReq();
         } else {
           throw err;
@@ -2386,13 +2394,6 @@
 
   // ── PWA Service Worker & Native Install Prompt ───────────
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
-    let reloadingSw = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloadingSw || sessionStorage.getItem("nova_sw_reloaded")) return;
-      reloadingSw = true;
-      sessionStorage.setItem("nova_sw_reloaded", "1");
-      location.reload();
-    });
     navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
       .then((reg) => { try { reg.update(); } catch (_) {} })
       .catch(() => {});
