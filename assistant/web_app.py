@@ -379,9 +379,19 @@ class NovaWebApp:
             def _parsed(self):
                 return urllib.parse.urlparse(self.path)
 
+            def _is_direct_local(self) -> bool:
+                # Reverse proxies/tunnels (e.g. Cloudflare Tunnel) connect from 127.0.0.1
+                # but add proxy headers — always require PIN for proxied/tunnel requests.
+                if (
+                    self.headers.get("CF-Connecting-IP")
+                    or self.headers.get("CF-Ray")
+                    or self.headers.get("X-Forwarded-For")
+                ):
+                    return False
+                return _is_loopback(self.client_address[0])
+
             def _is_authorized(self) -> bool:
-                client_ip = self.client_address[0]
-                if _is_loopback(client_ip):
+                if self._is_direct_local():
                     return True
                 expected = app.settings.remote_pin or ""
                 if not expected:
@@ -432,7 +442,7 @@ class NovaWebApp:
                 if route == "/api/auth_check":
                     self._send_json(
                         {
-                            "is_local": _is_loopback(self.client_address[0]),
+                            "is_local": self._is_direct_local(),
                             "authorized": self._is_authorized(),
                             "assistant_name": app.settings.assistant_name,
                         }
@@ -457,7 +467,7 @@ class NovaWebApp:
                     data = app._header_state()
                     data["messages"] = app.messages
                     data["pending_prompt"] = app.brain.pending.prompt if app.brain.pending else None
-                    data["is_local"] = _is_loopback(self.client_address[0])
+                    data["is_local"] = self._is_direct_local()
                     data["lan_url"] = f"http://{app._lan_ip}:{app._port}"
                     self._send_json(data)
                     return
