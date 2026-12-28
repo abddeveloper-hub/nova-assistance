@@ -132,30 +132,34 @@ def _get_uwp_apps() -> List[tuple[str, str]]:
 
 
 def _find_uwp_app_id(query: str) -> Optional[tuple[str, str]]:
-    """Find any Windows Store / UWP / PWA app via cached Get-StartApps with token scoring."""
+    """Find any Windows Store / UWP / PWA app via cached Get-StartApps with strict token scoring."""
     q = query.strip().lower()
     if not q:
         return None
-    q_words = [w for w in re.split(r"\s+", q) if len(w) >= 2]
+    stopwords = {"the", "a", "an", "in", "on", "it", "to", "of", "for", "and", "my", "app"}
+    q_words = [w for w in re.findall(r"[a-z0-9]+", q) if w not in stopwords and len(w) >= 2]
+    if not q_words:
+        return None
     best: Optional[tuple[str, str]] = None
     best_score = 0
     for name, app_id in _get_uwp_apps():
         nl = name.lower()
+        n_words = set(re.findall(r"[a-z0-9]+", nl))
         if nl == q:
             return name, app_id
         score = 0
-        if nl.startswith(q):
+        if nl.startswith(q) and len(q) >= 3:
             score = 90
-        elif q in nl:
-            score = 75
-        elif q_words and all(w in nl for w in q_words):
-            score = 65
-        elif q_words and any(w in nl for w in q_words):
-            score = 40
+        elif len(q) >= 4 and re.search(rf"\b{re.escape(q)}\b", nl):
+            score = 80
+        elif all(w in n_words for w in q_words):
+            score = 70
+        elif len(q_words) == 1 and len(q_words[0]) >= 4 and any(nw.startswith(q_words[0]) for nw in n_words):
+            score = 55
         if score > best_score:
             best_score = score
             best = (name, app_id)
-    return best if best_score >= 40 else None
+    return best if best_score >= 55 else None
 
 
 def is_installed_app(app_name: str) -> bool:
@@ -165,6 +169,9 @@ def is_installed_app(app_name: str) -> bool:
         return False
     if key in APP_MAP:
         return True
+    non_app_hints = ("link", "result", "account", "profile", "page", "video", "post", "in it", "on it", "from it", "there")
+    if any(h in key for h in non_app_hints):
+        return False
     for k in APP_MAP:
         if k == key or (len(key) >= 4 and (k in key or key in k)):
             return True
@@ -190,7 +197,7 @@ def get_active_desktop_context() -> str:
                 return True
             buf = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, buf, length + 1)
-            title = buf.value.strip()
+            title = buf.value.replace("\u200b", "").strip()
             if not title:
                 return True
             tl = title.lower()
@@ -235,6 +242,8 @@ def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:
         Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
     ]
     q = query.strip().lower()
+    if len(q) < 2:
+        return None
     best: Optional[Path] = None
     for root in roots:
         if not root.exists():
@@ -244,7 +253,7 @@ def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:
                 stem = lnk.stem.lower()
                 if stem == q:
                     return lnk
-                if q in stem and best is None:
+                if len(q) >= 3 and re.search(rf"\b{re.escape(q)}\b", stem) and best is None:
                     best = lnk
         except OSError:
             continue
@@ -826,7 +835,7 @@ class ActionExecutor:
                 return True
             buf = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, buf, length + 1)
-            tl = buf.value.strip().lower()
+            tl = buf.value.replace("\u200b", "").strip().lower()
             if "instagram" in tl and not any(suf in tl for suf in browser_suffixes):
                 found = int(hwnd)
                 return False
@@ -1040,10 +1049,198 @@ class ActionExecutor:
         webbrowser.open(url)
         return {"ok": True, "message": f"Searching {site or 'Google'} for '{q}'."}
 
+    def _find_active_web_or_app_hwnd(self, title_hint: str = "") -> Optional[tuple[int, str]]:
+        """Find the top-most visible browser or Instagram PWA window via fast Win32 EnumWindows."""
+        user32 = ctypes.windll.user32
+        browser_suffixes = ("- google chrome", "- microsoft edge", "- brave", "- mozilla firefox", "- opera")
+        hint = (title_hint or "").strip().lower()
+        candidates: List[tuple[int, str, bool]] = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.replace("\u200b", "").strip()
+            tl = title.lower()
+            if not title or tl.startswith("nova"):
+                return True
+            is_browser = any(suf in tl for suf in browser_suffixes)
+            is_insta = "instagram" in tl and not is_browser
+            if is_browser or is_insta:
+                candidates.append((int(hwnd), title, is_browser))
+            return len(candidates) < 10
+
+        user32.EnumWindows(_cb, 0)
+        if not candidates:
+            return None
+        if hint:
+            for hwnd, title, _ in candidates:
+                if hint in title.lower():
+                    return hwnd, title
+        for hwnd, title, is_browser in candidates:
+            if is_browser:
+                return hwnd, title
+        return candidates[0][0], candidates[0][1]
+
+    @staticmethod
+    def _focus_hwnd(hwnd: int) -> None:
+        user32 = ctypes.windll.user32
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)
+            time.sleep(0.35)
+        try:
+            from pywinauto import Desktop
+
+            Desktop(backend="uia").window(handle=hwnd).set_focus()
+        except Exception:
+            try:
+                user32.SetForegroundWindow(hwnd)
+            except Exception:
+                pass
+        time.sleep(0.15)
+
+    def _tool_click_on_page(self, target: str = "first", index: int = 1) -> dict:
+        """Click a search result, link, tab, or button inside the currently open browser/app page."""
+        from pywinauto import Desktop
+
+        raw = (target or "first").strip()
+        low = raw.lower()
+
+        ordinals = {
+            "first": 1, "1st": 1, "top": 1, "one": 1, "1": 1,
+            "second": 2, "2nd": 2, "two": 2, "2": 2,
+            "third": 3, "3rd": 3, "three": 3, "3": 3,
+            "fourth": 4, "4th": 4, "four": 4, "4": 4,
+            "fifth": 5, "5th": 5, "five": 5, "5": 5,
+        }
+        cleaned = re.sub(
+            r"\b(?:open|click|select|tap|the|in\s+it|on\s+it|init|link|result|video|post|option|item|button)\b",
+            " ",
+            low,
+        )
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        positional_idx: Optional[int] = None
+        if cleaned in ordinals:
+            positional_idx = ordinals[cleaned]
+        elif not cleaned:
+            positional_idx = max(1, int(index or 1))
+        elif index and index > 1 and any(w in low for w in ("link", "result", "video", "first", "second", "third", "fourth", "fifth")):
+            positional_idx = int(index)
+
+        win_info = self._find_active_web_or_app_hwnd()
+        if not win_info:
+            return {"ok": False, "error": "No browser or app page is currently open to click in."}
+
+        hwnd, title = win_info
+        self._focus_hwnd(hwnd)
+
+        spec = Desktop(backend="uia").window(handle=hwnd)
+        try:
+            doc_spec = spec.child_window(control_type="Document")
+            container = doc_spec.wrapper_object() if doc_spec.exists(timeout=1.5) else spec.wrapper_object()
+        except Exception:
+            container = spec.wrapper_object()
+
+        title_low = title.lower()
+        is_google = "google search" in title_low or "- google" in title_low
+        is_youtube = "youtube" in title_low
+
+        ignore_exact = {
+            "ai mode", "all", "images", "news", "videos", "forums", "shopping",
+            "short videos", "web", "books", "finance", "flights", "more", "tools",
+            "skip to main content", "accessibility help", "accessibility feedback",
+            "sign in", "search", "clear", "clear all", "settings", "privacy", "terms",
+            "more images", "more news", "home", "shorts", "subscriptions", "you",
+            "history", "google", "about this result",
+        }
+
+        if positional_idx is not None:
+            raw_links = container.descendants(control_type="Hyperlink")
+            results = []
+            seen_pos = []
+            for c in raw_links:
+                txt = (c.window_text() or "").strip()
+                if not txt:
+                    continue
+                tl = txt.lower()
+                if tl in ignore_exact or tl.startswith("http://") and len(tl) < 12:
+                    continue
+                r = c.rectangle()
+                if r.right <= r.left or r.bottom <= r.top or r.top < 180 or r.left < 60:
+                    continue
+                if is_google and (r.top < 270 or r.left > 920):
+                    # Skip top nav tabs and right-hand sidebar facts when user asks for "first link"
+                    if len(txt) < 20:
+                        continue
+                if is_youtube and (r.left < 220 or len(txt) < 8):
+                    continue
+                if len(txt) < 6:
+                    continue
+                if any(abs(r.top - py) < 12 and abs(r.left - px) < 30 for px, py in seen_pos):
+                    continue
+                seen_pos.append((r.left, r.top))
+                results.append((r.top, r.left, c, txt))
+
+            results.sort(key=lambda item: (item[0], item[1]))
+            if not results:
+                return {"ok": False, "error": f"Could not find clickable result links on '{title[:40]}'."}
+            pick = results[min(positional_idx - 1, len(results) - 1)]
+            ctrl, label = pick[2], pick[3]
+            try:
+                ctrl.invoke()
+            except Exception:
+                ctrl.click_input()
+            short = re.sub(r"\s+", " ", label)[:65]
+            return {"ok": True, "message": f"Opened '{short}'."}
+
+        # Named target search across Hyperlinks and Buttons
+        tokens = [t for t in re.split(r"\s+", cleaned) if len(t) >= 2]
+        best_ctrl = None
+        best_label = ""
+        best_score = 0
+        for ctype in ("Hyperlink", "Button"):
+            for c in container.descendants(control_type=ctype):
+                txt = (c.window_text() or "").strip()
+                if not txt:
+                    continue
+                r = c.rectangle()
+                if r.right <= r.left or r.bottom <= r.top or r.top < 120:
+                    continue
+                tl = txt.lower()
+                score = 0
+                if tl == cleaned:
+                    score += 50
+                elif cleaned in tl:
+                    score += 22
+                score += sum(8 for tok in tokens if tok in tl)
+                if score > 0 and 120 <= r.top <= 1100:
+                    score += 4
+                if score > best_score:
+                    best_score = score
+                    best_ctrl = c
+                    best_label = txt
+
+        if best_ctrl is None:
+            return {"ok": False, "error": f"Couldn't find '{raw}' on the current page."}
+        try:
+            best_ctrl.invoke()
+        except Exception:
+            best_ctrl.click_input()
+        short = re.sub(r"\s+", " ", best_label)[:65]
+        return {"ok": True, "message": f"Clicked '{short}'."}
+
     def _tool_browser_action(self, action: str) -> dict:
         import pyautogui
 
         pyautogui.FAILSAFE = False
+        win_info = self._find_active_web_or_app_hwnd()
+        if win_info:
+            self._focus_hwnd(win_info[0])
         act = action.strip().lower()
         if act in {"scroll_down", "scroll down", "down"}:
             pyautogui.scroll(-600)
@@ -1085,6 +1282,9 @@ class ActionExecutor:
         import pyautogui
 
         pyautogui.FAILSAFE = False
+        win_info = self._find_active_web_or_app_hwnd(title_hint="youtube")
+        if win_info:
+            self._focus_hwnd(win_info[0])
         act = action.strip().lower()
         key_map = {
             "play": "k",

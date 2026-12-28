@@ -144,11 +144,23 @@ def _build_gemini_tools():
         ),
         types.FunctionDeclaration(
             name="browser_action",
-            description="Control the active browser tab: scroll_down, scroll_up, new_tab, close_tab, back, forward, refresh.",
+            description="Control the active browser tab or app view: scroll_down, scroll_up, new_tab, close_tab, back, forward, refresh.",
             parameters=types.Schema(
                 type=types.Type.OBJECT,
                 properties={"action": types.Schema(type=types.Type.STRING)},
                 required=["action"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="click_on_page",
+            description="Click or open a link, search result, video, tab, or button on the CURRENTLY open browser tab or app page (e.g. 'open first link in it', 'click second result', 'open wikipedia link', 'click images').",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "target": types.Schema(type=types.Type.STRING, description="Link/button text or position like 'first', 'second', 'wikipedia', 'images'."),
+                    "index": types.Schema(type=types.Type.INTEGER, description="1-based result index when selecting by position (1 for first, 2 for second)."),
+                },
+                required=["target"],
             ),
         ),
         types.FunctionDeclaration(
@@ -556,6 +568,16 @@ class AssistantBrain:
         self.pending: Optional[PendingAction] = None
         self._client = None
         self._history: List[dict] = []
+        self._recent_actions: List[str] = []
+        self._session_ctx: dict = {
+            "last_user_command": "",
+            "last_app": "",
+            "last_site": "",
+            "last_query": "",
+            "last_url": "",
+            "last_folder": "",
+            "last_contact": "",
+        }
         self._gemini_tool = None
         self._init_client()
 
@@ -584,7 +606,52 @@ class AssistantBrain:
 
     def clear_history(self) -> None:
         self._history.clear()
+        self._recent_actions.clear()
+        self._session_ctx = {k: "" for k in self._session_ctx}
         self.pending = None
+
+    def _record_action(self, user_text: str, tool_name: str, args: dict, result: Optional[dict]) -> str:
+        """Persist executed tool intent & session state so follow-up commands remember the previous action."""
+        self._session_ctx["last_user_command"] = user_text
+        if tool_name == "open_app":
+            self._session_ctx["last_app"] = str(args.get("app_name", ""))
+        elif tool_name == "web_search":
+            site = str(args.get("site", "google") or "google").lower()
+            query = str(args.get("query", ""))
+            self._session_ctx["last_site"] = site
+            self._session_ctx["last_query"] = query
+            self._session_ctx["last_app"] = "Instagram" if site in {"instagram", "ig", "insta"} else "Browser"
+        elif tool_name == "play_youtube":
+            self._session_ctx["last_site"] = "youtube"
+            self._session_ctx["last_query"] = str(args.get("query", ""))
+            self._session_ctx["last_app"] = "Browser"
+        elif tool_name == "open_website":
+            self._session_ctx["last_url"] = str(args.get("url", ""))
+            self._session_ctx["last_app"] = "Browser"
+        elif tool_name in {"create_folder", "open_folder", "create_file"}:
+            if result and result.get("path"):
+                self._session_ctx["last_folder"] = str(result["path"])
+            elif args.get("location"):
+                self._session_ctx["last_folder"] = str(args["location"])
+            elif args.get("name"):
+                self._session_ctx["last_folder"] = str(args["name"])
+        elif tool_name in {"send_whatsapp_message", "open_whatsapp_chat", "make_whatsapp_call", "make_phone_call"}:
+            if args.get("contact"):
+                self._session_ctx["last_contact"] = str(args["contact"])
+
+        arg_str = ", ".join(f"{k}={v!r}" for k, v in (args or {}).items())
+        msg = (result or {}).get("message") or (result or {}).get("error") or "Done"
+        summary = f"{tool_name}({arg_str}) -> {msg}"
+        self._recent_actions.append(summary)
+        if len(self._recent_actions) > 10:
+            self._recent_actions = self._recent_actions[-10:]
+        return summary
+
+    def _format_session_memory(self) -> str:
+        parts = [f"{k}={v}" for k, v in self._session_ctx.items() if v]
+        ctx_line = ", ".join(parts) if parts else "none yet"
+        recent = " | ".join(self._recent_actions[-4:]) if self._recent_actions else "none"
+        return f"Context: [{ctx_line}] | Recent actions: [{recent}]"
 
     def confirm_pending(self, approved: bool) -> BrainReply:
         if not self.pending:
@@ -594,6 +661,7 @@ class AssistantBrain:
         if not approved:
             return BrainReply("Okay, cancelled.")
         result = self.executor.execute(pending.tool_name, pending.args)
+        self._record_action("confirmed", pending.tool_name, pending.args, result)
         msg = result.get("message") or result.get("error") or "Done."
         return BrainReply(msg)
 
@@ -614,17 +682,24 @@ class AssistantBrain:
         contact_names = ", ".join(c["name"] for c in contacts) if contacts else "none yet"
         now = dt.datetime.now().strftime("%A, %B %d, %Y %I:%M %p")
         desktop_ctx = get_active_desktop_context()
+        memory_ctx = self._format_session_memory()
         return (
             f"You are {self.settings.assistant_name}, a fast, helpful, Siri-like Windows desktop AI assistant with full system tools. "
             f"Current local time: {now}. Saved contacts: {contact_names}. Active desktop state: {desktop_ctx}. "
+            f"Session memory: {memory_ctx}. "
             "Keep spoken replies short, natural, and direct (1-2 sentences unless asked for detail). "
             "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
             "Never give up or say you cannot do something if ANY of your tools can fulfill the intent directly or partially. "
             "For multi-part commands, chain multiple tools together in sequence. "
-            "CRITICAL APP CONTEXT RULE: Follow-up commands apply inside the currently open or recently opened app whenever natural! "
-            "For example, if Instagram was just opened or 'Instagram app' is open in Active desktop state, and the user says "
+            "CRITICAL CONTINUITY & FOLLOW-UP RULES: Always remember and build upon Session memory and Active desktop state! "
+            "When the user gives a follow-up with words like 'it', 'in it', 'on it', 'there', 'that', 'first link', 'second result', 'his', 'her', 'their': "
+            "- If they just searched or opened a page and say 'open first link in it', 'click the second result', 'open Wikipedia link', or 'click Images', call click_on_page on the CURRENT page (NEVER open_app and NEVER start an unrelated new page!). "
+            "- If they ask a follow-up about the previous subject (e.g. 'open his wikipedia', 'his age', 'search her movies'), resolve 'his'/'her'/'it' using last_query in Session memory! "
+            "- If Instagram was just opened or 'Instagram app' is open in Active desktop state, and the user says "
             "'open kkr account', 'open virat kohli', 'open messages', or 'open reels', call web_search(query='kkr', site='instagram') "
             "(which searches inside the Instagram desktop app directly, NOT the browser!). "
+            "- If they just created or opened a folder and say 'make a file inside it', use last_folder as location. "
+            "- If they say 'scroll down', 'go back', 'refresh', call browser_action on the active window. "
             "Never search Google in Chrome for an account/profile when the user wants it inside Instagram. "
             "Always strip filler words like 'account', 'profile', 'page' from the query (pass 'kkr', not 'KKR account'). "
             "When the user says 'open <app>' or 'launch <app>' (without asking to search the web), ALWAYS use open_app (NEVER web_search!). "
@@ -662,8 +737,10 @@ class AssistantBrain:
         # Fast-path: run unmistakable simple commands locally in <150ms (no cloud round-trip!)
         fast_reply = self._try_fast_command(text)
         if fast_reply is not None:
+            self._session_ctx["last_user_command"] = text
             self._history.append({"role": "user", "text": text})
-            self._history.append({"role": "model", "text": fast_reply.text})
+            trace = self._recent_actions[-1] if self._recent_actions else fast_reply.text
+            self._history.append({"role": "model", "text": f"{fast_reply.text} [Executed: {trace}]"})
             return fast_reply
 
         if self._client is not None:
@@ -694,7 +771,9 @@ class AssistantBrain:
         return None, self.executor.execute(name, args)
 
     def _fast(self, tool_name: str, args: Optional[dict] = None) -> BrainReply:
-        res = self.executor.execute(tool_name, args or {})
+        a = args or {}
+        res = self.executor.execute(tool_name, a)
+        self._record_action(self._session_ctx.get("last_user_command") or tool_name, tool_name, a, res)
         return BrainReply(res.get("message") or res.get("error") or "Done.")
 
     def _try_fast_command(self, text: str) -> Optional[BrainReply]:
@@ -762,7 +841,7 @@ class AssistantBrain:
             self._gemini_tool = _build_gemini_tools()
         tool = self._gemini_tool
         contents = []
-        for turn in self._history[-6:]:
+        for turn in self._history[-14:]:
             contents.append(types.Content(role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]))
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
 
@@ -781,6 +860,7 @@ class AssistantBrain:
         )
 
         final_text = ""
+        executed_traces: List[str] = []
         for _ in range(6):
             calls = response.function_calls or []
             if not calls:
@@ -796,6 +876,7 @@ class AssistantBrain:
                     self._history.append({"role": "user", "text": user_text})
                     self._history.append({"role": "model", "text": pending.prompt})
                     return BrainReply(pending.prompt, pending_action=pending)
+                executed_traces.append(self._record_action(user_text, fn_name, fn_args, result))
                 response_parts.append(
                     types.Part.from_function_response(name=fn_name, response=result or {})
                 )
@@ -814,7 +895,8 @@ class AssistantBrain:
             final_text = "Done."
 
         self._history.append({"role": "user", "text": user_text})
-        self._history.append({"role": "model", "text": final_text})
+        hist_model_text = f"{final_text} [Executed: {'; '.join(executed_traces)}]" if executed_traces else final_text
+        self._history.append({"role": "model", "text": hist_model_text})
         return BrainReply(final_text)
 
     def _respond_offline(self, text: str) -> Optional[BrainReply]:
