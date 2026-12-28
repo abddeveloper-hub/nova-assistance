@@ -378,55 +378,11 @@ class ActionExecutor:
         except Exception:
             pass
 
-    def _click_whatsapp_search_result(self, contact_name: str) -> bool:
-        """Use UI Automation to click the best matching contact/chat instead of blindly picking top row."""
-        try:
-            from pywinauto import Desktop
-
-            q = contact_name.strip().lower()
-            desktop = Desktop(backend="uia")
-            windows = desktop.windows(title_re=r".*WhatsApp.*", visible_only=True)
-            best_ctrl = None
-            best_score = -1
-
-            for win in windows:
-                for ctrl_type in ("ListItem", "Button", "Text"):
-                    try:
-                        for ctrl in win.descendants(control_type=ctrl_type):
-                            txt = (ctrl.window_text() or "").strip()
-                            if not txt or len(txt) > 120:
-                                continue
-                            tl = txt.lower()
-                            # Skip section headers / search box / action buttons
-                            if tl in {"chats", "contacts", "groups", "messages", "unread", "search"}:
-                                continue
-                            score = -1
-                            if tl == q:
-                                score = 100
-                            elif tl.startswith(q + " ") or tl.startswith(q + "\n"):
-                                score = 90
-                            elif tl.startswith(q):
-                                score = 80
-                            elif f" {q} " in f" {tl} ":
-                                score = 60
-                            elif q in tl:
-                                score = 40
-                            if score > best_score:
-                                best_score = score
-                                best_ctrl = ctrl
-                    except Exception:
-                        continue
-            if best_ctrl is not None and best_score >= 40:
-                best_ctrl.click_input()
-                time.sleep(0.45)
-                log.info("Clicked WhatsApp search match (score=%d): %r", best_score, best_ctrl.window_text())
-                return True
-        except Exception as exc:
-            log.debug("WhatsApp UIA match scan failed: %s", exc)
-        return False
-
     def _open_whatsapp_contact_by_search(self, contact_name: str) -> Optional[int]:
-        """Open ANY contact inside WhatsApp Desktop using Ctrl+F search + exact match preference."""
+        """Open ANY contact inside WhatsApp Desktop using fast Ctrl+F keyboard search.
+
+        Avoids slow pywinauto descendants() scans which can freeze for 15-30s on WhatsApp WebView2.
+        """
         import pyautogui
         import pyperclip
 
@@ -442,24 +398,20 @@ class ActionExecutor:
             pass
 
         try:
-            # Escape any old open overlay/search first
             pyautogui.press("esc")
-            time.sleep(0.1)
+            time.sleep(0.08)
             pyautogui.hotkey("ctrl", "f")
-            time.sleep(0.28)
+            time.sleep(0.18)
             pyautogui.hotkey("ctrl", "a")
             pyautogui.press("backspace")
             pyperclip.copy(contact_name.strip())
-            time.sleep(0.08)
+            time.sleep(0.05)
             pyautogui.hotkey("ctrl", "v")
-            # Give WhatsApp Desktop enough time to finish filtering chats/contacts
-            time.sleep(1.15)
-
-            if not self._click_whatsapp_search_result(contact_name):
-                pyautogui.press("down")
-                time.sleep(0.18)
-                pyautogui.press("enter")
-                time.sleep(0.45)
+            time.sleep(0.75)
+            pyautogui.press("down")
+            time.sleep(0.1)
+            pyautogui.press("enter")
+            time.sleep(0.32)
             return hwnd
         except Exception as exc:
             log.warning("WhatsApp search automation failed: %s", exc)
@@ -544,7 +496,7 @@ class ActionExecutor:
                 return {"ok": False, "error": f"Could not open WhatsApp to search for '{contact}'."}
 
         targets = ["video call"] if video else ["voice call", "audio call"]
-        clicked = _click_uia_button(r".*WhatsApp.*", targets, timeout=3.0)
+        clicked = _click_uia_button(r".*WhatsApp.*", targets, timeout=2.0)
         kind = "video" if video else "voice"
         if clicked:
             return {"ok": True, "message": f"Starting WhatsApp {kind} call with {target_name}."}
