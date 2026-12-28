@@ -129,11 +129,26 @@ def _build_gemini_tools():
         ),
         types.FunctionDeclaration(
             name="web_search",
-            description="Search Google in the default browser.",
+            description="Search directly on Google, YouTube, Instagram, Amazon, Flipkart, GitHub, X/Twitter, Reddit, Wikipedia, or Maps.",
             parameters=types.Schema(
                 type=types.Type.OBJECT,
-                properties={"query": types.Schema(type=types.Type.STRING)},
+                properties={
+                    "query": types.Schema(type=types.Type.STRING, description="Search query or Instagram @username."),
+                    "site": types.Schema(
+                        type=types.Type.STRING,
+                        description="Site to search: google, youtube, instagram, amazon, flipkart, github, twitter, reddit, wikipedia, maps.",
+                    ),
+                },
                 required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="browser_action",
+            description="Control the active browser tab: scroll_down, scroll_up, new_tab, close_tab, back, forward, refresh.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"action": types.Schema(type=types.Type.STRING)},
+                required=["action"],
             ),
         ),
         types.FunctionDeclaration(
@@ -384,6 +399,10 @@ class AssistantBrain:
             "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
             "Always use tools for WhatsApp messaging/calling, Phone Link calls, opening/closing apps, files, folders, "
             "YouTube, weather, notes, clipboard, typing, shortcuts, volume, brightness, media, timers, screenshots, and power. "
+            "If the user asks to open a site AND search for something (e.g. 'open Instagram and search viratkohli' or 'search shoes on Amazon'), "
+            "call web_search with both query and site directly instead of just opening the homepage! "
+            "If the user asks to like or comment on a specific social media post, explain honestly that you can open the profile/search and scroll, "
+            "but cannot automatically click Like/Comment inside logged-in social apps. "
             "You have full access to ALL WhatsApp Desktop contacts and groups — even ones NOT in contacts.json! "
             "Never refuse a WhatsApp request because a name isn't saved; directly call send_whatsapp_message, "
             "make_whatsapp_call, or open_whatsapp_chat with the contact or group name the user said. "

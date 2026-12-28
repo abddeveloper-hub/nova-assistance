@@ -378,8 +378,55 @@ class ActionExecutor:
         except Exception:
             pass
 
+    def _click_whatsapp_search_result(self, contact_name: str) -> bool:
+        """Use UI Automation to click the best matching contact/chat instead of blindly picking top row."""
+        try:
+            from pywinauto import Desktop
+
+            q = contact_name.strip().lower()
+            desktop = Desktop(backend="uia")
+            windows = desktop.windows(title_re=r".*WhatsApp.*", visible_only=True)
+            best_ctrl = None
+            best_score = -1
+
+            for win in windows:
+                for ctrl_type in ("ListItem", "Button", "Text"):
+                    try:
+                        for ctrl in win.descendants(control_type=ctrl_type):
+                            txt = (ctrl.window_text() or "").strip()
+                            if not txt or len(txt) > 120:
+                                continue
+                            tl = txt.lower()
+                            # Skip section headers / search box / action buttons
+                            if tl in {"chats", "contacts", "groups", "messages", "unread", "search"}:
+                                continue
+                            score = -1
+                            if tl == q:
+                                score = 100
+                            elif tl.startswith(q + " ") or tl.startswith(q + "\n"):
+                                score = 90
+                            elif tl.startswith(q):
+                                score = 80
+                            elif f" {q} " in f" {tl} ":
+                                score = 60
+                            elif q in tl:
+                                score = 40
+                            if score > best_score:
+                                best_score = score
+                                best_ctrl = ctrl
+                    except Exception:
+                        continue
+            if best_ctrl is not None and best_score >= 40:
+                best_ctrl.click_input()
+                time.sleep(0.45)
+                log.info("Clicked WhatsApp search match (score=%d): %r", best_score, best_ctrl.window_text())
+                return True
+        except Exception as exc:
+            log.debug("WhatsApp UIA match scan failed: %s", exc)
+        return False
+
     def _open_whatsapp_contact_by_search(self, contact_name: str) -> Optional[int]:
-        """Open ANY contact inside WhatsApp Desktop quickly using built-in Ctrl+F search."""
+        """Open ANY contact inside WhatsApp Desktop using Ctrl+F search + exact match preference."""
         import pyautogui
         import pyperclip
 
@@ -395,18 +442,24 @@ class ActionExecutor:
             pass
 
         try:
+            # Escape any old open overlay/search first
+            pyautogui.press("esc")
+            time.sleep(0.1)
             pyautogui.hotkey("ctrl", "f")
-            time.sleep(0.22)
+            time.sleep(0.28)
             pyautogui.hotkey("ctrl", "a")
             pyautogui.press("backspace")
             pyperclip.copy(contact_name.strip())
-            time.sleep(0.06)
+            time.sleep(0.08)
             pyautogui.hotkey("ctrl", "v")
-            time.sleep(0.65)
-            pyautogui.press("down")
-            time.sleep(0.12)
-            pyautogui.press("enter")
-            time.sleep(0.38)
+            # Give WhatsApp Desktop enough time to finish filtering chats/contacts
+            time.sleep(1.15)
+
+            if not self._click_whatsapp_search_result(contact_name):
+                pyautogui.press("down")
+                time.sleep(0.18)
+                pyautogui.press("enter")
+                time.sleep(0.45)
             return hwnd
         except Exception as exc:
             log.warning("WhatsApp search automation failed: %s", exc)
@@ -460,21 +513,21 @@ class ActionExecutor:
                 return {"ok": True, "message": f"Sent WhatsApp message to {entry['name']}."}
             return {"ok": True, "message": f"Opened WhatsApp chat with {entry['name']} with your message ready."}
 
-        # Not in contacts.json -> fast search across ALL WhatsApp Desktop contacts!
+        # Not in contacts.json -> search WhatsApp Desktop, match best contact,
+        # and DO NOT blindly auto-press Enter on a fuzzy match (prevents sending to wrong group!)
         hwnd = self._open_whatsapp_contact_by_search(contact)
         if not hwnd:
             return {"ok": False, "error": f"Could not open WhatsApp to search for '{contact}'."}
 
         self._focus_whatsapp_message_box(hwnd)
-        self._paste_and_send(message, self.settings.whatsapp_auto_send)
-        if self.settings.whatsapp_auto_send:
-            return {
-                "ok": True,
-                "message": f"Sent WhatsApp message to '{contact}'.",
-            }
+        self._paste_and_send(message, auto_send=False)
         return {
             "ok": True,
-            "message": f"Opened '{contact}' on WhatsApp and typed your message.",
+            "message": (
+                f"Opened the best match for '{contact}' and typed your message. "
+                "Please double-check the chat and press Enter to send "
+                "(save them in Contacts for instant exact auto-send)."
+            ),
         }
 
     def _tool_make_whatsapp_call(self, contact: str, video: bool = False) -> dict:
@@ -627,9 +680,64 @@ class ActionExecutor:
 
     # ── Web & YouTube & Weather ──────────────────────────────────────────
 
-    def _tool_web_search(self, query: str) -> dict:
-        webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}")
-        return {"ok": True, "message": f"Searching Google for '{query}'."}
+    def _tool_web_search(self, query: str, site: str = "google") -> dict:
+        q = query.strip()
+        s = (site or "google").strip().lower()
+        enc = urllib.parse.quote_plus(q)
+        if s in {"youtube", "yt"}:
+            url = f"https://www.youtube.com/results?search_query={enc}"
+        elif s in {"instagram", "ig", "insta"}:
+            handle = re.sub(r"[^a-zA-Z0-9._]", "", q.lstrip("@"))
+            if handle and " " not in q:
+                url = f"https://www.instagram.com/{handle}/"
+            else:
+                url = f"https://www.google.com/search?q={urllib.parse.quote_plus('site:instagram.com ' + q)}"
+        elif s == "amazon":
+            url = f"https://www.amazon.in/s?k={enc}"
+        elif s == "flipkart":
+            url = f"https://www.flipkart.com/search?q={enc}"
+        elif s == "github":
+            url = f"https://github.com/search?q={enc}"
+        elif s in {"twitter", "x"}:
+            url = f"https://x.com/search?q={enc}"
+        elif s == "reddit":
+            url = f"https://www.reddit.com/search/?q={enc}"
+        elif s == "wikipedia":
+            url = f"https://en.wikipedia.org/wiki/Special:Search?search={enc}"
+        elif s == "maps":
+            url = f"https://www.google.com/maps/search/?api=1&query={enc}"
+        else:
+            url = f"https://www.google.com/search?q={enc}"
+        webbrowser.open(url)
+        return {"ok": True, "message": f"Searching {site or 'Google'} for '{q}'."}
+
+    def _tool_browser_action(self, action: str) -> dict:
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        act = action.strip().lower()
+        if act in {"scroll_down", "scroll down", "down"}:
+            pyautogui.scroll(-600)
+            return {"ok": True, "message": "Scrolled down."}
+        if act in {"scroll_up", "scroll up", "up"}:
+            pyautogui.scroll(600)
+            return {"ok": True, "message": "Scrolled up."}
+        if act in {"new_tab", "new tab"}:
+            pyautogui.hotkey("ctrl", "t")
+            return {"ok": True, "message": "Opened new tab."}
+        if act in {"close_tab", "close tab"}:
+            pyautogui.hotkey("ctrl", "w")
+            return {"ok": True, "message": "Closed current tab."}
+        if act == "back":
+            pyautogui.hotkey("alt", "left")
+            return {"ok": True, "message": "Went back."}
+        if act == "forward":
+            pyautogui.hotkey("alt", "right")
+            return {"ok": True, "message": "Went forward."}
+        if act in {"refresh", "reload"}:
+            pyautogui.press("f5")
+            return {"ok": True, "message": "Refreshed page."}
+        return {"ok": False, "error": f"Unknown browser action: {action}"}
 
     def _tool_open_website(self, url: str) -> dict:
         target = url.strip()
