@@ -161,8 +161,57 @@ def _build_gemini_tools():
             ),
         ),
         types.FunctionDeclaration(
+            name="analyze_screen",
+            description="Take a screenshot of the user's PC screen and analyze it with Gemini Vision (e.g. 'what error is on my screen', 'summarize this page').",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"question": types.Schema(type=types.Type.STRING)},
+                required=["question"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="get_news",
+            description="Fetch live top news headlines (optionally by topic like tech, cricket, india, business).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"topic": types.Schema(type=types.Type.STRING)},
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="set_reminder",
+            description="Schedule a reminder alert using delay_seconds (e.g. 600 for 10 min) or at_time (e.g. '8:00 PM').",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "text": types.Schema(type=types.Type.STRING),
+                    "delay_seconds": types.Schema(type=types.Type.INTEGER),
+                    "at_time": types.Schema(type=types.Type.STRING),
+                },
+                required=["text"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="list_reminders",
+            description="List upcoming scheduled reminders.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="clear_reminders",
+            description="Clear all reminders.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="run_routine",
+            description="Run a multi-step routine: good morning, study mode, sleep mode, or chill mode.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"routine_name": types.Schema(type=types.Type.STRING)},
+                required=["routine_name"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="play_youtube",
-            description="Search and open a song or video on YouTube.",
+            description="Directly play the top matching song or video on YouTube.",
             parameters=types.Schema(
                 type=types.Type.OBJECT,
                 properties={"query": types.Schema(type=types.Type.STRING)},
@@ -464,6 +513,18 @@ class AssistantBrain:
             return BrainReply(self.executor.execute("get_datetime", {})["message"])
         if low in {"battery", "check battery", "check my battery", "system status", "cpu", "ram", "check system"}:
             return BrainReply(self.executor.execute("get_system_status", {})["message"])
+        if low in {"good morning", "morning routine"}:
+            return BrainReply(self.executor.execute("run_routine", {"routine_name": "good morning"})["message"])
+        if low in {"study mode", "focus mode", "work mode"}:
+            return BrainReply(self.executor.execute("run_routine", {"routine_name": "study mode"})["message"])
+        if low in {"sleep mode", "good night"}:
+            return BrainReply(self.executor.execute("run_routine", {"routine_name": "sleep mode"})["message"])
+        if low in {"chill mode", "relax mode"}:
+            return BrainReply(self.executor.execute("run_routine", {"routine_name": "chill mode"})["message"])
+        if low in {"news", "top news", "headlines", "latest news"}:
+            return BrainReply(self.executor.execute("get_news", {"topic": "top"})["message"])
+        if low in {"reminders", "my reminders", "list reminders"}:
+            return BrainReply(self.executor.execute("list_reminders", {})["message"])
         if low in {"screenshot", "take a screenshot", "take screenshot", "snap"}:
             return BrainReply(self.executor.execute("take_screenshot", {})["message"])
         if low in {"show desktop", "minimize all"}:

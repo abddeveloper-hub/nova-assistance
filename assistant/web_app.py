@@ -238,6 +238,7 @@ class NovaWebApp:
             "assistant_name": self.settings.assistant_name,
             "gemini_ready": self.brain.is_gemini_ready,
             "wake_word_enabled": self.settings.wake_word_enabled,
+            "tts_enabled": self.settings.tts_enabled,
             "voice_lock_enabled": self.settings.voice_lock_enabled and self.voiceprint.is_enrolled,
             "voice_enrolled": self.voiceprint.is_enrolled,
             "wake_words": self.settings.wake_words,
@@ -272,7 +273,8 @@ class NovaWebApp:
         self.hub.publish(
             {"type": "confirm", "prompt": reply.pending_action.prompt if reply.pending_action else None}
         )
-        self.voice.speak(reply.text)
+        if self.settings.tts_enabled:
+            self.voice.speak(reply.text)
         self._push_state("idle")
 
     def _start_browser_voice_after_wake(self) -> bool:
@@ -594,6 +596,15 @@ class NovaWebApp:
                     app.settings.wake_word_enabled = enabled
                     app.settings.save_key("WAKE_WORD_ENABLED", "true" if enabled else "false")
                     self._send_json(app._header_state())
+                    return
+
+                if self.path == "/api/toggle_tts":
+                    enabled = bool(data.get("enabled", True))
+                    app.settings.tts_enabled = enabled
+                    app.settings.save_key("TTS_ENABLED", "true" if enabled else "false")
+                    header = app._header_state()
+                    app.hub.publish({"type": "header", "data": header})
+                    self._send_json(header)
                     return
 
                 if self.path == "/api/clear":

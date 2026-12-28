@@ -711,6 +711,9 @@
         <button class="icon-btn" id="themeBtn" title="Switch Theme (Pearl / Sunset / Mint / Dark)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
         </button>
+        <button class="icon-btn active" id="ttsBtn" title="Toggle Voice Reply (Mute/Unmute)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
         <button class="icon-btn active" id="wakeBtn" title="Toggle Wake Word">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
         </button>
@@ -769,7 +772,7 @@
       <button class="tile" data-fill="Play "><span class="tile-dot t-yt"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>YouTube</button>
       <button class="tile" data-prompt="Open Downloads folder"><span class="tile-dot t-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>Files</button>
       <button class="tile" data-prompt="Show desktop"><span class="tile-dot t-desk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>Desktop</button>
-      <button class="tile" data-prompt="Take a screenshot"><span class="tile-dot t-shot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>Snap</button>
+      <button class="tile" data-prompt="Look at my screen and describe it"><span class="tile-dot t-shot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>Screen AI</button>
     </div>
 
     <!-- Chat Stream -->
@@ -860,8 +863,9 @@
       <div class="toggle-row"><span>Enable Voice Lock on commands</span><input type="checkbox" id="sVoiceLock" /></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
       <div class="field">
-        <label>Mobile Access (Same Wi-Fi)</label>
+        <label>Mobile Access (Same Wi-Fi — Scan QR)</label>
         <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
+        <img id="mobileQrImg" alt="Scan to open Nova on phone" style="display:none;margin:8px auto 0;width:132px;height:132px;border-radius:12px;border:1px solid var(--border);background:#fff;padding:6px;" />
       </div>
       <div class="field"><label>Mobile Remote PIN (6 digits)</label><input id="sPin" /></div>
       <div class="toggle-row"><span>Allow Phone Remote Access (Wi-Fi)</span><input type="checkbox" id="sRemote" /></div>
@@ -938,8 +942,12 @@
   const confirmText = document.getElementById("confirmText");
   const cmdInput = document.getElementById("cmdInput");
   const wakeBtn = document.getElementById("wakeBtn");
+  const ttsBtn = document.getElementById("ttsBtn");
   const modeText = document.getElementById("modeText");
   const assistantNameEl = document.getElementById("assistantName");
+  let botMood = "normal"; // normal | happy | sleepy
+  let cmdHistory = JSON.parse(localStorage.getItem("nova_cmd_history") || "[]");
+  let histIdx = cmdHistory.length;
 
   let appState = "idle";
   let voiceLockActive = false;
@@ -1125,10 +1133,14 @@
     ctx.fillStyle = visorGrad;
     ctx.beginPath(); ctx.roundRect(CX - 72, by - 48, 144, 96, 36); ctx.fill();
 
-    // Expressive glowing eyes inside visor (fast soft halo, no expensive shadowBlur on mobile)
+    // Expressive glowing eyes inside visor (fast soft halo + moods: normal, happy, sleepy)
+    const hr = new Date().getHours();
+    const isSleepy = appState === "idle" && (botMood === "sleepy" || hr >= 23 || hr < 6);
     const eyeCol = appState === "error"
       ? "rgb(248,113,113)"
-      : `rgb(${cols[0][0]},${cols[0][1]},${cols[0][2]})`;
+      : botMood === "happy"
+        ? "rgb(236,72,153)"
+        : `rgb(${cols[0][0]},${cols[0][1]},${cols[0][2]})`;
     const eyeHalo = appState === "error"
       ? "rgba(248,113,113,0.28)"
       : `rgba(${cols[0][0]},${cols[0][1]},${cols[0][2]},${appState === "idle" ? 0.22 : 0.38})`;
@@ -1137,8 +1149,13 @@
     for (const side of [-1, 1]) {
       const ex = CX + side * 30 + gazeX;
       const ey = by - 4 + gazeY;
-      if (isBlink) {
-        ctx.beginPath(); ctx.roundRect(ex - 14, ey - 2, 28, 5, 3); ctx.fill();
+      if (isBlink || isSleepy) {
+        ctx.beginPath(); ctx.roundRect(ex - 14, ey - 2, 28, isSleepy ? 7 : 5, 3); ctx.fill();
+      } else if (botMood === "happy" && appState === "idle") {
+        ctx.strokeStyle = eyeCol;
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.beginPath(); ctx.arc(ex, ey + 6, 13, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
       } else {
         ctx.fillStyle = eyeHalo;
         ctx.beginPath(); ctx.arc(ex, ey, appState === "idle" ? 21 : 25, 0, Math.PI * 2); ctx.fill();
@@ -1397,6 +1414,7 @@
       ? (voiceLockActive ? "Gemini v2 • Voice Locked" : "Gemini v2 • Full Access")
       : "Offline Mode";
     wakeBtn.classList.toggle("active", !!data.wake_word_enabled);
+    if (ttsBtn) ttsBtn.classList.toggle("active", data.tts_enabled !== false);
     const wake0 = (data.wake_words && data.wake_words[0]) || "hello nova";
     const hk = (data.hotkey || "ctrl+space").toUpperCase();
     wakeWordHint = data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap the orb`;
@@ -1492,6 +1510,14 @@
   async function sendText(text) {
     const clean = (text || "").trim();
     if (!clean) return;
+    cmdHistory.push(clean);
+    if (cmdHistory.length > 30) cmdHistory = cmdHistory.slice(-30);
+    localStorage.setItem("nova_cmd_history", JSON.stringify(cmdHistory));
+    histIdx = cmdHistory.length;
+    if (/\b(thanks|thank you|love|awesome|good job|great|nice)\b/i.test(clean)) {
+      botMood = "happy";
+      setTimeout(() => { botMood = "normal"; }, 3500);
+    }
     cmdInput.value = "";
     if (targetMode === "phone") {
       addMessage("user", clean);
@@ -1511,7 +1537,19 @@
   }
 
   document.getElementById("sendBtn").onclick = () => sendText(cmdInput.value);
-  cmdInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendText(cmdInput.value); });
+  cmdInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendText(cmdInput.value);
+    else if (e.key === "ArrowUp" && cmdHistory.length) {
+      e.preventDefault();
+      histIdx = Math.max(0, histIdx - 1);
+      cmdInput.value = cmdHistory[histIdx] || "";
+    } else if (e.key === "ArrowDown" && cmdHistory.length) {
+      e.preventDefault();
+      histIdx = Math.min(cmdHistory.length, histIdx + 1);
+      cmdInput.value = cmdHistory[histIdx] || "";
+    }
+  });
+  if (ttsBtn) ttsBtn.onclick = async () => applyHeader(await post("/api/toggle_tts", { enabled: !ttsBtn.classList.contains("active") }));
   document.getElementById("confirmYes").onclick = () => post("/api/confirm", { approved: true });
   document.getElementById("confirmNo").onclick = () => post("/api/confirm", { approved: false });
   wakeBtn.onclick = async () => applyHeader(await post("/api/toggle_wake", { enabled: !wakeBtn.classList.contains("active") }));
@@ -1695,8 +1733,14 @@
       : "Not enrolled yet — record 3 quick samples";
     document.getElementById("sPin").value = s.remote_pin || "";
     document.getElementById("sRemote").checked = s.remote_enabled !== false;
+    const lanUrl = s.lan_url || "http://PC-IP:47831";
     document.getElementById("mobileInfoBox").innerHTML =
-      `Open on your phone (same Wi-Fi):<br><strong>${s.lan_url || "http://PC-IP:47831"}</strong><br>PIN: <strong>${s.remote_pin || "------"}</strong><br><span style="color:var(--muted);">Then tap Share / Menu → Add to Home Screen</span>`;
+      `Open on your phone (same Wi-Fi):<br><strong>${lanUrl}</strong><br>PIN: <strong>${s.remote_pin || "------"}</strong><br><span style="color:var(--muted);">Then tap Share / Menu → Add to Home Screen</span>`;
+    const qrImg = document.getElementById("mobileQrImg");
+    if (qrImg) {
+      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(lanUrl)}`;
+      qrImg.style.display = "block";
+    }
     openDrawer("settingsDrawer");
   };
 

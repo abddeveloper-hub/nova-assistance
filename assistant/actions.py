@@ -22,6 +22,7 @@ from .logger import get_logger
 log = get_logger("nova.actions")
 
 NOTES_PATH = BASE_DIR / "notes.json"
+REMINDERS_PATH = BASE_DIR / "reminders.json"
 
 RISKY_ACTIONS = {
     "send_whatsapp_message",
@@ -236,6 +237,20 @@ def _load_notes() -> List[dict]:
 
 def _save_notes(notes: List[dict]) -> None:
     NOTES_PATH.write_text(json.dumps(notes, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _load_reminders() -> List[dict]:
+    if not REMINDERS_PATH.exists():
+        return []
+    try:
+        data = json.loads(REMINDERS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def _save_reminders(reminders: List[dict]) -> None:
+    REMINDERS_PATH.write_text(json.dumps(reminders, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 class ActionExecutor:
@@ -699,9 +714,144 @@ class ActionExecutor:
         return {"ok": True, "message": f"Opening {target}."}
 
     def _tool_play_youtube(self, query: str) -> dict:
-        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}"
-        webbrowser.open(url)
-        return {"ok": True, "message": f"Opening YouTube results for '{query}'."}
+        q = query.strip()
+        search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(q)}"
+        try:
+            req = urllib.request.Request(search_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                html = resp.read().decode("utf-8", errors="ignore")
+            m = re.search(r'"videoId":"([a-zA-Z0-9_-]{11})"', html)
+            if m:
+                video_url = f"https://www.youtube.com/watch?v={m.group(1)}"
+                webbrowser.open(video_url)
+                return {"ok": True, "message": f"Playing '{q}' on YouTube."}
+        except Exception as exc:
+            log.debug("YouTube direct autoplay fallback: %s", exc)
+        webbrowser.open(search_url)
+        return {"ok": True, "message": f"Opening YouTube results for '{q}'."}
+
+    def _tool_analyze_screen(self, question: str = "Briefly describe what is on my screen.") -> dict:
+        import io
+        import pyautogui
+        from google import genai
+        from google.genai import types
+
+        if not self.settings.gemini_api_key:
+            return {"ok": False, "error": "Gemini API key is required for screen vision."}
+        img = pyautogui.screenshot()
+        img.thumbnail((1280, 1280))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        client = genai.Client(api_key=self.settings.gemini_api_key)
+        resp = client.models.generate_content(
+            model=self.settings.gemini_model,
+            contents=[
+                types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"),
+                f"Look at this Windows desktop screenshot and answer concisely in 1-3 plain sentences (no markdown): {question}",
+            ],
+        )
+        ans = (resp.text or "I looked at your screen but couldn't describe it.").strip()
+        return {"ok": True, "message": ans}
+
+    def _tool_get_news(self, topic: str = "top") -> dict:
+        import xml.etree.ElementTree as ET
+
+        t = (topic or "top").strip().lower()
+        if t in {"top", "general", "latest", "headlines", ""}:
+            url = "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"
+        else:
+            url = f"https://news.google.com/rss/search?q={urllib.parse.quote_plus(topic)}&hl=en-IN&gl=IN&ceid=IN:en"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                xml_data = resp.read()
+            root = ET.fromstring(xml_data)
+            titles = []
+            for item in root.findall(".//item")[:4]:
+                title_el = item.find("title")
+                if title_el is not None and title_el.text:
+                    titles.append(title_el.text.split(" - ")[0].strip())
+            if not titles:
+                return {"ok": False, "error": "No headlines found right now."}
+            return {"ok": True, "message": "Top headlines: " + "; ".join(titles) + "."}
+        except Exception as exc:
+            return {"ok": False, "error": f"Couldn't fetch news: {exc}"}
+
+    def _tool_set_reminder(self, text: str, delay_seconds: int = 0, at_time: str = "") -> dict:
+        now = dt.datetime.now()
+        due_ts = 0.0
+        if delay_seconds and int(delay_seconds) > 0:
+            due_ts = time.time() + int(delay_seconds)
+        elif at_time.strip():
+            raw = at_time.strip().upper().replace(".", "")
+            parsed_dt = None
+            for fmt in ("%I:%M %p", "%I %p", "%H:%M"):
+                try:
+                    t_obj = dt.datetime.strptime(raw, fmt).time()
+                    parsed_dt = dt.datetime.combine(now.date(), t_obj)
+                    if parsed_dt <= now:
+                        parsed_dt += dt.timedelta(days=1)
+                    break
+                except ValueError:
+                    continue
+            if parsed_dt is not None:
+                due_ts = parsed_dt.timestamp()
+        if due_ts <= 0:
+            due_ts = time.time() + 300  # default 5 min if unspecified
+
+        due_human = dt.datetime.fromtimestamp(due_ts).strftime("%I:%M %p")
+        reminders = _load_reminders()
+        reminders.append({"text": text.strip(), "due_ts": due_ts, "due_human": due_human, "done": False})
+        _save_reminders(reminders)
+
+        def _fire() -> None:
+            msg = f"Reminder: {text.strip()}"
+            if self.on_timer_done:
+                self.on_timer_done(msg)
+
+        wait_s = max(1.0, due_ts - time.time())
+        if wait_s <= 86400:
+            t = threading.Timer(wait_s, _fire)
+            t.daemon = True
+            t.start()
+            self._timers.append(t)
+        return {"ok": True, "message": f"Reminder set for {due_human}: {text.strip()}."}
+
+    def _tool_list_reminders(self) -> dict:
+        items = [r for r in _load_reminders() if not r.get("done") and r.get("due_ts", 0) > time.time() - 60]
+        if not items:
+            return {"ok": True, "message": "No upcoming reminders."}
+        summary = "; ".join(f"{r['text']} at {r.get('due_human', '')}" for r in items[:8])
+        return {"ok": True, "message": f"Upcoming reminders: {summary}."}
+
+    def _tool_clear_reminders(self) -> dict:
+        _save_reminders([])
+        return {"ok": True, "message": "Cleared all reminders."}
+
+    def _tool_run_routine(self, routine_name: str) -> dict:
+        r = routine_name.strip().lower()
+        if "morning" in r:
+            weather = self._tool_get_weather().get("message", "")
+            status = self._tool_get_system_status().get("message", "")
+            notes = self._tool_list_notes().get("message", "")
+            self._tool_open_app("chrome")
+            return {"ok": True, "message": f"Good morning! {weather}. {status} {notes}"}
+        if "study" in r or "focus" in r or "work" in r:
+            self._tool_control_volume("mute")
+            self._tool_close_app("discord")
+            self._tool_open_app("vs code")
+            self._tool_set_timer(45 * 60, "Study session")
+            return {"ok": True, "message": "Study mode on: audio muted, VS Code opened, 45-minute timer started."}
+        if "sleep" in r or "night" in r:
+            self._tool_set_brightness(10)
+            self._tool_media_control("pause")
+            self._tool_lock_screen()
+            return {"ok": True, "message": "Sleep mode: brightness lowered, media paused, locking PC."}
+        if "chill" in r or "relax" in r:
+            self._tool_set_volume(50) if hasattr(self, "_tool_set_volume") else self._tool_control_volume("set", 50)
+            self._tool_play_youtube("lo-fi chill beats")
+            return {"ok": True, "message": "Chill mode: volume at 50% and playing lo-fi beats on YouTube."}
+        return {"ok": False, "error": f"Unknown routine '{routine_name}'. Try: good morning, study mode, sleep mode, or chill mode."}
 
     def _tool_get_weather(self, city: str = "") -> dict:
         loc = urllib.parse.quote(city.strip()) if city.strip() else ""

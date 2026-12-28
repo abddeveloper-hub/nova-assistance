@@ -8,5 +8,6 @@ __pycache__/
 logs/
 .ui_profile/
 notes.json
+reminders.json
 voiceprint.json
 contacts.json

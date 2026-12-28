@@ -52,6 +52,7 @@ class Settings:
     tts_voice: str = "en-US-AriaNeural"
     tts_rate: str = "+5%"
     wake_word_enabled: bool = True
+    tts_enabled: bool = True
     voice_lock_enabled: bool = False
     auto_confirm_risky_actions: bool = False
     remote_enabled: bool = True
@@ -80,6 +81,7 @@ class Settings:
             tts_voice=os.getenv("TTS_VOICE", "en-US-AriaNeural").strip() or "en-US-AriaNeural",
             tts_rate=os.getenv("TTS_RATE", "+5%").strip() or "+5%",
             wake_word_enabled=_as_bool(os.getenv("WAKE_WORD_ENABLED"), True),
+            tts_enabled=_as_bool(os.getenv("TTS_ENABLED"), True),
             voice_lock_enabled=_as_bool(os.getenv("VOICE_LOCK_ENABLED"), False),
             auto_confirm_risky_actions=_as_bool(os.getenv("AUTO_CONFIRM_RISKY_ACTIONS"), False),
             remote_enabled=_as_bool(os.getenv("REMOTE_ENABLED"), True),
