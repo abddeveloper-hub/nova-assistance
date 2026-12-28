@@ -1625,7 +1625,7 @@
   async function probeEndpoint(baseUrl, pin) {
     if (!baseUrl) return null;
     const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 3500);
+    const tid = setTimeout(() => ctrl.abort(), 6500);
     try {
       const res = await fetch(`${baseUrl}/api/auth_check`, { headers: pin ? { "X-Nova-Pin": pin } : {}, signal: ctrl.signal });
       clearTimeout(tid);

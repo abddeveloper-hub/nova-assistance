@@ -27,6 +27,15 @@ MOBILE_PWA_URL = "https://abddeveloper-hub.github.io/nova-assistance/"
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TRYCLOUDFLARE_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com", re.IGNORECASE)
+_LHR_RE = re.compile(r"https://[a-z0-9-]+\.lhr\.life", re.IGNORECASE)
+
+
+def find_ssh() -> Optional[str]:
+    """Return path to built-in Windows OpenSSH ssh.exe if available."""
+    for p in (r"C:\Windows\System32\OpenSSH\ssh.exe", shutil.which("ssh")):
+        if p and os.path.exists(p):
+            return p
+    return None
 
 
 def find_cloudflared() -> Optional[str]:
@@ -85,6 +94,7 @@ class TunnelManager:
         self._lock = threading.Lock()
         self.url: str = ""
         self._url_ts: float = 0.0
+        self._prefer_lhr_until: float = 0.0
         self.last_error: str = ""
 
     def start(self) -> None:
@@ -97,10 +107,18 @@ class TunnelManager:
             self._watchdog_thread.start()
 
     def _wait_and_publish(self, url: str) -> None:
-        # Wait briefly so cloudflared finishes edge registration without poisoning DoH negative cache.
-        if self._stop_event.wait(6.0) or url != self.url:
+        # Wait before first DNS/HTTP probe so resolvers don't cache NXDOMAIN (60s TTL) during rollout.
+        delay = 3.0 if ".lhr.life" in url else 14.0
+        if self._stop_event.wait(delay) or url != self.url:
             return
-        self._publish_encrypted_url(url)
+        if ".trycloudflare.com" in url and self._is_tunnel_healthy(url) is False:
+            log.warning("Cloudflare tunnel %s failed DNS/health check; switching to localhost.run fallback...", url)
+            self._prefer_lhr_until = time.time() + 600.0
+            self.url = ""
+            self.restart()
+            return
+        if url == self.url and not self._stop_event.is_set():
+            self._publish_encrypted_url(url)
 
     def _is_tunnel_healthy(self, url: str) -> Optional[bool]:
         """Return True if tunnel is healthy, False if Cloudflare expired/530/502 it, None if offline."""
@@ -121,14 +139,16 @@ class TunnelManager:
 
         try:
             req = urllib.request.Request(f"{url}/api/auth_check")
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            with urllib.request.urlopen(req, timeout=8) as resp:
                 return resp.status == 200
         except urllib.error.HTTPError as he:
             if he.code in (502, 503, 530, 404):
                 return False
             return True
         except Exception:
-            return True  # Local router DNS may lag briefly; rely on DoH above
+            if ".lhr.life" in url:
+                return False
+            return True  # Local router DNS may lag briefly on trycloudflare; rely on DoH above
 
     def _watchdog_loop(self) -> None:
         last_tick = time.time()
@@ -146,7 +166,7 @@ class TunnelManager:
                     self.restart()
                 continue
             no_url_ticks = 0
-            if (now - self._url_ts) < 120.0:
+            if (now - self._url_ts) < 40.0:
                 fail_streak = 0
                 continue
             healthy = self._is_tunnel_healthy(self.url)
@@ -209,22 +229,43 @@ class TunnelManager:
             log.warning("Could not sync encrypted tunnel URL: %s", exc)
 
     def _run_loop(self) -> None:
-        exe = find_cloudflared()
-        if not exe:
-            self.last_error = "cloudflared.exe not installed"
-            log.info("cloudflared not found; skipping automatic tunnel.")
+        cf_exe = find_cloudflared()
+        ssh_exe = find_ssh()
+        if not cf_exe and not ssh_exe:
+            self.last_error = "No tunnel binary installed"
+            log.info("Neither cloudflared nor ssh found; skipping automatic tunnel.")
             return
 
         while not self._stop_event.is_set():
             self.last_error = ""
+            use_lhr = (not cf_exe) or (bool(ssh_exe) and time.time() < self._prefer_lhr_until)
             try:
-                subprocess.run(
-                    ["taskkill", "/F", "/IM", "cloudflared.exe"],
-                    capture_output=True,
-                    creationflags=_CREATE_NO_WINDOW,
-                )
+                if not use_lhr:
+                    subprocess.run(
+                        ["taskkill", "/F", "/IM", "cloudflared.exe"],
+                        capture_output=True,
+                        creationflags=_CREATE_NO_WINDOW,
+                    )
+                    cmd = [cf_exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self._port}"]
+                    label = "Cloudflare"
+                    url_re = _TRYCLOUDFLARE_RE
+                else:
+                    cmd = [
+                        ssh_exe,
+                        "-T",
+                        "-o", "BatchMode=yes",
+                        "-o", "StrictHostKeyChecking=no",
+                        "-o", "UserKnownHostsFile=NUL",
+                        "-o", "ServerAliveInterval=30",
+                        "-o", "ExitOnForwardFailure=yes",
+                        "-R", f"80:127.0.0.1:{self._port}",
+                        "nokey@localhost.run",
+                    ]
+                    label = "localhost.run"
+                    url_re = _LHR_RE
+
                 proc = subprocess.Popen(
-                    [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self._port}"],
+                    cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
@@ -234,13 +275,13 @@ class TunnelManager:
                 )
                 with self._lock:
                     self._proc = proc
-                log.info("Started hidden Cloudflare tunnel targeting 127.0.0.1:%d", self._port)
+                log.info("Started hidden %s tunnel targeting 127.0.0.1:%d", label, self._port)
 
                 assert proc.stdout is not None
                 for line in proc.stdout:
                     if self._stop_event.is_set():
                         break
-                    m = _TRYCLOUDFLARE_RE.search(line)
+                    m = url_re.search(line)
                     if m:
                         new_url = m.group(0).rstrip("/")
                         if new_url != self.url:
@@ -258,7 +299,7 @@ class TunnelManager:
                                 daemon=True,
                             ).start()
                     elif "ERR " in line or "failed to request quick Tunnel" in line:
-                        log.warning("cloudflared: %s", line.strip()[:160])
+                        log.warning("%s: %s", label, line.strip()[:160])
                 proc.wait()
             except Exception as exc:
                 self.last_error = str(exc)
