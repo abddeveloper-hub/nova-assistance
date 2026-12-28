@@ -55,11 +55,23 @@ try {
 
     $mode = if ($env:NOVA_START_MODE) { $env:NOVA_START_MODE.ToUpper() } else { "WAKE" }
     $minConf = if ($env:NOVA_MIN_CONF) { [double]$env:NOVA_MIN_CONF } else { 0.78 }
+    $parentPid = if ($env:NOVA_PARENT_PID) { [int]$env:NOVA_PARENT_PID } else { 0 }
     $lastCmdStamp = 0
+    $loopCount = 0
 
     Emit ("READY:" + ($loadedList -join ", "))
 
     while ($true) {
+        $loopCount++
+        if ($parentPid -gt 0 -and ($loopCount % 4) -eq 0) {
+            try {
+                $null = [System.Diagnostics.Process]::GetProcessById($parentPid)
+            } catch {
+                $rec.Dispose()
+                if ($cmdFile -and (Test-Path $cmdFile)) { Remove-Item $cmdFile -Force -ErrorAction SilentlyContinue }
+                exit 0
+            }
+        }
         if ($cmdFile -and (Test-Path $cmdFile)) {
             try {
                 $raw = (Get-Content $cmdFile -Raw -ErrorAction SilentlyContinue)
@@ -95,7 +107,7 @@ try {
             # and noise match dictation instead of forcing a false wake trigger!
             $wakeGrammar.Enabled = $true
             $dictGrammar.Enabled = $true
-            $res = $rec.Recognize([TimeSpan]::FromMilliseconds(450))
+            $res = $rec.Recognize([TimeSpan]::FromMilliseconds(750))
             if ($null -ne $res -and $null -ne $res.Grammar) {
                 if ($res.Grammar.Name -eq "WakeGrammar") {
                     if ($res.Confidence -ge $minConf) {
@@ -106,6 +118,7 @@ try {
                     }
                 }
             }
+            Start-Sleep -Milliseconds 25
             continue
         }
 

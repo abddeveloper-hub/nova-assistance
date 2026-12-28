@@ -319,7 +319,11 @@
   const isTouch = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   let lastBotTs = 0;
   function drawBot(ts = 0) {
-    if (isTouch && state === "idle" && ts - lastBotTs < 33) {
+    if (document.hidden) {
+      setTimeout(() => requestAnimationFrame(drawBot), 250);
+      return;
+    }
+    if (state === "idle" && ts - lastBotTs < 40) {
       requestAnimationFrame(drawBot);
       return;
     }
@@ -491,7 +495,7 @@
   }
 
   async function refreshLaptopHud() {
-    if (mode !== "laptop" || !laptopConnected) return;
+    if (document.hidden || mode !== "laptop" || !laptopConnected) return;
     const url = getLaptopUrl(), pin = getPin();
     if (!url || !pin) return;
     try {
@@ -968,7 +972,7 @@
   };
 
   updateControlBar();
-  setInterval(refreshLaptopHud, 5000);
+  setInterval(refreshLaptopHud, 7000);
   if (mode === "laptop" && getPin()) {
     addMsg("assistant", "Hi! Connecting to your laptop...");
     startOrConnectLaptop(true);

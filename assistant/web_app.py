@@ -608,7 +608,7 @@ class NovaWebApp:
                     bat = psutil.sensors_battery()
                     self._send_json(
                         {
-                            "cpu": round(psutil.cpu_percent(interval=0.15)),
+                            "cpu": round(psutil.cpu_percent(interval=None)),
                             "ram": round(psutil.virtual_memory().percent),
                             "battery": round(bat.percent) if bat else None,
                             "charging": bool(bat.power_plugged) if bat else False,

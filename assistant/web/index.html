@@ -87,28 +87,21 @@
   /* ── Soft Pastel Aurora Backdrop on Crisp White ─────────── */
   .aurora {
     position: fixed;
-    inset: -25%;
+    inset: 0;
     z-index: 0;
     pointer-events: none;
     background:
-      radial-gradient(circle at 18% 12%, rgba(var(--rgb-1), 0.22), transparent 40%),
-      radial-gradient(circle at 86% 18%, rgba(var(--rgb-3), 0.18), transparent 38%),
-      radial-gradient(circle at 50% 92%, rgba(var(--rgb-2), 0.16), transparent 42%),
-      radial-gradient(circle at 12% 84%, rgba(var(--rgb-4), 0.14), transparent 38%);
-    filter: blur(42px);
-    animation: drift 14s ease-in-out infinite alternate;
+      radial-gradient(circle at 18% 12%, rgba(var(--rgb-1), 0.18), transparent 44%),
+      radial-gradient(circle at 86% 18%, rgba(var(--rgb-3), 0.15), transparent 42%),
+      radial-gradient(circle at 50% 92%, rgba(var(--rgb-2), 0.14), transparent 46%),
+      radial-gradient(circle at 12% 84%, rgba(var(--rgb-4), 0.11), transparent 42%);
   }
 
   body[data-theme="obsidian"] .aurora {
     background:
-      radial-gradient(circle at 18% 12%, rgba(var(--rgb-1), 0.26), transparent 40%),
-      radial-gradient(circle at 86% 18%, rgba(var(--rgb-3), 0.22), transparent 38%),
-      radial-gradient(circle at 50% 92%, rgba(var(--rgb-2), 0.20), transparent 42%);
-  }
-
-  @keyframes drift {
-    0% { transform: scale(1) translate(0, 0); }
-    100% { transform: scale(1.08) translate(2%, -2%); }
+      radial-gradient(circle at 18% 12%, rgba(var(--rgb-1), 0.24), transparent 44%),
+      radial-gradient(circle at 86% 18%, rgba(var(--rgb-3), 0.20), transparent 42%),
+      radial-gradient(circle at 50% 92%, rgba(var(--rgb-2), 0.18), transparent 46%);
   }
 
   /* Subtle floating bokeh bubbles on white */
@@ -121,7 +114,7 @@
     pointer-events: none;
   }
 
-  /* Apple Intelligence colorful border glow */
+  /* Apple Intelligence colorful border glow (animates only when active to keep idle CPU/GPU near 0%) */
   .edge-frame {
     position: fixed;
     inset: 0;
@@ -134,14 +127,13 @@
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
-    opacity: 0.35;
+    opacity: 0.28;
     transition: opacity 0.35s ease;
-    animation: rot 4.8s linear infinite;
   }
 
-  body[data-state="listening"] .edge-frame { opacity: 0.95; animation-duration: 1.7s; }
-  body[data-state="thinking"]  .edge-frame { opacity: 0.9;  animation-duration: 1.4s; }
-  body[data-state="speaking"]  .edge-frame { opacity: 0.95; animation-duration: 2.0s; }
+  body[data-state="listening"] .edge-frame { opacity: 0.95; animation: rot 1.7s linear infinite; }
+  body[data-state="thinking"]  .edge-frame { opacity: 0.9;  animation: rot 1.4s linear infinite; }
+  body[data-state="speaking"]  .edge-frame { opacity: 0.95; animation: rot 2.0s linear infinite; }
   body[data-state="error"]     .edge-frame {
     opacity: 0.9;
     background: linear-gradient(var(--bg), var(--bg)) padding-box, linear-gradient(135deg,#ef4444,#f97316,#ef4444) border-box;
@@ -973,16 +965,12 @@
   const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const lowPower = isMobileDevice || window.innerWidth <= 640;
 
-  function renderBg() {
+  function drawStaticBg() {
     if (lowPower) return;
     const W = bgCanvas.width, H = bgCanvas.height;
     bgCtx.clearRect(0, 0, W, H);
     const cols = themeRGB();
     for (const d of dots) {
-      d.x += d.vx; d.y += d.vy;
-      if (d.y < -0.1) { d.y = 1.1; d.x = Math.random(); }
-      if (d.x < -0.1) d.x = 1.1;
-      if (d.x > 1.1) d.x = -0.1;
       const col = cols[d.c];
       const g = bgCtx.createRadialGradient(d.x * W, d.y * H, 1, d.x * W, d.y * H, d.r);
       g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${d.a})`);
@@ -990,9 +978,9 @@
       bgCtx.fillStyle = g;
       bgCtx.beginPath(); bgCtx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2); bgCtx.fill();
     }
-    requestAnimationFrame(renderBg);
   }
-  renderBg();
+  window.addEventListener("resize", () => { resizeBg(); drawStaticBg(); });
+  drawStaticBg();
 
   // ── Elements & State ─────────────────────────────────────
   const chatEl = document.getElementById("chat");
@@ -1333,8 +1321,12 @@
 
   let lastFrame = 0;
   function renderOrb(ts = 0) {
-    // Smooth 30fps cap on mobile when idle to eliminate lag & battery drain
-    const minInterval = (lowPower && appState === "idle") ? 33 : 16;
+    if (document.hidden) {
+      setTimeout(() => requestAnimationFrame(renderOrb), 250);
+      return;
+    }
+    // Smooth 25fps idle cap on desktop & mobile so animations stay silky without burning CPU/GPU
+    const minInterval = appState === "idle" ? 40 : 16;
     if (ts - lastFrame < minInterval) {
       requestAnimationFrame(renderOrb);
       return;
@@ -1403,6 +1395,7 @@
   setInterval(tickClock, 15000);
 
   async function pollHud() {
+    if (document.hidden) return;
     try {
       const h = await apiGet("/api/hud");
       document.getElementById("hudCpu").textContent = `${h.cpu}%`;
@@ -1419,7 +1412,7 @@
     } catch (_) {}
   }
   pollHud();
-  setInterval(pollHud, lowPower ? 12000 : 4000);
+  setInterval(pollHud, lowPower ? 12000 : 6000);
 
   // ── Chat & Actions ───────────────────────────────────────
   const seenMsgIds = new Set();

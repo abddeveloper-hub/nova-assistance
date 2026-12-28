@@ -6,6 +6,7 @@ avoiding PortAudio/MME driver errors on Realtek Microphone Arrays.
 
 from __future__ import annotations
 
+import atexit
 import os
 import subprocess
 import tempfile
@@ -43,6 +44,26 @@ class WindowsSpeechEngine:
         self._cmd_file: Optional[Path] = None
         self._stopped = False
         self._failed = False
+        atexit.register(self.stop)
+
+    @staticmethod
+    def _cleanup_orphan_speech_processes() -> None:
+        """Terminate any stray win_speech.ps1 PowerShell processes left behind by earlier runs."""
+        try:
+            import psutil
+
+            for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+                name = (proc.info.get("name") or "").lower()
+                if "powershell" not in name:
+                    continue
+                cmd = " ".join(proc.info.get("cmdline") or []).lower()
+                if "win_speech.ps1" in cmd:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
 
     @property
     def is_available(self) -> bool:
@@ -56,6 +77,7 @@ class WindowsSpeechEngine:
         self._stopped = False
         self._failed = False
         self._ready.clear()
+        self._cleanup_orphan_speech_processes()
 
         fd, tmp_name = tempfile.mkstemp(prefix="nova_cmd_", suffix=".txt")
         os.close(fd)
@@ -66,6 +88,7 @@ class WindowsSpeechEngine:
         env["NOVA_START_MODE"] = start_mode
         env["NOVA_MIN_CONF"] = str(self.min_confidence)
         env["NOVA_CMD_FILE"] = str(self._cmd_file)
+        env["NOVA_PARENT_PID"] = str(os.getpid())
 
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
