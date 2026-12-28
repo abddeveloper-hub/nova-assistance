@@ -1676,10 +1676,18 @@
   async function apiGet(path) {
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
     let res = await fetch(apiUrl(path), { headers: authHeaders() });
+    if (isRemotePwa && !res.ok && res.status !== 401) {
+      remoteBase = "";
+      localStorage.removeItem("nova_remote_url");
+      if (await ensureRemoteConnection(false)) {
+        res = await fetch(apiUrl(path), { headers: authHeaders() });
+      }
+    }
     if (res.status === 401) {
       document.getElementById("pinOverlay").classList.add("open");
       throw new Error("PIN required");
     }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
 
@@ -1693,9 +1701,16 @@
     let res;
     try {
       res = await sendReq();
+      if (isRemotePwa && !res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`);
     } catch (err) {
-      if (isRemotePwa && await ensureRemoteConnection(false)) {
-        res = await sendReq();
+      if (isRemotePwa) {
+        remoteBase = "";
+        localStorage.removeItem("nova_remote_url");
+        if (await ensureRemoteConnection(false)) {
+          res = await sendReq();
+        } else {
+          throw err;
+        }
       } else {
         throw err;
       }
@@ -1704,6 +1719,7 @@
       document.getElementById("pinOverlay").classList.add("open");
       throw new Error("PIN required");
     }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
 
@@ -1920,18 +1936,26 @@
 
   function startBrowserVoice(greet = false) {
     ripple = 1;
-    if (!SpeechRec) { post("/api/listen_py"); return; }
+    if (!SpeechRec) {
+      if (isRemotePwa || targetMode === "phone") {
+        setState("error", "Voice not supported in this browser — type below");
+      } else {
+        post("/api/listen_py").catch(() => {});
+      }
+      return;
+    }
     if (recBusy && activeRec) { try { activeRec.stop(); } catch (_) {} return; }
     if (greet) playChime();
     recBusy = true;
-    post("/api/voice_pause");
+    const syncLocalWake = !isRemotePwa && targetMode === "laptop";
+    if (syncLocalWake) post("/api/voice_pause").catch(() => {});
     setState("listening", "Listening... speak now");
 
     const rec = new SpeechRec();
     activeRec = rec;
     rec.lang = "en-US"; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
 
-    let finalText = "", finished = false, voiceChunks = [];
+    let finalText = "", lastTranscript = "", finished = false, voiceChunks = [];
     let voiceAc = null, voiceSrc = null, voiceProc = null, voiceStream = null, voiceSr = 16000;
 
     async function stopMonitor() {
@@ -1944,7 +1968,7 @@
       voiceProc = voiceSrc = voiceStream = voiceAc = null;
     }
 
-    if (voiceLockActive && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
         if (finished) { stream.getTracks().forEach((t) => t.stop()); return; }
         voiceStream = stream;
@@ -1963,23 +1987,23 @@
       finished = true; recBusy = false; activeRec = null;
       const copy = voiceChunks.slice();
       await stopMonitor();
-      const cleaned = finalText.trim();
+      const cleaned = (finalText.trim() || lastTranscript.trim());
       if (shouldSend && cleaned) {
-        if (voiceLockActive && copy.length > 0) {
+        if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && copy.length > 0) {
           const total = copy.reduce((a, c) => a + c.length, 0);
           const merged = new Float32Array(total);
           let off = 0;
           for (const c of copy) { merged.set(c, off); off += c.length; }
-          const v = await post("/api/voiceprint/verify", { samples: Array.from(merged), sample_rate: voiceSr });
+          const v = await post("/api/voiceprint/verify", { samples: Array.from(merged), sample_rate: voiceSr }).catch(() => ({ ok: true }));
           if (v.enabled && !v.ok) {
             setState("error", `Voice mismatch (${Math.round((v.similarity || 0) * 100)}%) — ignored`);
-            post("/api/voice_done");
+            if (syncLocalWake) post("/api/voice_done").catch(() => {});
             return;
           }
         }
         sendText(cleaned);
       } else {
-        post("/api/voice_done");
+        if (syncLocalWake) post("/api/voice_done").catch(() => {});
         setState("idle");
       }
     }
@@ -1992,16 +2016,19 @@
         else interim += piece;
       }
       const preview = (finalText + " " + interim).trim();
-      if (preview) statusEl.textContent = `"${preview}"`;
+      if (preview) {
+        lastTranscript = preview;
+        statusEl.textContent = `"${preview}"`;
+      }
     };
     rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         finished = true; recBusy = false; activeRec = null;
-        setState("error", "Click Allow for Microphone in the top bar");
-        post("/api/voice_done");
+        setState("error", "Allow Microphone permission in browser settings");
+        if (syncLocalWake) post("/api/voice_done").catch(() => {});
         return;
       }
-      finish(false);
+      finish(true);
     };
     rec.onend = () => finish(true);
     try { rec.start(); } catch (_) { finish(false); }
