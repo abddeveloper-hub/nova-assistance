@@ -11,9 +11,6 @@ import shutil
 import subprocess
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -27,16 +24,6 @@ MOBILE_PWA_URL = "https://abddeveloper-hub.github.io/nova-assistance/"
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TRYCLOUDFLARE_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com", re.IGNORECASE)
-_SERVEO_RE = re.compile(r"https://[a-z0-9.-]+\.(?:serveo\.net|serveousercontent\.com)", re.IGNORECASE)
-_LHR_RE = re.compile(r"https://[a-z0-9.-]+\.lhr\.life", re.IGNORECASE)
-
-
-def find_ssh() -> Optional[str]:
-    """Return path to built-in Windows OpenSSH ssh.exe if available."""
-    for p in (r"C:\Windows\System32\OpenSSH\ssh.exe", shutil.which("ssh")):
-        if p and os.path.exists(p):
-            return p
-    return None
 
 
 def find_cloudflared() -> Optional[str]:
@@ -91,97 +78,16 @@ class TunnelManager:
         self._stop_event = threading.Event()
         self._proc: Optional[subprocess.Popen] = None
         self._thread: Optional[threading.Thread] = None
-        self._watchdog_thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self.url: str = ""
-        self._url_ts: float = 0.0
-        self._prefer_lhr_until: float = 0.0
         self.last_error: str = ""
 
     def start(self) -> None:
-        if not (self._thread and self._thread.is_alive()):
-            self._stop_event.clear()
-            self._thread = threading.Thread(target=self._run_loop, daemon=True)
-            self._thread.start()
-        if not (self._watchdog_thread and self._watchdog_thread.is_alive()):
-            self._watchdog_thread = threading.Thread(target=self._watchdog_loop, daemon=True)
-            self._watchdog_thread.start()
-
-    def _wait_and_publish(self, url: str) -> None:
-        if ".trycloudflare.com" in url:
-            if self._stop_event.wait(20.0) or url != self.url:
-                return
-            if self._is_tunnel_healthy(url) is False:
-                log.warning("Cloudflare tunnel %s failed DNS/health check; switching to serveo.net fallback...", url)
-                self._prefer_lhr_until = time.time() + 600.0
-                self.url = ""
-                self.restart()
-                return
-        else:
-            if self._stop_event.wait(2.5) or url != self.url:
-                return
-        if url == self.url and not self._stop_event.is_set():
-            self._publish_encrypted_url(url)
-
-    def _is_tunnel_healthy(self, url: str) -> Optional[bool]:
-        """Return True if tunnel is healthy, False if Cloudflare expired/530/502 it, None if offline."""
-        host = urllib.parse.urlparse(url).hostname or ""
-        if not host:
-            return None
-        try:
-            doh_req = urllib.request.Request(
-                f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A",
-                headers={"Accept": "application/dns-json"},
-            )
-            with urllib.request.urlopen(doh_req, timeout=5) as resp:
-                doh = json.loads(resp.read().decode("utf-8"))
-            if doh.get("Status") != 0 or not doh.get("Answer"):
-                return False
-        except Exception:
-            return None  # Internet unreachable right now; don't restart
-
-        try:
-            req = urllib.request.Request(f"{url}/api/auth_check")
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                return resp.status == 200
-        except urllib.error.HTTPError as he:
-            if he.code in (502, 503, 530, 404):
-                return False
-            return True
-        except Exception:
-            if ".lhr.life" in url:
-                return False
-            return True  # Local router DNS may lag briefly on trycloudflare; rely on DoH above
-
-    def _watchdog_loop(self) -> None:
-        last_tick = time.time()
-        fail_streak = 0
-        no_url_ticks = 0
-        while not self._stop_event.wait(40.0):
-            now = time.time()
-            woke_from_sleep = (now - last_tick) > 75.0
-            last_tick = now
-            if not self.url:
-                no_url_ticks += 1
-                if no_url_ticks >= 2:
-                    no_url_ticks = 0
-                    log.warning("Tunnel had no live URL for >80s; restarting cloudflared...")
-                    self.restart()
-                continue
-            no_url_ticks = 0
-            if (now - self._url_ts) < 120.0:
-                fail_streak = 0
-                continue
-            healthy = self._is_tunnel_healthy(self.url)
-            if healthy is False:
-                fail_streak += 1
-                if woke_from_sleep or fail_streak >= 2:
-                    log.warning("Tunnel %s expired/disconnected; auto-restarting tunnel...", self.url)
-                    fail_streak = 0
-                    self.url = ""
-                    self.restart()
-            else:
-                fail_streak = 0
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run_loop, daemon=True)
+        self._thread.start()
 
     def restart(self) -> None:
         self.stop_process()
@@ -232,111 +138,54 @@ class TunnelManager:
             log.warning("Could not sync encrypted tunnel URL: %s", exc)
 
     def _run_loop(self) -> None:
-        cf_exe = find_cloudflared()
-        ssh_exe = find_ssh()
-        if not cf_exe and not ssh_exe:
-            self.last_error = "No tunnel binary installed"
-            log.info("Neither cloudflared nor ssh found; skipping automatic tunnel.")
+        exe = find_cloudflared()
+        if not exe:
+            self.last_error = "cloudflared.exe not installed"
+            log.info("cloudflared not found; skipping automatic tunnel.")
             return
 
         while not self._stop_event.is_set():
             self.last_error = ""
-            use_serveo = (not cf_exe) or (bool(ssh_exe) and time.time() < self._prefer_lhr_until)
             try:
-                if not use_serveo:
-                    subprocess.run(
-                        ["taskkill", "/F", "/IM", "cloudflared.exe"],
-                        capture_output=True,
-                        creationflags=_CREATE_NO_WINDOW,
-                    )
-                    cmd = [cf_exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self._port}"]
-                    proc = subprocess.Popen(
-                        cmd,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
-                        creationflags=_CREATE_NO_WINDOW,
-                    )
-                    with self._lock:
-                        self._proc = proc
-                    log.info("Started hidden Cloudflare tunnel targeting 127.0.0.1:%d", self._port)
+                subprocess.run(
+                    ["taskkill", "/F", "/IM", "cloudflared.exe"],
+                    capture_output=True,
+                    creationflags=_CREATE_NO_WINDOW,
+                )
+                proc = subprocess.Popen(
+                    [exe, "tunnel", "--url", f"http://127.0.0.1:{self._port}"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=_CREATE_NO_WINDOW,
+                )
+                with self._lock:
+                    self._proc = proc
+                log.info("Started hidden Cloudflare tunnel targeting 127.0.0.1:%d", self._port)
 
-                    assert proc.stdout is not None
-                    for line in proc.stdout:
-                        if self._stop_event.is_set():
-                            break
-                        m = _TRYCLOUDFLARE_RE.search(line)
-                        if m:
-                            new_url = m.group(0).rstrip("/")
-                            if new_url != self.url:
-                                self.url = new_url
-                                self._url_ts = time.time()
-                                log.info("Live hidden tunnel URL: %s", new_url)
-                                if self._on_url:
-                                    try:
-                                        self._on_url(new_url)
-                                    except Exception:
-                                        pass
-                                threading.Thread(
-                                    target=self._wait_and_publish,
-                                    args=(new_url,),
-                                    daemon=True,
-                                ).start()
-                        elif "ERR " in line or "failed to request quick Tunnel" in line:
-                            log.warning("Cloudflare: %s", line.strip()[:160])
-                    proc.wait()
-                else:
-                    ssh_log = BASE_DIR / "logs" / "ssh_tunnel.log"
-                    ssh_log.parent.mkdir(parents=True, exist_ok=True)
-                    ssh_log.write_text("", encoding="utf-8")
-                    cmd = [
-                        ssh_exe,
-                        "-T",
-                        "-o", "StrictHostKeyChecking=no",
-                        "-o", "UserKnownHostsFile=NUL",
-                        "-o", "ServerAliveInterval=30",
-                        "-o", "ConnectTimeout=8",
-                        "-o", "ExitOnForwardFailure=yes",
-                        "-R", f"80:127.0.0.1:{self._port}",
-                        "serveo.net",
-                    ]
-                    with ssh_log.open("w", encoding="utf-8") as ssh_f:
-                        proc = subprocess.Popen(
-                            cmd,
-                            stdin=subprocess.DEVNULL,
-                            stdout=ssh_f,
-                            stderr=subprocess.STDOUT,
-                            creationflags=_CREATE_NO_WINDOW,
-                        )
-                        with self._lock:
-                            self._proc = proc
-                        log.info("Started hidden serveo.net tunnel targeting 127.0.0.1:%d", self._port)
-                        while proc.poll() is None and not self._stop_event.is_set():
-                            try:
-                                txt = ssh_log.read_text(encoding="utf-8", errors="replace")
-                            except Exception:
-                                txt = ""
-                            m = _SERVEO_RE.search(txt) or _LHR_RE.search(txt)
-                            if m:
-                                new_url = m.group(0).rstrip("/")
-                                if new_url != self.url:
-                                    self.url = new_url
-                                    self._url_ts = time.time()
-                                    log.info("Live hidden tunnel URL: %s", new_url)
-                                    if self._on_url:
-                                        try:
-                                            self._on_url(new_url)
-                                        except Exception:
-                                            pass
-                                    threading.Thread(
-                                        target=self._wait_and_publish,
-                                        args=(new_url,),
-                                        daemon=True,
-                                    ).start()
-                            if self._stop_event.wait(0.8):
-                                break
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    if self._stop_event.is_set():
+                        break
+                    m = _TRYCLOUDFLARE_RE.search(line)
+                    if m:
+                        new_url = m.group(0).rstrip("/")
+                        if new_url != self.url:
+                            self.url = new_url
+                            log.info("Live hidden tunnel URL: %s", new_url)
+                            if self._on_url:
+                                try:
+                                    self._on_url(new_url)
+                                except Exception:
+                                    pass
+                            threading.Thread(
+                                target=self._publish_encrypted_url,
+                                args=(new_url,),
+                                daemon=True,
+                            ).start()
+                proc.wait()
             except Exception as exc:
                 self.last_error = str(exc)
                 log.warning("Hidden tunnel error: %s", exc)

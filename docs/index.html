@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-<link rel="apple-touch-icon" href="./icon-192.png" />
+<link rel="apple-touch-icon" href="./icon.svg" />
 <title>Nova — AI Assistant</title>
 <style>
   /* ── Light Pearl (Default) + Accent Themes ──────────────── */
@@ -809,7 +809,6 @@
       <button class="mode-tab active" id="modeLaptopBtn" data-mode="laptop">Laptop</button>
       <button class="mode-tab" id="modePhoneBtn" data-mode="phone">Phone</button>
       <button class="mode-tab power-on" id="laptopPowerBtn" title="Start or standby Nova on your laptop">● Laptop On</button>
-      <button class="mode-tab" id="installAppBtn" style="display:none;background:rgba(14,165,233,0.14);color:#0284c7;" title="Install Nova as an App">Install App</button>
     </div>
 
     <!-- Vibrant Apple-Style Orb -->
@@ -2400,32 +2399,15 @@
   }
   init();
 
-  // ── PWA Service Worker & Native Install Prompt ───────────
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
-      .then((reg) => { try { reg.update(); } catch (_) {} })
+  // Clear any older cached service worker/PWA shell so mobile loads live changes immediately
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => regs.forEach((r) => r.unregister()))
       .catch(() => {});
   }
-  let deferredInstallPrompt = null;
-  const installAppBtn = document.getElementById("installAppBtn");
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    if (installAppBtn) installAppBtn.style.display = "inline-block";
-  });
-  if (installAppBtn) {
-    installAppBtn.onclick = async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      const res = await deferredInstallPrompt.userChoice.catch(() => ({}));
-      if (res && res.outcome === "accepted") installAppBtn.style.display = "none";
-      deferredInstallPrompt = null;
-    };
+  if ("caches" in window) {
+    caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
   }
-  window.addEventListener("appinstalled", () => {
-    if (installAppBtn) installAppBtn.style.display = "none";
-    deferredInstallPrompt = null;
-  });
 </script>
 </body>
 </html>

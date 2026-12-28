@@ -524,30 +524,6 @@ class NovaWebApp:
                         self.wfile.write(content)
                         return
 
-                if route in {"/icon-192.png", "/icon-512.png"}:
-                    png_path = WEB_DIR / route.lstrip("/")
-                    if png_path.exists():
-                        content = png_path.read_bytes()
-                        self.send_response(200)
-                        self.send_header("Content-Type", "image/png")
-                        self.send_header("Content-Length", str(len(content)))
-                        self.end_headers()
-                        self.wfile.write(content)
-                        return
-
-                if route == "/sw.js":
-                    sw_path = WEB_DIR / "sw.js"
-                    if sw_path.exists():
-                        content = sw_path.read_bytes()
-                        self.send_response(200)
-                        self.send_header("Content-Type", "application/javascript; charset=utf-8")
-                        self.send_header("Service-Worker-Allowed", "/")
-                        self.send_header("Cache-Control", "no-store")
-                        self.send_header("Content-Length", str(len(content)))
-                        self.end_headers()
-                        self.wfile.write(content)
-                        return
-
                 if route == "/api/auth_check":
                     self._send_json(
                         {

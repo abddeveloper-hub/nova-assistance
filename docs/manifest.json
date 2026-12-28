@@ -1,32 +1,18 @@
 {
-  "id": "./",
-  "name": "Nova AI — Assistant",
+  "name": "Nova AI — Mobile",
   "short_name": "Nova",
-  "description": "Siri-style desktop and mobile AI voice assistant",
+  "description": "Standalone mobile AI voice assistant — works even when your laptop is off",
   "start_url": "./",
-  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f6f8fc",
   "theme_color": "#6366f1",
   "icons": [
     {
-      "src": "./icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }
