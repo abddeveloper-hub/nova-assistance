@@ -386,6 +386,7 @@
 
   // ── Storage & URL Discovery ──────────────────────────────
   const TUNNEL_API_URLS = [
+    "https://raw.githubusercontent.com/abddeveloper-hub/nova-assistance/main/docs/tunnel.json",
     "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
     "./tunnel.json",
   ];
@@ -425,26 +426,37 @@
   }
 
   async function discoverTunnelUrl(pin) {
-    for (const src of TUNNEL_API_URLS) {
+    const attempts = TUNNEL_API_URLS.map(async (src) => {
+      const headers = src.includes("api.github.com") ? { Accept: "application/vnd.github.raw+json" } : {};
+      const sep = src.includes("?") ? "&" : "?";
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 3500);
       try {
-        const headers = src.includes("api.github.com") ? { Accept: "application/vnd.github.raw+json" } : {};
-        const sep = src.includes("?") ? "&" : "?";
-        const res = await fetch(`${src}${sep}t=${Date.now()}`, { headers, cache: "no-store" });
-        if (!res.ok) continue;
+        const res = await fetch(`${src}${sep}t=${Date.now()}`, { headers, cache: "no-store", signal: ctrl.signal });
+        clearTimeout(tid);
+        if (!res.ok) throw new Error("fetch failed");
         const payload = await res.json();
         if (payload && payload.ct && payload.iv && payload.salt) {
           return await decryptTunnelPayload(payload, pin);
         }
-      } catch (_) {}
+        throw new Error("bad payload");
+      } catch (err) {
+        clearTimeout(tid);
+        throw err;
+      }
+    });
+    try {
+      return await Promise.any(attempts);
+    } catch (_) {
+      return "";
     }
-    return "";
   }
 
   async function checkEndpoint(baseUrl, pin) {
     if (!baseUrl) return null;
     try {
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 5000);
+      const tid = setTimeout(() => ctrl.abort(), 2200);
       const res = await fetch(`${baseUrl}/api/auth_check`, {
         headers: { "X-Nova-Pin": pin },
         signal: ctrl.signal,
@@ -460,20 +472,22 @@
   async function ensureLaptopUrl() {
     const pin = getPin();
     if (!pin) return { ok: false, error: "pin_missing" };
-    let url = getLaptopUrl();
-    let check = await checkEndpoint(url, pin);
-    if (check && check.authorized) return { ok: true, url };
-
-    const fresh = await discoverTunnelUrl(pin);
+    const cachedUrl = getLaptopUrl();
+    const discoverPromise = discoverTunnelUrl(pin);
+    if (cachedUrl) {
+      const check = await checkEndpoint(cachedUrl, pin);
+      if (check && check.authorized) return { ok: true, url: cachedUrl };
+    }
+    const fresh = await discoverPromise;
     if (fresh) {
-      check = await checkEndpoint(fresh, pin);
+      const check = await checkEndpoint(fresh, pin);
       if (check && check.authorized) {
         localStorage.setItem("nova_mobile_laptop_url", fresh);
         return { ok: true, url: fresh };
       }
       if (check && !check.authorized) return { ok: false, error: "bad_pin" };
     }
-    return { ok: false, error: check && !check.authorized ? "bad_pin" : "offline" };
+    return { ok: false, error: "offline" };
   }
 
   async function refreshLaptopHud() {

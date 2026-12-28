@@ -554,13 +554,13 @@ class ActionExecutor:
             pyautogui.hotkey("ctrl", "a")
             pyautogui.press("backspace")
             pyperclip.copy(contact_name.strip())
-            time.sleep(0.05)
+            time.sleep(0.04)
             pyautogui.hotkey("ctrl", "v")
-            time.sleep(0.75)
+            time.sleep(0.55)
             pyautogui.press("down")
-            time.sleep(0.1)
+            time.sleep(0.08)
             pyautogui.press("enter")
-            time.sleep(0.32)
+            time.sleep(0.24)
             return hwnd
         except Exception as exc:
             log.warning("WhatsApp search automation failed: %s", exc)
@@ -599,9 +599,17 @@ class ActionExecutor:
 
             already_open = self._find_whatsapp_hwnd() is not None
             os.startfile(f"whatsapp://send?phone={phone_digits}")  # type: ignore[attr-defined]
-            time.sleep(1.2 if already_open else max(2.8, float(self.settings.whatsapp_load_wait)))
+            if already_open:
+                time.sleep(0.65)
+            else:
+                deadline = time.time() + max(3.2, float(self.settings.whatsapp_load_wait))
+                while time.time() < deadline:
+                    if self._find_whatsapp_hwnd():
+                        time.sleep(0.65)
+                        break
+                    time.sleep(0.15)
 
-            hwnd = self._ensure_whatsapp_focused(timeout=4.0)
+            hwnd = self._ensure_whatsapp_focused(timeout=3.5)
             if not hwnd:
                 return {"ok": False, "error": "WhatsApp window did not open."}
 
@@ -939,15 +947,15 @@ class ActionExecutor:
                 pyperclip.copy(clean_q)
                 pyautogui.hotkey("ctrl", "v")
 
-            # Wait for dropdown results directly beneath the Search input
-            time.sleep(1.1)
+            # Poll early starting at 0.65s so fast results open immediately without extra waiting
+            time.sleep(0.65)
             q_tokens = [t for t in re.split(r"[\s._]+", ql) if len(t) >= 2]
             best_ctrl = None
             best_label = ""
             best_score = -10**9
 
             # Find the shallowest ancestor containing both Search input and result links
-            deadline = time.time() + 3.0
+            deadline = time.time() + 2.8
             while time.time() < deadline:
                 try:
                     anc = edit_ctrl.parent()
@@ -988,7 +996,7 @@ class ActionExecutor:
                         break
                 except Exception:
                     pass
-                time.sleep(0.4)
+                time.sleep(0.25)
 
             if best_ctrl is not None:
                 try:
@@ -1088,7 +1096,7 @@ class ActionExecutor:
         kernel32 = ctypes.windll.kernel32
         if user32.IsIconic(hwnd):
             user32.ShowWindow(hwnd, 9)
-            time.sleep(0.35)
+            time.sleep(0.22)
         fg_hwnd = user32.GetForegroundWindow()
         cur_tid = kernel32.GetCurrentThreadId()
         fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
@@ -1105,7 +1113,7 @@ class ActionExecutor:
         finally:
             if attached:
                 user32.AttachThreadInput(fg_tid, cur_tid, False)
-        time.sleep(0.18)
+        time.sleep(0.1)
 
     def _tool_click_on_page(self, target: str = "first", index: int = 1) -> dict:
         """Click a search result, link, tab, or button inside the currently open browser/app page."""

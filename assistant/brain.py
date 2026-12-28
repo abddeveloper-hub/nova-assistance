@@ -770,68 +770,186 @@ class AssistantBrain:
             return pending, None
         return None, self.executor.execute(name, args)
 
-    def _fast(self, tool_name: str, args: Optional[dict] = None) -> BrainReply:
+    def _fast(self, tool_name: str, args: Optional[dict] = None, user_text: str = "") -> BrainReply:
         a = args or {}
         res = self.executor.execute(tool_name, a)
-        self._record_action(self._session_ctx.get("last_user_command") or tool_name, tool_name, a, res)
+        self._record_action(user_text or tool_name, tool_name, a, res)
         return BrainReply(res.get("message") or res.get("error") or "Done.")
 
+    def _fast_or_confirm(self, tool_name: str, args: dict, user_text: str) -> BrainReply:
+        pending, result = self._queue_or_execute(tool_name, args)
+        if pending is not None:
+            return BrainReply(pending.prompt, pending_action=pending)
+        self._record_action(user_text, tool_name, args, result)
+        return BrainReply((result or {}).get("message") or (result or {}).get("error") or "Done.")
+
     def _try_fast_command(self, text: str) -> Optional[BrainReply]:
-        """Instant local execution for simple single-step commands (skips 2-3s Gemini latency)."""
+        """Instant local execution for high-frequency commands (skips 2-3s Gemini latency)."""
         low = text.lower().strip(" .!?")
         if " and " in low or " then " in low or "," in text:
             return None
 
         if low in {"what time is it", "what's the time", "time", "current time", "what date is it", "today's date"}:
-            return self._fast("get_datetime")
+            return self._fast("get_datetime", user_text=text)
         if low in {"battery", "check battery", "check my battery", "system status", "cpu", "ram", "check system"}:
-            return self._fast("get_system_status")
+            return self._fast("get_system_status", user_text=text)
         if low in {"good morning", "morning routine"}:
-            return self._fast("run_routine", {"routine_name": "good morning"})
+            return self._fast("run_routine", {"routine_name": "good morning"}, user_text=text)
         if low in {"study mode", "focus mode", "work mode"}:
-            return self._fast("run_routine", {"routine_name": "study mode"})
+            return self._fast("run_routine", {"routine_name": "study mode"}, user_text=text)
         if low in {"sleep mode", "good night"}:
-            return self._fast("run_routine", {"routine_name": "sleep mode"})
+            return self._fast("run_routine", {"routine_name": "sleep mode"}, user_text=text)
         if low in {"chill mode", "relax mode"}:
-            return self._fast("run_routine", {"routine_name": "chill mode"})
+            return self._fast("run_routine", {"routine_name": "chill mode"}, user_text=text)
         if low in {"news", "top news", "headlines", "latest news"}:
-            return self._fast("get_news", {"topic": "top"})
+            return self._fast("get_news", {"topic": "top"}, user_text=text)
         if low in {"reminders", "my reminders", "list reminders"}:
-            return self._fast("list_reminders")
+            return self._fast("list_reminders", user_text=text)
         if low in {"screenshot", "take a screenshot", "take screenshot", "snap"}:
-            return self._fast("take_screenshot")
+            return self._fast("take_screenshot", user_text=text)
         if low in {"show desktop", "minimize all"}:
-            return self._fast("window_control", {"action": "desktop"})
+            return self._fast("window_control", {"action": "desktop"}, user_text=text)
         if low in {"mute", "mute audio", "mute volume"}:
-            return self._fast("control_volume", {"action": "mute"})
+            return self._fast("control_volume", {"action": "mute"}, user_text=text)
         if low in {"unmute", "unmute audio", "unmute volume"}:
-            return self._fast("control_volume", {"action": "unmute"})
+            return self._fast("control_volume", {"action": "unmute"}, user_text=text)
         if low in {"volume up", "louder"}:
-            return self._fast("control_volume", {"action": "up"})
+            return self._fast("control_volume", {"action": "up"}, user_text=text)
         if low in {"volume down", "quieter"}:
-            return self._fast("control_volume", {"action": "down"})
+            return self._fast("control_volume", {"action": "down"}, user_text=text)
         if low in {"read my notes", "list notes", "my notes", "show notes"}:
-            return self._fast("list_notes")
+            return self._fast("list_notes", user_text=text)
         if low in {"pause", "pause music", "play music", "resume music"}:
-            return self._fast("media_control", {"action": "toggle"})
+            return self._fast("media_control", {"action": "toggle"}, user_text=text)
         if low in {"next song", "skip song", "next track"}:
-            return self._fast("media_control", {"action": "next"})
+            return self._fast("media_control", {"action": "next"}, user_text=text)
+
+        # Fast browser & YouTube playback actions
+        browser_map = {
+            "scroll down": "scroll_down",
+            "scroll down in it": "scroll_down",
+            "scroll up": "scroll_up",
+            "scroll up in it": "scroll_up",
+            "go back": "back",
+            "back": "back",
+            "go forward": "forward",
+            "refresh": "refresh",
+            "reload": "refresh",
+            "new tab": "new_tab",
+            "close tab": "close_tab",
+        }
+        if low in browser_map:
+            return self._fast("browser_action", {"action": browser_map[low]}, user_text=text)
+
+        yt_ctrl_map = {
+            "pause video": "pause",
+            "play video": "play",
+            "mute video": "mute",
+            "fullscreen": "fullscreen",
+            "next video": "next_video",
+            "previous video": "prev_video",
+            "forward": "forward_10s",
+            "rewind": "back_10s",
+        }
+        if low in yt_ctrl_map:
+            return self._fast("youtube_control", {"action": yt_ctrl_map[low]}, user_text=text)
+
+        # Fast in-page positional click ("open first link in it", "click second result")
+        m = re.match(
+            r"^(?:open|click|tap|select)\s+(?:the\s+)?(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th)\s+(?:link|result|video|post|option|item)(?:\s+(?:in\s+it|on\s+it|init|there))?$",
+            low,
+        )
+        if m:
+            return self._fast("click_on_page", {"target": m.group(1)}, user_text=text)
+
+        # Fast WhatsApp chat open ("open whatsapp chat with X" / "open X's chat on whatsapp")
+        m = re.match(r"^open\s+(?:whatsapp\s+)?chat\s+(?:with\s+)?(.+)$", text, re.IGNORECASE)
+        if m:
+            return self._fast("open_whatsapp_chat", {"contact": m.group(1).strip()}, user_text=text)
+        m = re.match(r"^open\s+(.+?)(?:'s\s+chat)?\s+on\s+whatsapp$", text, re.IGNORECASE)
+        if m:
+            return self._fast("open_whatsapp_chat", {"contact": m.group(1).strip()}, user_text=text)
+
+        # Fast WhatsApp message send
+        wa_pats = [
+            r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp\s+message\s+to|whatsapp|text|message)\s+(.+?)\s+on\s+whatsapp(?:\s+(?:saying|that|:|-))?\s+(.+)$",
+            r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp\s+message\s+to|whatsapp|text|message)\s+(.+?)\s+(?:saying|that|:|-)\s+(.+)$",
+            r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp|text|message)\s+([a-zA-Z0-9._+\-]+)\s+(.+)$",
+        ]
+        for idx, pat in enumerate(wa_pats):
+            m = re.match(pat, text, re.IGNORECASE)
+            if m:
+                contact, msg = m.group(1).strip(), m.group(2).strip()
+                if idx == 2 and contact.lower() in {"on", "in", "to", "the", "a", "my", "this", "that", "about", "for"}:
+                    continue
+                if contact and msg:
+                    return self._fast_or_confirm("send_whatsapp_message", {"contact": contact, "message": msg}, text)
+
+        # Fast Calls
+        m = re.match(r"^(?:whatsapp\s+(video\s+)?call|call\s+(.+?)\s+on\s+whatsapp)\s*(.*)$", text, re.IGNORECASE)
+        if m:
+            is_video = bool(m.group(1)) or "video" in low
+            contact = re.sub(r"\s+on\s+whatsapp$", "", (m.group(2) or m.group(3)).strip(), flags=re.IGNORECASE).strip()
+            if contact:
+                return self._fast_or_confirm("make_whatsapp_call", {"contact": contact, "video": is_video}, text)
+        m = re.match(r"^(?:call|dial)\s+([a-zA-Z0-9 .+\-]{2,32})$", text, re.IGNORECASE)
+        if m and m.group(1).strip().lower() not in {"me", "it", "this", "that", "back"}:
+            return self._fast_or_confirm("make_phone_call", {"contact": m.group(1).strip()}, text)
+
+        # Fast YouTube play & Web Search
+        m = re.match(r"^play\s+(.+?)(?:\s+on\s+youtube)?$", text, re.IGNORECASE)
+        if m and low not in {"play", "play music", "play video"}:
+            return self._fast("play_youtube", {"query": m.group(1).strip()}, user_text=text)
+
+        m = re.match(
+            r"^(?:search|look\s+up)\s+(.+?)\s+(?:on|in)\s+(google|youtube|yt|instagram|insta|ig|amazon|flipkart|github|twitter|x|reddit|wikipedia|maps)$",
+            text,
+            re.IGNORECASE,
+        )
+        if m:
+            return self._fast("web_search", {"query": m.group(1).strip(), "site": m.group(2).strip()}, user_text=text)
+
+        m = re.match(r"^(?:google|search)\s+(.+)$", text, re.IGNORECASE)
+        if m and not any(w in low for w in ("on my screen", "screen", "files", "folder", "downloads")):
+            return self._fast("web_search", {"query": m.group(1).strip(), "site": "google"}, user_text=text)
+
+        # Fast Instagram context follow-up ("open kkr account" when Instagram is active/recent)
+        m = re.match(r"^open\s+(?:the\s+)?(.+?)\s+(?:account|profile|page)(?:\s+on\s+instagram)?$", text, re.IGNORECASE)
+        if m and (self._session_ctx.get("last_app") == "Instagram" or "instagram" in low or "instagram" in get_active_desktop_context().lower()):
+            return self._fast("web_search", {"query": m.group(1).strip(), "site": "instagram"}, user_text=text)
+
+        # Fast Weather & Folder creation
+        m = re.match(r"^(?:what(?:'s|\s+is)\s+the\s+)?weather(?:\s+in\s+(.+))?$", low)
+        if m:
+            return self._fast("get_weather", {"city": (m.group(1) or "").strip()}, user_text=text)
+
+        m = re.match(
+            r"^(?:create|make)\s+(?:a\s+)?(?:new\s+)?folder\s+(?:called|named)\s+([a-zA-Z0-9 _\-.]+?)(?:\s+(?:in|on)\s+(desktop|downloads|documents|pictures|music|videos))?$",
+            text,
+            re.IGNORECASE,
+        )
+        if m:
+            return self._fast(
+                "create_folder",
+                {"name": m.group(1).strip(), "location": (m.group(2) or "desktop").lower(), "open_after": True},
+                user_text=text,
+            )
 
         m = re.match(r"^(?:set\s+)?volume\s+(?:to\s+)?(\d{1,3})%?$", low)
         if m:
-            return self._fast("control_volume", {"action": "set", "level": int(m.group(1))})
+            return self._fast("control_volume", {"action": "set", "level": int(m.group(1))}, user_text=text)
         m = re.match(r"^(?:set\s+)?brightness\s+(?:to\s+)?(\d{1,3})%?$", low)
         if m:
-            return self._fast("set_brightness", {"level": int(m.group(1))})
+            return self._fast("set_brightness", {"level": int(m.group(1))}, user_text=text)
         m = re.match(r"^open\s+(downloads|documents|desktop|pictures|music|videos|screenshots)(?:\s+folder)?$", low)
         if m:
-            return self._fast("open_folder", {"folder_name": m.group(1)})
+            return self._fast("open_folder", {"folder_name": m.group(1)}, user_text=text)
         m = re.match(r"^(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+app)?$", low)
         if m:
             app_q = m.group(1).strip()
             # Only fast-path real installed apps; let Gemini handle accounts/websites/complex phrases!
             if is_installed_app(app_q):
-                return self._fast("open_app", {"app_name": app_q})
+                return self._fast("open_app", {"app_name": app_q}, user_text=text)
         return None
 
     def _respond_gemini(self, user_text: str) -> BrainReply:
@@ -849,8 +967,8 @@ class AssistantBrain:
             system_instruction=self._system_instruction(),
             tools=[tool],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            temperature=0.25,
-            max_output_tokens=512,
+            temperature=0.2,
+            max_output_tokens=384,
         )
 
         response = self._client.models.generate_content(
