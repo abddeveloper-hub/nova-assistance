@@ -518,11 +518,15 @@
         body: JSON.stringify({ active: activate, open_ui: activate }),
       });
       const data = await res.json();
+      const wasConnected = laptopConnected;
       laptopConnected = true;
       laptopActive = !!data.active;
       updateControlBar();
       refreshLaptopHud();
       setStatus("idle", laptopActive ? "Laptop Nova Active • Ready" : "Laptop in Standby");
+      if (!wasConnected && laptopActive) {
+        addMsg("assistant", "Connected! Laptop Nova is active and ready for your commands.");
+      }
       return true;
     } catch (_) {
       setStatus("idle", "Connection error");

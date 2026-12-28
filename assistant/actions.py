@@ -475,12 +475,7 @@ class ActionExecutor:
         if not hwnd:
             return None
 
-        SW_RESTORE = 9
-        if user32.IsIconic(hwnd):
-            user32.ShowWindow(hwnd, SW_RESTORE)
-        user32.BringWindowToTop(hwnd)
-        user32.SetForegroundWindow(hwnd)
-        time.sleep(0.15)
+        self._focus_hwnd(hwnd)
         return hwnd
 
     def _focus_whatsapp_message_box(self, hwnd: int) -> None:
@@ -600,19 +595,16 @@ class ActionExecutor:
                 return {"ok": False, "error": f"Invalid phone number for {entry['name']}."}
 
             already_open = self._find_whatsapp_hwnd() is not None
-            # Open chat WITHOUT relying on slow/flaky prefilled &text= URI focus
-            encoded_msg = urllib.parse.quote(message, safe="")
-            os.startfile(f"whatsapp://send?phone={phone_digits}&text={encoded_msg}")  # type: ignore[attr-defined]
-            time.sleep(0.9 if already_open else 2.0)
+            os.startfile(f"whatsapp://send?phone={phone_digits}")  # type: ignore[attr-defined]
+            time.sleep(1.2 if already_open else max(2.8, float(self.settings.whatsapp_load_wait)))
 
-            hwnd = self._ensure_whatsapp_focused(timeout=2.5)
+            hwnd = self._ensure_whatsapp_focused(timeout=4.0)
             if not hwnd:
                 return {"ok": False, "error": "WhatsApp window did not open."}
 
             self._focus_whatsapp_message_box(hwnd)
+            self._paste_and_send(message, auto_send=self.settings.whatsapp_auto_send)
             if self.settings.whatsapp_auto_send:
-                pyautogui.press("enter")
-                time.sleep(0.2)
                 return {"ok": True, "message": f"Sent WhatsApp message to {entry['name']}."}
             return {"ok": True, "message": f"Opened WhatsApp chat with {entry['name']} with your message ready."}
 
@@ -1090,19 +1082,27 @@ class ActionExecutor:
     @staticmethod
     def _focus_hwnd(hwnd: int) -> None:
         user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
         if user32.IsIconic(hwnd):
             user32.ShowWindow(hwnd, 9)
             time.sleep(0.35)
+        fg_hwnd = user32.GetForegroundWindow()
+        cur_tid = kernel32.GetCurrentThreadId()
+        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+        attached = False
+        if fg_tid and fg_tid != cur_tid:
+            attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
         try:
-            from pywinauto import Desktop
-
-            Desktop(backend="uia").window(handle=hwnd).set_focus()
+            user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0040)
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0002 | 0x0001)
         except Exception:
-            try:
-                user32.SetForegroundWindow(hwnd)
-            except Exception:
-                pass
-        time.sleep(0.15)
+            pass
+        finally:
+            if attached:
+                user32.AttachThreadInput(fg_tid, cur_tid, False)
+        time.sleep(0.18)
 
     def _tool_click_on_page(self, target: str = "first", index: int = 1) -> dict:
         """Click a search result, link, tab, or button inside the currently open browser/app page."""
