@@ -84,10 +84,17 @@ APP_MAP: Dict[str, tuple] = {
     "discord": ("uri", "discord:"),
     "telegram": ("uri", "tg:"),
     "youtube": ("url", "https://www.youtube.com"),
+    "yt": ("url", "https://www.youtube.com"),
+    "instagram": ("url", "https://www.instagram.com"),
+    "insta": ("url", "https://www.instagram.com"),
+    "linkedin": ("url", "https://www.linkedin.com"),
+    "gemini": ("url", "https://gemini.google.com"),
     "gmail": ("url", "https://mail.google.com"),
     "chatgpt": ("url", "https://chatgpt.com"),
     "google": ("url", "https://www.google.com"),
 }
+
+_UWP_CACHE: Optional[List[tuple[str, str]]] = None
 
 FOLDER_MAP = {
     "desktop": lambda: Path.home() / "OneDrive" / "Desktop" if (Path.home() / "OneDrive" / "Desktop").exists() else Path.home() / "Desktop",
@@ -101,32 +108,54 @@ FOLDER_MAP = {
 }
 
 
-def _find_uwp_app_id(query: str) -> Optional[tuple[str, str]]:
-    """Find any Windows Store / UWP / PWA app via Get-StartApps (returns (Name, AppID))."""
-    q = query.strip().lower()
-    if not q:
-        return None
+def _get_uwp_apps() -> List[tuple[str, str]]:
+    global _UWP_CACHE
+    if _UWP_CACHE is not None:
+        return _UWP_CACHE
     try:
         ps = "Get-StartApps | ConvertTo-Json -Compress"
         out = subprocess.check_output(["powershell", "-NoProfile", "-Command", ps], text=True, timeout=6)
         data = json.loads(out)
         if isinstance(data, dict):
             data = [data]
-        best = None
+        parsed = []
         for item in data:
             name = str(item.get("Name", "")).strip()
             app_id = str(item.get("AppID", "")).strip()
-            if not name or not app_id:
-                continue
-            nl = name.lower()
-            if nl == q:
-                return name, app_id
-            if q in nl and best is None:
-                best = (name, app_id)
-        return best
+            if name and app_id:
+                parsed.append((name, app_id))
+        _UWP_CACHE = parsed
+        return parsed
     except Exception as exc:
         log.debug("Get-StartApps lookup failed: %s", exc)
+        return []
+
+
+def _find_uwp_app_id(query: str) -> Optional[tuple[str, str]]:
+    """Find any Windows Store / UWP / PWA app via cached Get-StartApps with token scoring."""
+    q = query.strip().lower()
+    if not q:
         return None
+    q_words = [w for w in re.split(r"\s+", q) if len(w) >= 2]
+    best: Optional[tuple[str, str]] = None
+    best_score = 0
+    for name, app_id in _get_uwp_apps():
+        nl = name.lower()
+        if nl == q:
+            return name, app_id
+        score = 0
+        if nl.startswith(q):
+            score = 90
+        elif q in nl:
+            score = 75
+        elif q_words and all(w in nl for w in q_words):
+            score = 65
+        elif q_words and any(w in nl for w in q_words):
+            score = 40
+        if score > best_score:
+            best_score = score
+            best = (name, app_id)
+    return best if best_score >= 40 else None
 
 
 def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:

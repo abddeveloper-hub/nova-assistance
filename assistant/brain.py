@@ -599,6 +599,12 @@ class AssistantBrain:
             f"Current local time: {now}. Saved contacts: {contact_names}. "
             "Keep spoken replies short, natural, and direct (1-2 sentences unless asked for detail). "
             "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
+            "Always interpret casual, natural speech generously and pick the closest tool: "
+            "'insta' -> instagram, 'yt' -> youtube, 'photoshop'/'word'/'excel'/'vn'/'snipping tool'/'xbox'/'myasus' -> open_app. "
+            "'what is on my screen'/'explain this'/'read screen' -> analyze_screen. "
+            "'new folder called X' -> create_folder; 'make a file X' -> create_file; 'clean downloads' -> organize_downloads. "
+            "'ping X'/'msg X'/'whatsapp X' -> send_whatsapp_message; 'call X' -> make_phone_call. "
+            "'turn up/down/mute volume' -> control_volume; 'dim/brighten screen' -> set_brightness. "
             "Always use tools for WhatsApp messaging/calling, Phone Link calls, opening/closing apps, files, folders, "
             "YouTube, weather, notes, clipboard, typing, shortcuts, volume, brightness, media, timers, screenshots, and power. "
             "If the user asks to open a site AND search for something (e.g. 'open Instagram and search viratkohli' or 'search shoes on Amazon'), "
@@ -705,7 +711,7 @@ class AssistantBrain:
         m = re.match(r"^open\s+(downloads|documents|desktop|pictures|music|videos|screenshots)(?:\s+folder)?$", low)
         if m:
             return BrainReply(self.executor.execute("open_folder", {"folder_name": m.group(1)})["message"])
-        m = re.match(r"^open\s+(chrome|google chrome|edge|whatsapp|whats|notepad|calculator|calc|spotify|vs code|vscode|settings|camera|explorer|files|phone link|youtube|gmail)$", low)
+        m = re.match(r"^open\s+(chrome|google chrome|edge|whatsapp|whats|notepad|calculator|calc|spotify|vs code|vscode|settings|camera|explorer|files|phone link|youtube|yt|instagram|insta|linkedin|gemini|chatgpt|gmail)$", low)
         if m:
             return BrainReply(self.executor.execute("open_app", {"app_name": m.group(1)})["message"])
         return None
@@ -725,8 +731,8 @@ class AssistantBrain:
             system_instruction=self._system_instruction(),
             tools=[tool],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            temperature=0.35,
-            max_output_tokens=180,
+            temperature=0.25,
+            max_output_tokens=512,
         )
 
         response = self._client.models.generate_content(

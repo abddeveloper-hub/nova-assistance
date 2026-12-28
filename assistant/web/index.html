@@ -670,6 +670,22 @@
     border: none;
     cursor: pointer;
   }
+  .chip {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .chip:hover {
+    background: rgba(var(--rgb-2), 0.14);
+    border-color: var(--accent-2);
+    transform: translateY(-1px);
+  }
   /* ── Zero-lag Mobile Optimizations ──────────────────────── */
   @media (max-width: 640px), (pointer: coarse) {
     .aurora { animation: none; filter: none; inset: 0; }
@@ -705,7 +721,10 @@
         </div>
       </div>
       <div class="top-btns">
-        <button class="icon-btn" id="objBtn" title="Switch Centerpiece (3D Globe / AI Bot / Tesseract / Ribbons)">
+        <button class="icon-btn" id="helpBtn" title="Demo Commands & Guide">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+        <button class="icon-btn" id="objBtn" title="Switch Centerpiece (AI Bot / Globe / Tesseract / Ribbons)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
         </button>
         <button class="icon-btn" id="themeBtn" title="Switch Theme (Pearl / Sunset / Mint / Dark)">
@@ -811,6 +830,38 @@
       <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="10" placeholder="••••••" />
       <div id="pinErr" style="font-size:11.5px;color:#dc2626;min-height:15px;"></div>
       <button class="btn btn-primary" id="pinSubmitBtn">Unlock</button>
+    </div>
+  </div>
+
+  <!-- Commands Showcase / Demo Guide Drawer -->
+  <div class="drawer" id="helpDrawer">
+    <div class="drawer-head"><h2>Try Saying or Tapping</h2><button class="icon-btn" data-close>&times;</button></div>
+    <div class="drawer-body" id="helpBody" style="gap:12px;">
+      <div>
+        <label style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:6px;">Quick Demo Commands</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;" id="demoChips">
+          <button class="chip" data-demo="Look at my screen and explain what's on it">Look at my screen</button>
+          <button class="chip" data-demo="Good morning">Good morning routine</button>
+          <button class="chip" data-demo="Latest news">Top news</button>
+          <button class="chip" data-demo="What's the weather?">Weather</button>
+          <button class="chip" data-demo="Check my internet">Internet speed</button>
+          <button class="chip" data-demo="What's using the most RAM?">Top RAM apps</button>
+          <button class="chip" data-demo="Open Photoshop">Open Photoshop</button>
+          <button class="chip" data-demo="Open Instagram and search cristiano">Open CR7 Insta</button>
+          <button class="chip" data-demo="Play believer on YouTube">Play YouTube</button>
+          <button class="chip" data-demo="Create a new folder on Desktop called Demo">Create folder</button>
+          <button class="chip" data-demo="Ring my laptop">Ring laptop</button>
+          <button class="chip" data-demo="Check battery">Battery</button>
+        </div>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.55;background:var(--bg);padding:10px 12px;border-radius:12px;border:1px solid var(--border);">
+        <strong style="color:var(--text);">Voice tips for friends:</strong><br>
+        • Wake word: <b>"Hello Nova"</b> or <b>"Hi Nova"</b><br>
+        • Hotkey: <b>Ctrl + Space</b> or tap the bot face<br>
+        • WhatsApp: <b>"Text [name] on WhatsApp [message]"</b><br>
+        • Calls: <b>"Call [name]"</b> or <b>"WhatsApp call [name]"</b><br>
+        • Files: <b>"Summarize resume.pdf in Downloads"</b>
+      </div>
     </div>
   </div>
 
@@ -1714,6 +1765,11 @@
       row.appendChild(del); list.appendChild(row);
     });
   }
+
+  document.getElementById("helpBtn").onclick = () => openDrawer("helpDrawer");
+  document.querySelectorAll("[data-demo]").forEach((btn) => {
+    btn.onclick = () => { closeDrawers(); sendText(btn.dataset.demo); };
+  });
 
   document.getElementById("contactsBtn").onclick = () => { refreshContacts(); openDrawer("contactsDrawer"); };
   document.getElementById("addContactBtn").onclick = async () => {
