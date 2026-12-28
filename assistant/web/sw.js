@@ -1,4 +1,4 @@
-const CACHE_NAME = "nova-pwa-v7";
+const CACHE_NAME = "nova-pwa-v8";
 const STATIC_ASSETS = [
   "./manifest.json",
   "./icon.svg",

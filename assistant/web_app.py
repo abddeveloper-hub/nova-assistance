@@ -468,6 +468,9 @@ class NovaWebApp:
                     self.headers.get("CF-Connecting-IP")
                     or self.headers.get("CF-Ray")
                     or self.headers.get("X-Forwarded-For")
+                    or self.headers.get("X-Forwarded-Host")
+                    or self.headers.get("X-Forwarded-Proto")
+                    or self.headers.get("Forwarded")
                 ):
                     return False
                 return _is_loopback(self.client_address[0])

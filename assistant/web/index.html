@@ -1995,8 +1995,12 @@
     if (low.includes("weather")) {
       const city = (low.match(/weather\s+in\s+(.+)/) || [])[1] || "";
       try {
-        const wt = await (await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=%l:+%C,+%t`)).text();
-        return { reply: `Weather: ${wt.trim()}` };
+        let wt = await (await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=%l:+%C,+%t`)).text();
+        if (wt.includes("<")) {
+          const doc = new DOMParser().parseFromString(wt, "text/html");
+          wt = (doc.querySelector(".term-container") || doc.body).textContent || wt;
+        }
+        return { reply: `Weather: ${wt.replace(/\s+/g, " ").trim()}` };
       } catch (_) { return { reply: "Couldn't fetch weather right now." }; }
     }
     const key = localStorage.getItem("nova_mobile_gemini_key") || "";

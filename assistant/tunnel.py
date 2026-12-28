@@ -107,26 +107,10 @@ class TunnelManager:
             self._watchdog_thread.start()
 
     def _wait_and_publish(self, url: str) -> None:
-        # Wait before first DNS/HTTP probe so resolvers don't cache NXDOMAIN (60s TTL) during rollout.
-        if ".lhr.life" in url:
-            if self._stop_event.wait(2.5) or url != self.url:
-                return
-            if not self._stop_event.is_set():
-                self._publish_encrypted_url(url)
+        # Wait briefly so cloudflared finishes edge registration before GitHub sync, without poisoning DoH early.
+        if self._stop_event.wait(8.0) or url != self.url:
             return
-        # Cloudflare quick tunnels can take ~20-30s to propagate globally
-        if self._stop_event.wait(26.0) or url != self.url:
-            return
-        if self._is_tunnel_healthy(url) is False:
-            if self._stop_event.wait(10.0) or url != self.url:
-                return
-            if self._is_tunnel_healthy(url) is False:
-                log.warning("Cloudflare tunnel %s failed DNS/health check; switching to localhost.run fallback...", url)
-                self._prefer_lhr_until = time.time() + 600.0
-                self.url = ""
-                self.restart()
-                return
-        if url == self.url and not self._stop_event.is_set():
+        if not self._stop_event.is_set():
             self._publish_encrypted_url(url)
 
     def _is_tunnel_healthy(self, url: str) -> Optional[bool]:
@@ -175,7 +159,7 @@ class TunnelManager:
                     self.restart()
                 continue
             no_url_ticks = 0
-            if (now - self._url_ts) < 40.0:
+            if (now - self._url_ts) < 120.0:
                 fail_streak = 0
                 continue
             healthy = self._is_tunnel_healthy(self.url)
@@ -247,7 +231,7 @@ class TunnelManager:
 
         while not self._stop_event.is_set():
             self.last_error = ""
-            use_lhr = (not cf_exe) or (bool(ssh_exe) and time.time() < self._prefer_lhr_until)
+            use_lhr = (not cf_exe) and bool(ssh_exe)
             try:
                 if not use_lhr:
                     subprocess.run(
