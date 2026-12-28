@@ -96,30 +96,39 @@ class TunnelManager:
             self._watchdog_thread = threading.Thread(target=self._watchdog_loop, daemon=True)
             self._watchdog_thread.start()
 
-    def _wait_for_doh(self, url: str, timeout_sec: float = 22.0) -> bool:
-        """Wait until Cloudflare 1.1.1.1 DoH resolves the new trycloudflare subdomain (avoids publishing NXDOMAIN)."""
+    def _wait_for_doh(self, url: str, timeout_sec: float = 70.0) -> bool:
+        """Wait for initial DNS propagation BEFORE querying DoH so 1.1.1.1 doesn't negative-cache NXDOMAIN (60s TTL)."""
         host = urllib.parse.urlparse(url).hostname or ""
         if not host:
             return False
+        # Give Cloudflare ~10s to publish the quick-tunnel DNS record before the first lookup
+        if self._stop_event.wait(10.0) or url != self.url:
+            return False
+        resolvers = (
+            f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A",
+            f"https://dns.google/resolve?name={urllib.parse.quote(host)}&type=A",
+        )
         deadline = time.time() + timeout_sec
+        idx = 0
         while time.time() < deadline and not self._stop_event.is_set() and url == self.url:
             try:
                 doh_req = urllib.request.Request(
-                    f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A",
+                    resolvers[idx % len(resolvers)],
                     headers={"Accept": "application/dns-json"},
                 )
-                with urllib.request.urlopen(doh_req, timeout=4) as resp:
+                with urllib.request.urlopen(doh_req, timeout=5) as resp:
                     doh = json.loads(resp.read().decode("utf-8"))
                 if doh.get("Status") == 0 and doh.get("Answer"):
                     return True
             except Exception:
                 pass
-            if self._stop_event.wait(2.0):
+            idx += 1
+            if self._stop_event.wait(10.0):
                 return False
         return False
 
     def _verify_and_publish(self, url: str) -> None:
-        if not self._wait_for_doh(url, timeout_sec=22.0):
+        if not self._wait_for_doh(url, timeout_sec=70.0):
             if url == self.url and not self._stop_event.is_set():
                 log.warning("New tunnel %s did not resolve on DoH (NXDOMAIN); restarting tunnel...", url)
                 self.url = ""
