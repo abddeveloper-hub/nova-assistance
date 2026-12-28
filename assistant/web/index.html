@@ -907,6 +907,7 @@
   resizeBg();
   window.addEventListener("resize", resizeBg);
 
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const lowPower = isMobileDevice || window.innerWidth <= 640;
 
   function renderBg() {
@@ -1404,7 +1405,6 @@
 
   // ── Remote PIN & Laptop/Phone Mode ───────────────────────
   let novaPin = localStorage.getItem("nova_pin") || "";
-  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   let targetMode = localStorage.getItem("nova_target_mode_v2") || "laptop";
   const modeLaptopBtn = document.getElementById("modeLaptopBtn");
   const modePhoneBtn = document.getElementById("modePhoneBtn");
