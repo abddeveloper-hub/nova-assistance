@@ -101,6 +101,34 @@ FOLDER_MAP = {
 }
 
 
+def _find_uwp_app_id(query: str) -> Optional[tuple[str, str]]:
+    """Find any Windows Store / UWP / PWA app via Get-StartApps (returns (Name, AppID))."""
+    q = query.strip().lower()
+    if not q:
+        return None
+    try:
+        ps = "Get-StartApps | ConvertTo-Json -Compress"
+        out = subprocess.check_output(["powershell", "-NoProfile", "-Command", ps], text=True, timeout=6)
+        data = json.loads(out)
+        if isinstance(data, dict):
+            data = [data]
+        best = None
+        for item in data:
+            name = str(item.get("Name", "")).strip()
+            app_id = str(item.get("AppID", "")).strip()
+            if not name or not app_id:
+                continue
+            nl = name.lower()
+            if nl == q:
+                return name, app_id
+            if q in nl and best is None:
+                best = (name, app_id)
+        return best
+    except Exception as exc:
+        log.debug("Get-StartApps lookup failed: %s", exc)
+        return None
+
+
 def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:
     """Search Windows Start Menu .lnk shortcuts so Nova can open ANY installed app."""
     roots = [
@@ -580,11 +608,23 @@ class ActionExecutor:
                 subprocess.Popen(["cmd", "/c", "start", "", value], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return {"ok": True, "message": f"Opening {app_name}."}
 
-        # Search Windows Start Menu for ANY installed app!
+        # Search Windows Start Menu .lnk shortcuts
         shortcut = _scan_start_menu_shortcuts(app_name)
         if shortcut is not None:
             os.startfile(str(shortcut))  # type: ignore[attr-defined]
             return {"ok": True, "message": f"Opening {shortcut.stem}."}
+
+        # Search ALL Microsoft Store / UWP / PWA apps via shell:AppsFolder
+        uwp = _find_uwp_app_id(app_name)
+        if uwp is not None:
+            uwp_name, app_id = uwp
+            subprocess.Popen(
+                ["explorer.exe", f"shell:AppsFolder\\{app_id}"],
+                shell=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return {"ok": True, "message": f"Opening {uwp_name}."}
 
         try:
             subprocess.Popen(["cmd", "/c", "start", "", app_name], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
