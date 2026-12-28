@@ -1405,6 +1405,17 @@
   tickClock();
   setInterval(tickClock, 15000);
 
+  const isRemotePwa = location.hostname.endsWith("github.io") || location.protocol === "file:";
+  const TUNNEL_SOURCES = [
+    "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
+    "https://raw.githubusercontent.com/abddeveloper-hub/nova-assistance/main/docs/tunnel.json",
+    "./tunnel.json",
+  ];
+  const qp = new URLSearchParams(window.location.search);
+  if (qp.get("pin")) localStorage.setItem("nova_pin", qp.get("pin").trim());
+  let novaPin = localStorage.getItem("nova_pin") || "";
+  let remoteBase = (localStorage.getItem("nova_remote_url") || "").replace(/\/+$/, "");
+
   async function pollHud() {
     if (document.hidden) return;
     if (isRemotePwa && !remoteBase) return;
@@ -1423,7 +1434,7 @@
       }
     } catch (_) {}
   }
-  pollHud();
+  if (!isRemotePwa) pollHud();
   setInterval(pollHud, lowPower ? 12000 : 6000);
 
   // ── Chat & Actions ───────────────────────────────────────
@@ -1519,17 +1530,6 @@
   }
 
   // ── Remote PIN, Tunnel Auto-Discovery & Laptop/Phone Mode ──
-  const isRemotePwa = location.hostname.endsWith("github.io") || location.protocol === "file:";
-  const TUNNEL_SOURCES = [
-    "https://raw.githubusercontent.com/abddeveloper-hub/nova-assistance/main/docs/tunnel.json",
-    "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
-    "./tunnel.json",
-  ];
-  const qp = new URLSearchParams(window.location.search);
-  if (qp.get("pin")) localStorage.setItem("nova_pin", qp.get("pin").trim());
-
-  let novaPin = localStorage.getItem("nova_pin") || "";
-  let remoteBase = (localStorage.getItem("nova_remote_url") || "").replace(/\/+$/, "");
   let targetMode = localStorage.getItem("nova_target_mode_v2") || "laptop";
   const modeLaptopBtn = document.getElementById("modeLaptopBtn");
   const modePhoneBtn = document.getElementById("modePhoneBtn");
@@ -1553,34 +1553,49 @@
     return new TextDecoder().decode(plain).replace(/\/+$/, "");
   }
 
-  async function discoverTunnelUrl(pin) {
-    if (!pin) return "";
-    const attempts = TUNNEL_SOURCES.map(async (src) => {
-      const headers = src.includes("api.github.com") ? { Accept: "application/vnd.github.raw+json" } : {};
-      const sep = src.includes("?") ? "&" : "?";
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 3500);
-      try {
-        const res = await fetch(`${src}${sep}t=${Date.now()}`, { headers, cache: "no-store", signal: ctrl.signal });
-        clearTimeout(tid);
-        if (!res.ok) throw new Error("fetch failed");
-        const payload = await res.json();
-        if (payload && payload.ct && payload.iv && payload.salt) {
-          return await decryptTunnelPayload(payload, pin);
+  async function discoverTunnelUrls(pin) {
+    if (!pin) return [];
+    const settled = await Promise.allSettled(
+      TUNNEL_SOURCES.map(async (src) => {
+        const headers = src.includes("api.github.com") ? { Accept: "application/vnd.github.raw+json" } : {};
+        const sep = src.includes("?") ? "&" : "?";
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 4500);
+        try {
+          const res = await fetch(`${src}${sep}t=${Date.now()}`, { headers, cache: "no-store", signal: ctrl.signal });
+          clearTimeout(tid);
+          if (!res.ok) return null;
+          const payload = await res.json();
+          if (payload && payload.ct && payload.iv && payload.salt) {
+            const url = await decryptTunnelPayload(payload, pin);
+            return { url, ts: Number(payload.updated_at || 0) };
+          }
+          return null;
+        } catch (_) {
+          clearTimeout(tid);
+          return null;
         }
-        throw new Error("invalid payload");
-      } catch (err) {
-        clearTimeout(tid);
-        throw err;
+      })
+    );
+    const items = settled
+      .map((r) => (r.status === "fulfilled" ? r.value : null))
+      .filter((x) => x && x.url)
+      .sort((a, b) => b.ts - a.ts);
+    const seen = new Set();
+    const out = [];
+    for (const item of items) {
+      if (!seen.has(item.url)) {
+        seen.add(item.url);
+        out.push(item.url);
       }
-    });
-    try { return await Promise.any(attempts); } catch (_) { return ""; }
+    }
+    return out;
   }
 
   async function probeEndpoint(baseUrl, pin) {
     if (!baseUrl) return null;
     const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 2400);
+    const tid = setTimeout(() => ctrl.abort(), 3500);
     try {
       const res = await fetch(`${baseUrl}/api/auth_check`, { headers: pin ? { "X-Nova-Pin": pin } : {}, signal: ctrl.signal });
       clearTimeout(tid);
@@ -1598,7 +1613,7 @@
       document.getElementById("pinOverlay").classList.add("open");
       return false;
     }
-    const discoverP = discoverTunnelUrl(novaPin);
+    const discoverP = discoverTunnelUrls(novaPin);
     if (remoteBase) {
       const chk = await probeEndpoint(remoteBase, novaPin);
       if (chk && chk.authorized) {
@@ -1612,12 +1627,12 @@
         return true;
       }
     }
-    const fresh = await discoverP;
-    if (fresh) {
-      const chk = await probeEndpoint(fresh, novaPin);
+    const candidates = await discoverP;
+    for (const cand of candidates) {
+      const chk = await probeEndpoint(cand, novaPin);
       if (chk && chk.authorized) {
-        remoteBase = fresh;
-        localStorage.setItem("nova_remote_url", fresh);
+        remoteBase = cand;
+        localStorage.setItem("nova_remote_url", cand);
         if (activate) {
           await fetch(`${remoteBase}/api/laptop_power`, {
             method: "POST",
