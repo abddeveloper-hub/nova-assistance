@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from .actions import RISKY_ACTIONS, ActionExecutor
+from .actions import RISKY_ACTIONS, ActionExecutor, is_installed_app
 from .config import Settings
 from .logger import get_logger
 
@@ -686,6 +686,10 @@ class AssistantBrain:
             return pending, None
         return None, self.executor.execute(name, args)
 
+    def _fast(self, tool_name: str, args: Optional[dict] = None) -> BrainReply:
+        res = self.executor.execute(tool_name, args or {})
+        return BrainReply(res.get("message") or res.get("error") or "Done.")
+
     def _try_fast_command(self, text: str) -> Optional[BrainReply]:
         """Instant local execution for simple single-step commands (skips 2-3s Gemini latency)."""
         low = text.lower().strip(" .!?")
@@ -693,55 +697,55 @@ class AssistantBrain:
             return None
 
         if low in {"what time is it", "what's the time", "time", "current time", "what date is it", "today's date"}:
-            return BrainReply(self.executor.execute("get_datetime", {})["message"])
+            return self._fast("get_datetime")
         if low in {"battery", "check battery", "check my battery", "system status", "cpu", "ram", "check system"}:
-            return BrainReply(self.executor.execute("get_system_status", {})["message"])
+            return self._fast("get_system_status")
         if low in {"good morning", "morning routine"}:
-            return BrainReply(self.executor.execute("run_routine", {"routine_name": "good morning"})["message"])
+            return self._fast("run_routine", {"routine_name": "good morning"})
         if low in {"study mode", "focus mode", "work mode"}:
-            return BrainReply(self.executor.execute("run_routine", {"routine_name": "study mode"})["message"])
+            return self._fast("run_routine", {"routine_name": "study mode"})
         if low in {"sleep mode", "good night"}:
-            return BrainReply(self.executor.execute("run_routine", {"routine_name": "sleep mode"})["message"])
+            return self._fast("run_routine", {"routine_name": "sleep mode"})
         if low in {"chill mode", "relax mode"}:
-            return BrainReply(self.executor.execute("run_routine", {"routine_name": "chill mode"})["message"])
+            return self._fast("run_routine", {"routine_name": "chill mode"})
         if low in {"news", "top news", "headlines", "latest news"}:
-            return BrainReply(self.executor.execute("get_news", {"topic": "top"})["message"])
+            return self._fast("get_news", {"topic": "top"})
         if low in {"reminders", "my reminders", "list reminders"}:
-            return BrainReply(self.executor.execute("list_reminders", {})["message"])
+            return self._fast("list_reminders")
         if low in {"screenshot", "take a screenshot", "take screenshot", "snap"}:
-            return BrainReply(self.executor.execute("take_screenshot", {})["message"])
+            return self._fast("take_screenshot")
         if low in {"show desktop", "minimize all"}:
-            return BrainReply(self.executor.execute("window_control", {"action": "desktop"})["message"])
+            return self._fast("window_control", {"action": "desktop"})
         if low in {"mute", "mute audio", "mute volume"}:
-            return BrainReply(self.executor.execute("control_volume", {"action": "mute"})["message"])
+            return self._fast("control_volume", {"action": "mute"})
         if low in {"unmute", "unmute audio", "unmute volume"}:
-            return BrainReply(self.executor.execute("control_volume", {"action": "unmute"})["message"])
+            return self._fast("control_volume", {"action": "unmute"})
         if low in {"volume up", "louder"}:
-            return BrainReply(self.executor.execute("control_volume", {"action": "up"})["message"])
+            return self._fast("control_volume", {"action": "up"})
         if low in {"volume down", "quieter"}:
-            return BrainReply(self.executor.execute("control_volume", {"action": "down"})["message"])
+            return self._fast("control_volume", {"action": "down"})
         if low in {"read my notes", "list notes", "my notes", "show notes"}:
-            return BrainReply(self.executor.execute("list_notes", {})["message"])
+            return self._fast("list_notes")
         if low in {"pause", "pause music", "play music", "resume music"}:
-            return BrainReply(self.executor.execute("media_control", {"action": "toggle"})["message"])
+            return self._fast("media_control", {"action": "toggle"})
         if low in {"next song", "skip song", "next track"}:
-            return BrainReply(self.executor.execute("media_control", {"action": "next"})["message"])
+            return self._fast("media_control", {"action": "next"})
 
         m = re.match(r"^(?:set\s+)?volume\s+(?:to\s+)?(\d{1,3})%?$", low)
         if m:
-            return BrainReply(self.executor.execute("control_volume", {"action": "set", "level": int(m.group(1))})["message"])
+            return self._fast("control_volume", {"action": "set", "level": int(m.group(1))})
         m = re.match(r"^(?:set\s+)?brightness\s+(?:to\s+)?(\d{1,3})%?$", low)
         if m:
-            return BrainReply(self.executor.execute("set_brightness", {"level": int(m.group(1))})["message"])
+            return self._fast("set_brightness", {"level": int(m.group(1))})
         m = re.match(r"^open\s+(downloads|documents|desktop|pictures|music|videos|screenshots)(?:\s+folder)?$", low)
         if m:
-            return BrainReply(self.executor.execute("open_folder", {"folder_name": m.group(1)})["message"])
+            return self._fast("open_folder", {"folder_name": m.group(1)})
         m = re.match(r"^(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+app)?$", low)
         if m:
             app_q = m.group(1).strip()
-            # Skip fast-path for websites with dots or WhatsApp chat phrases ("open rahul on whatsapp")
-            if "." not in app_q and " on whatsapp" not in app_q and "search " not in app_q and "folder" not in app_q:
-                return BrainReply(self.executor.execute("open_app", {"app_name": app_q})["message"])
+            # Only fast-path real installed apps; let Gemini handle accounts/websites/complex phrases!
+            if is_installed_app(app_q):
+                return self._fast("open_app", {"app_name": app_q})
         return None
 
     def _respond_gemini(self, user_text: str) -> BrainReply:

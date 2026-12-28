@@ -158,6 +158,23 @@ def _find_uwp_app_id(query: str) -> Optional[tuple[str, str]]:
     return best if best_score >= 40 else None
 
 
+def is_installed_app(app_name: str) -> bool:
+    """Return True if app_name matches a known app in APP_MAP, Start Menu, or Get-StartApps."""
+    key = app_name.strip().lower()
+    if not key:
+        return False
+    if key in APP_MAP:
+        return True
+    for k in APP_MAP:
+        if k == key or (len(key) >= 4 and (k in key or key in k)):
+            return True
+    if _scan_start_menu_shortcuts(app_name) is not None:
+        return True
+    if _find_uwp_app_id(app_name) is not None:
+        return True
+    return False
+
+
 def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:
     """Search Windows Start Menu .lnk shortcuts so Nova can open ANY installed app."""
     roots = [

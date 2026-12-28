@@ -1617,6 +1617,7 @@
       setConfirmation(res.pending_prompt || null);
       setState("idle");
     } catch (err) {
+      removeThinking();
       addMessage("assistant", "Could not reach Nova on your laptop. Check connection.");
       setState("error", "Connection error");
     }
