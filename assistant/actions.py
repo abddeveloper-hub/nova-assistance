@@ -286,12 +286,27 @@ def _click_uia_button(title_regex: str, button_names: List[str], timeout: float 
 
         deadline = time.time() + timeout
         lower_targets = [b.lower() for b in button_names]
-        desktop = Desktop(backend="uia")
+        pat = re.compile(title_regex, re.IGNORECASE)
+        user32 = ctypes.windll.user32
 
         while time.time() < deadline:
-            windows = desktop.windows(title_re=title_regex, visible_only=True)
-            for win in windows:
+            hwnds: List[int] = []
+
+            @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+            def _cb(hwnd, _lparam):
+                if user32.IsWindowVisible(hwnd):
+                    length = user32.GetWindowTextLengthW(hwnd)
+                    if length > 0:
+                        buf = ctypes.create_unicode_buffer(length + 1)
+                        user32.GetWindowTextW(hwnd, buf, length + 1)
+                        if pat.search(buf.value.replace("\u200b", "")):
+                            hwnds.append(int(hwnd))
+                return True
+
+            user32.EnumWindows(_cb, 0)
+            for hwnd in hwnds:
                 try:
+                    win = Desktop(backend="uia").window(handle=hwnd)
                     win.set_focus()
                 except Exception:
                     pass
@@ -305,7 +320,7 @@ def _click_uia_button(title_regex: str, button_names: List[str], timeout: float 
                             return True
                 except Exception as exc:
                     log.debug("UIA scan error: %s", exc)
-            time.sleep(0.4)
+            time.sleep(0.35)
     except Exception as exc:
         log.debug("UIA button click unavailable: %s", exc)
     return False
@@ -649,7 +664,7 @@ class ActionExecutor:
             if not self._open_whatsapp_contact_by_search(contact):
                 return {"ok": False, "error": f"Could not open WhatsApp to search for '{contact}'."}
 
-        targets = ["video call"] if video else ["voice call", "audio call"]
+        targets = ["video call", "video"] if video else ["voice call", "audio call", "call"]
         clicked = _click_uia_button(r".*WhatsApp.*", targets, timeout=2.0)
         kind = "video" if video else "voice"
         if clicked:

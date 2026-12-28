@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#6366f1" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<link rel="manifest" href="/manifest.json" />
-<link rel="icon" type="image/svg+xml" href="/icon.svg" />
-<link rel="apple-touch-icon" href="/icon.svg" />
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" type="image/svg+xml" href="./icon.svg" />
+<link rel="apple-touch-icon" href="./icon.svg" />
 <title>Nova — AI Assistant</title>
 <style>
   /* ── Light Pearl (Default) + Accent Themes ──────────────── */
@@ -610,6 +610,14 @@
     color: #fff;
     box-shadow: 0 3px 10px rgba(var(--rgb-2), 0.3);
   }
+  .mode-tab.power-on {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+  }
+  .mode-tab.power-off {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #fff;
+  }
 
   .pin-overlay {
     position: fixed;
@@ -771,6 +779,7 @@
     <div class="mode-switch">
       <button class="mode-tab active" id="modeLaptopBtn" data-mode="laptop">Laptop</button>
       <button class="mode-tab" id="modePhoneBtn" data-mode="phone">Phone</button>
+      <button class="mode-tab power-on" id="laptopPowerBtn" title="Start or standby Nova on your laptop">● Laptop On</button>
     </div>
 
     <!-- Vibrant Apple-Style Orb -->
@@ -824,7 +833,7 @@
   <!-- Mobile Remote PIN Screen -->
   <div class="pin-overlay" id="pinOverlay">
     <div class="pin-card">
-      <img src="/icon.svg" alt="Nova" style="width:62px;height:62px;margin:0 auto;border-radius:16px;" />
+      <img src="./icon.svg" alt="Nova" style="width:62px;height:62px;margin:0 auto;border-radius:16px;" />
       <h2>Unlock Nova</h2>
       <p>Enter the 6-digit Mobile PIN shown in Nova Settings on your laptop.</p>
       <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="10" placeholder="••••••" />
@@ -943,6 +952,7 @@
     currentTheme = themes[(themes.indexOf(currentTheme) + 1) % themes.length];
     document.body.dataset.theme = currentTheme;
     localStorage.setItem("nova_light_theme", currentTheme);
+    if (typeof drawStaticBg === "function") drawStaticBg();
   };
 
   // ── Soft Pastel Floating Bokeh on White ──────────────────
@@ -1396,6 +1406,7 @@
 
   async function pollHud() {
     if (document.hidden) return;
+    if (isRemotePwa && !remoteBase) return;
     try {
       const h = await apiGet("/api/hud");
       document.getElementById("hudCpu").textContent = `${h.cpu}%`;
@@ -1465,10 +1476,19 @@
     else confirmCard.classList.remove("visible");
   }
 
+  const laptopPowerBtn = document.getElementById("laptopPowerBtn");
+  let laptopActive = true;
+
   function applyHeader(data) {
     assistantNameEl.textContent = data.assistant_name || "Nova";
     document.title = `${data.assistant_name || "Nova"} — AI Assistant`;
     voiceLockActive = !!data.voice_lock_enabled;
+    laptopActive = data.laptop_active !== false;
+    if (laptopPowerBtn) {
+      laptopPowerBtn.textContent = laptopActive ? "● Laptop On" : "▶ Start Laptop";
+      laptopPowerBtn.classList.toggle("power-on", laptopActive);
+      laptopPowerBtn.classList.toggle("power-off", !laptopActive);
+    }
     modeText.textContent = data.gemini_ready
       ? (voiceLockActive ? "Gemini v2 • Voice Locked" : "Gemini v2 • Full Access")
       : "Offline Mode";
@@ -1476,15 +1496,147 @@
     if (ttsBtn) ttsBtn.classList.toggle("active", data.tts_enabled !== false);
     const wake0 = (data.wake_words && data.wake_words[0]) || "hello nova";
     const hk = (data.hotkey || "ctrl+space").toUpperCase();
-    wakeWordHint = data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap the orb`;
+    wakeWordHint = !laptopActive
+      ? "Standby • Tap Start Laptop to wake"
+      : (data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap the orb`);
     if (appState === "idle") statusEl.textContent = wakeWordHint;
   }
 
-  // ── Remote PIN & Laptop/Phone Mode ───────────────────────
+  if (laptopPowerBtn) {
+    laptopPowerBtn.onclick = async () => {
+      if (isRemotePwa && !remoteBase) {
+        const ok = await ensureRemoteConnection(true);
+        if (!ok) return;
+      }
+      const nextActive = !laptopActive;
+      const res = await post("/api/laptop_power", { active: nextActive, open_ui: nextActive });
+      laptopActive = !!res.active;
+      const stateData = await apiGet("/api/state").catch(() => ({}));
+      applyHeader({ ...stateData, laptop_active: laptopActive });
+      setState("idle", laptopActive ? "Laptop Nova started!" : "Laptop Nova in Standby");
+    };
+  }
+
+  // ── Remote PIN, Tunnel Auto-Discovery & Laptop/Phone Mode ──
+  const isRemotePwa = location.hostname.endsWith("github.io") || location.protocol === "file:";
+  const TUNNEL_SOURCES = [
+    "https://raw.githubusercontent.com/abddeveloper-hub/nova-assistance/main/docs/tunnel.json",
+    "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
+    "./tunnel.json",
+  ];
+  const qp = new URLSearchParams(window.location.search);
+  if (qp.get("pin")) localStorage.setItem("nova_pin", qp.get("pin").trim());
+
   let novaPin = localStorage.getItem("nova_pin") || "";
+  let remoteBase = (localStorage.getItem("nova_remote_url") || "").replace(/\/+$/, "");
   let targetMode = localStorage.getItem("nova_target_mode_v2") || "laptop";
   const modeLaptopBtn = document.getElementById("modeLaptopBtn");
   const modePhoneBtn = document.getElementById("modePhoneBtn");
+
+  const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+  async function decryptTunnelPayload(payload, pin) {
+    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: b64ToBytes(payload.salt), iterations: 50000, hash: "SHA-256" },
+      km,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["decrypt"]
+    );
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: b64ToBytes(payload.iv) },
+      key,
+      b64ToBytes(payload.ct)
+    );
+    return new TextDecoder().decode(plain).replace(/\/+$/, "");
+  }
+
+  async function discoverTunnelUrl(pin) {
+    if (!pin) return "";
+    const attempts = TUNNEL_SOURCES.map(async (src) => {
+      const headers = src.includes("api.github.com") ? { Accept: "application/vnd.github.raw+json" } : {};
+      const sep = src.includes("?") ? "&" : "?";
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const res = await fetch(`${src}${sep}t=${Date.now()}`, { headers, cache: "no-store", signal: ctrl.signal });
+        clearTimeout(tid);
+        if (!res.ok) throw new Error("fetch failed");
+        const payload = await res.json();
+        if (payload && payload.ct && payload.iv && payload.salt) {
+          return await decryptTunnelPayload(payload, pin);
+        }
+        throw new Error("invalid payload");
+      } catch (err) {
+        clearTimeout(tid);
+        throw err;
+      }
+    });
+    try { return await Promise.any(attempts); } catch (_) { return ""; }
+  }
+
+  async function probeEndpoint(baseUrl, pin) {
+    if (!baseUrl) return null;
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 2400);
+    try {
+      const res = await fetch(`${baseUrl}/api/auth_check`, { headers: pin ? { "X-Nova-Pin": pin } : {}, signal: ctrl.signal });
+      clearTimeout(tid);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (_) {
+      clearTimeout(tid);
+      return null;
+    }
+  }
+
+  async function ensureRemoteConnection(activate = false) {
+    if (!isRemotePwa) return true;
+    if (!novaPin) {
+      document.getElementById("pinOverlay").classList.add("open");
+      return false;
+    }
+    const discoverP = discoverTunnelUrl(novaPin);
+    if (remoteBase) {
+      const chk = await probeEndpoint(remoteBase, novaPin);
+      if (chk && chk.authorized) {
+        if (activate) {
+          await fetch(`${remoteBase}/api/laptop_power`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
+            body: JSON.stringify({ active: true, open_ui: true }),
+          }).catch(() => {});
+        }
+        return true;
+      }
+    }
+    const fresh = await discoverP;
+    if (fresh) {
+      const chk = await probeEndpoint(fresh, novaPin);
+      if (chk && chk.authorized) {
+        remoteBase = fresh;
+        localStorage.setItem("nova_remote_url", fresh);
+        if (activate) {
+          await fetch(`${remoteBase}/api/laptop_power`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
+            body: JSON.stringify({ active: true, open_ui: true }),
+          }).catch(() => {});
+        }
+        return true;
+      }
+      if (chk && !chk.authorized) {
+        document.getElementById("pinOverlay").classList.add("open");
+        return false;
+      }
+    }
+    return false;
+  }
+
+  function apiUrl(path) {
+    return isRemotePwa && remoteBase ? `${remoteBase}${path}` : path;
+  }
 
   function setTargetMode(mode) {
     targetMode = mode === "phone" ? "phone" : "laptop";
@@ -1505,8 +1657,9 @@
     return h;
   }
 
-  async function apiGet(url) {
-    const res = await fetch(url, { headers: authHeaders() });
+  async function apiGet(path) {
+    if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
+    let res = await fetch(apiUrl(path), { headers: authHeaders() });
     if (res.status === 401) {
       document.getElementById("pinOverlay").classList.add("open");
       throw new Error("PIN required");
@@ -1514,12 +1667,23 @@
     return res.json();
   }
 
-  async function post(url, body = {}) {
-    const res = await fetch(url, {
+  async function post(path, body = {}) {
+    if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
+    const sendReq = () => fetch(apiUrl(path), {
       method: "POST",
       headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(body),
     });
+    let res;
+    try {
+      res = await sendReq();
+    } catch (err) {
+      if (isRemotePwa && await ensureRemoteConnection(false)) {
+        res = await sendReq();
+      } else {
+        throw err;
+      }
+    }
     if (res.status === 401) {
       document.getElementById("pinOverlay").classList.add("open");
       throw new Error("PIN required");
@@ -1582,11 +1746,15 @@
       addMessage("user", clean);
       setState("thinking");
       try {
-        const res = await post("/api/mobile_command", { text: clean });
+        let res = null;
+        try {
+          if (!isRemotePwa || remoteBase) res = await post("/api/mobile_command", { text: clean });
+        } catch (_) { res = null; }
+        if (!res) res = await runStandalonePhoneCommand(clean);
         addPhoneActionMessage(res.reply || "Done.", res.action || null);
         speakOnPhone(res.reply || "Done.");
       } catch (_) {
-        setState("error", "Could not reach Nova PC server");
+        setState("error", "Could not run phone command");
       } finally {
         if (appState !== "speaking") setState("idle");
       }
@@ -1630,23 +1798,37 @@
     }
   });
   if (ttsBtn) ttsBtn.onclick = async () => applyHeader(await post("/api/toggle_tts", { enabled: !ttsBtn.classList.contains("active") }));
-  document.getElementById("confirmYes").onclick = () => post("/api/confirm", { approved: true });
-  document.getElementById("confirmNo").onclick = () => post("/api/confirm", { approved: false });
+  async function handleConfirm(approved) {
+    setConfirmation(null);
+    const res = await post("/api/confirm", { approved });
+    if (res && res.reply) addMessage("assistant", res.reply);
+  }
+  document.getElementById("confirmYes").onclick = () => handleConfirm(true);
+  document.getElementById("confirmNo").onclick = () => handleConfirm(false);
   wakeBtn.onclick = async () => applyHeader(await post("/api/toggle_wake", { enabled: !wakeBtn.classList.contains("active") }));
   document.getElementById("clearBtn").onclick = async () => { chatEl.innerHTML = ""; setConfirmation(null); await post("/api/clear"); };
 
   document.querySelectorAll(".tile").forEach((tile) => {
-    tile.onclick = () => {
+    tile.onclick = async () => {
       ripple = 1;
       if (tile.id === "liveViewTile") {
-        const pinQ = novaPin ? `?pin=${encodeURIComponent(novaPin)}&t=${Date.now()}` : `?t=${Date.now()}`;
         const wrap = document.createElement("div");
         wrap.className = "msg assistant";
         const b = document.createElement("div");
         b.className = "bubble";
-        b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><img src="/api/live_screen${pinQ}" alt="Laptop screen" style="width:100%;max-width:290px;border-radius:10px;border:1px solid var(--border);display:block;" />`;
+        b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><div style="font-size:11px;color:var(--muted);">Loading screenshot...</div>`;
         wrap.appendChild(b);
         chatEl.appendChild(wrap);
+        chatEl.scrollTop = chatEl.scrollHeight;
+        try {
+          if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
+          const r = await fetch(apiUrl(`/api/live_screen?t=${Date.now()}`), { headers: authHeaders() });
+          if (!r.ok) throw new Error("screen failed");
+          const blobUrl = URL.createObjectURL(await r.blob());
+          b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><img src="${blobUrl}" alt="Laptop screen" style="width:100%;max-width:290px;border-radius:10px;border:1px solid var(--border);display:block;" />`;
+        } catch (_) {
+          b.textContent = "Could not load live laptop screen.";
+        }
         chatEl.scrollTop = chatEl.scrollHeight;
         return;
       }
@@ -1654,6 +1836,50 @@
       else if (tile.dataset.fill) { cmdInput.value = tile.dataset.fill; cmdInput.focus(); }
     };
   });
+
+  async function runStandalonePhoneCommand(text) {
+    const low = text.toLowerCase();
+    const contacts = JSON.parse(localStorage.getItem("nova_mobile_contacts") || "[]");
+    const resolveC = (q) => {
+      const ql = (q || "").trim().toLowerCase();
+      const digits = ql.replace(/\D/g, "");
+      if (digits.length >= 7 && !/[a-z]/.test(ql)) return { name: q, phone: q.startsWith("+") ? q : "+91" + digits };
+      return contacts.find((c) => c.name.toLowerCase().includes(ql) || ql.includes(c.name.toLowerCase())) || null;
+    };
+    let m = text.match(/^(?:text|whatsapp|message)\s+(.+?)(?:\s+on\s+whatsapp)?(?:\s+saying\s+|\s+)(.+)$/i);
+    if (m) {
+      const c = resolveC(m[1]);
+      if (c) {
+        const d = c.phone.replace(/\D/g, "");
+        return { reply: `Opening WhatsApp for ${c.name}.`, action: { type: "open_url", url: `https://wa.me/${d}?text=${encodeURIComponent(m[2])}`, label: `Open WhatsApp (${c.name})` } };
+      }
+      return { reply: "Opening WhatsApp with your message ready.", action: { type: "open_url", url: `https://api.whatsapp.com/send?text=${encodeURIComponent(m[2])}`, label: "Open WhatsApp" } };
+    }
+    if ((m = text.match(/^(?:call|dial)\s+(.+)$/i))) {
+      const c = resolveC(m[1]);
+      if (c) return { reply: `Calling ${c.name}.`, action: { type: "open_url", url: `tel:${c.phone}`, label: `Call ${c.name}` } };
+      return { reply: `I couldn't find "${m[1]}" in contacts.` };
+    }
+    if ((m = text.match(/^play\s+(.+)$/i))) {
+      return { reply: `Opening YouTube for ${m[1]}.`, action: { type: "open_url", url: `https://www.youtube.com/results?search_query=${encodeURIComponent(m[1])}`, label: "Open YouTube" } };
+    }
+    if (low.includes("weather")) {
+      const city = (low.match(/weather\s+in\s+(.+)/) || [])[1] || "";
+      try {
+        const wt = await (await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=%l:+%C,+%t`)).text();
+        return { reply: `Weather: ${wt.trim()}` };
+      } catch (_) { return { reply: "Couldn't fetch weather right now." }; }
+    }
+    const key = localStorage.getItem("nova_mobile_gemini_key") || "";
+    if (!key) return { reply: "Connect to your laptop (tap Start Laptop) or add a Gemini key in Settings for offline Phone AI." };
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text }] }] }),
+    });
+    const d = await r.json();
+    return { reply: d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "Done." };
+  }
 
   // ── Live Browser Voice + Voice Lock ──────────────────────
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1812,31 +2038,34 @@
   };
 
   document.getElementById("settingsBtn").onclick = async () => {
-    const s = await apiGet("/api/settings");
-    document.getElementById("sKey").value = s.gemini_api_key || "";
-    document.getElementById("sModel").value = s.gemini_model || "";
+    let s = {};
+    try {
+      if (!isRemotePwa || remoteBase) s = await apiGet("/api/settings");
+    } catch (_) {}
+    document.getElementById("sKey").value = s.gemini_api_key || localStorage.getItem("nova_mobile_gemini_key") || "";
+    document.getElementById("sModel").value = s.gemini_model || "gemini-3.5-flash-lite";
     document.getElementById("sName").value = s.assistant_name || "Nova";
-    document.getElementById("sWake").value = (s.wake_words || []).join(", ");
+    document.getElementById("sWake").value = (s.wake_words || ["hello nova"]).join(", ");
     document.getElementById("sHotkey").value = s.hotkey || "ctrl+space";
     document.getElementById("sVoice").value = s.tts_voice || "en-US-AriaNeural";
     document.getElementById("sCC").value = s.default_country_code || "91";
     document.getElementById("sThresh").value = s.mic_energy_threshold ?? 0.015;
-    document.getElementById("sWaAuto").checked = !!s.whatsapp_auto_send;
-    document.getElementById("sPlAuto").checked = !!s.phone_link_auto_dial;
+    document.getElementById("sWaAuto").checked = s.whatsapp_auto_send !== false;
+    document.getElementById("sPlAuto").checked = s.phone_link_auto_dial !== false;
     document.getElementById("sSkipConf").checked = !!s.auto_confirm_risky_actions;
     document.getElementById("sVoiceLock").checked = !!s.voice_lock_enabled;
     document.getElementById("vpStatus").textContent = s.voice_enrolled
       ? `Enrolled (${s.voice_samples} samples) — local speaker lock ready`
       : "Not enrolled yet — record 3 quick samples";
-    document.getElementById("sPin").value = s.remote_pin || "";
+    document.getElementById("sPin").value = s.remote_pin || novaPin || "";
     document.getElementById("sRemote").checked = s.remote_enabled !== false;
     const lanUrl = s.lan_url || "http://PC-IP:47831";
-    const tunnelUrl = s.tunnel_url || "";
+    const tunnelUrl = s.tunnel_url || remoteBase || "";
     const pwaUrl = "https://abddeveloper-hub.github.io/nova-assistance/";
     document.getElementById("mobileInfoBox").innerHTML =
       `<b>Permanent Mobile Link (Anywhere):</b><br><strong>${pwaUrl}</strong><br>` +
       (tunnelUrl ? `<b>Direct Tunnel:</b> ${tunnelUrl}<br>` : "") +
-      `<b>Same Wi-Fi:</b> ${lanUrl}<br>PIN: <strong>${s.remote_pin || "------"}</strong><br><span style="color:var(--muted);">Open permanent link on any phone &amp; enter PIN once!</span>`;
+      `<b>Same Wi-Fi:</b> ${lanUrl}<br>PIN: <strong>${s.remote_pin || novaPin || "------"}</strong><br><span style="color:var(--muted);">Open permanent link on any phone &amp; enter PIN once!</span>`;
     const qrImg = document.getElementById("mobileQrImg");
     if (qrImg) {
       qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(pwaUrl)}`;
@@ -1903,23 +2132,30 @@
   };
 
   document.getElementById("saveSettingsBtn").onclick = async () => {
-    const d = await post("/api/settings", {
-      GEMINI_API_KEY: document.getElementById("sKey").value.trim(),
-      GEMINI_MODEL: document.getElementById("sModel").value.trim(),
-      ASSISTANT_NAME: document.getElementById("sName").value.trim(),
-      WAKE_WORDS: document.getElementById("sWake").value.trim(),
-      HOTKEY: document.getElementById("sHotkey").value.trim(),
-      TTS_VOICE: document.getElementById("sVoice").value,
-      DEFAULT_COUNTRY_CODE: document.getElementById("sCC").value.trim(),
-      MIC_ENERGY_THRESHOLD: document.getElementById("sThresh").value.trim(),
-      WHATSAPP_AUTO_SEND: document.getElementById("sWaAuto").checked ? "true" : "false",
-      PHONE_LINK_AUTO_DIAL: document.getElementById("sPlAuto").checked ? "true" : "false",
-      AUTO_CONFIRM_RISKY_ACTIONS: document.getElementById("sSkipConf").checked ? "true" : "false",
-      VOICE_LOCK_ENABLED: document.getElementById("sVoiceLock").checked ? "true" : "false",
-      REMOTE_PIN: document.getElementById("sPin").value.trim(),
-      REMOTE_ENABLED: document.getElementById("sRemote").checked ? "true" : "false",
-    });
-    applyHeader(d);
+    const newPin = document.getElementById("sPin").value.trim();
+    const newKey = document.getElementById("sKey").value.trim();
+    if (newPin) { novaPin = newPin; localStorage.setItem("nova_pin", newPin); }
+    if (newKey) localStorage.setItem("nova_mobile_gemini_key", newKey);
+    if (isRemotePwa && !remoteBase && novaPin) await ensureRemoteConnection(true);
+    try {
+      const d = await post("/api/settings", {
+        GEMINI_API_KEY: newKey,
+        GEMINI_MODEL: document.getElementById("sModel").value.trim(),
+        ASSISTANT_NAME: document.getElementById("sName").value.trim(),
+        WAKE_WORDS: document.getElementById("sWake").value.trim(),
+        HOTKEY: document.getElementById("sHotkey").value.trim(),
+        TTS_VOICE: document.getElementById("sVoice").value,
+        DEFAULT_COUNTRY_CODE: document.getElementById("sCC").value.trim(),
+        MIC_ENERGY_THRESHOLD: document.getElementById("sThresh").value.trim(),
+        WHATSAPP_AUTO_SEND: document.getElementById("sWaAuto").checked ? "true" : "false",
+        PHONE_LINK_AUTO_DIAL: document.getElementById("sPlAuto").checked ? "true" : "false",
+        AUTO_CONFIRM_RISKY_ACTIONS: document.getElementById("sSkipConf").checked ? "true" : "false",
+        VOICE_LOCK_ENABLED: document.getElementById("sVoiceLock").checked ? "true" : "false",
+        REMOTE_PIN: newPin,
+        REMOTE_ENABLED: document.getElementById("sRemote").checked ? "true" : "false",
+      });
+      applyHeader(d);
+    } catch (_) {}
     closeDrawers();
   };
 
@@ -1933,6 +2169,10 @@
     (data.messages || []).forEach((m) => addMessage(m.role, m.text, m.id ?? null));
     setConfirmation(data.pending_prompt || null);
 
+    if (isRemotePwa) {
+      pollHud();
+      return; // Remote PWA uses reliable direct HTTP replies instead of buffered tunnel SSE
+    }
     if (sseConn) sseConn.close();
     const sseUrl = novaPin ? `/api/events?pin=${encodeURIComponent(novaPin)}` : "/api/events";
     sseConn = new EventSource(sseUrl);
@@ -1951,10 +2191,21 @@
     const val = document.getElementById("pinInput").value.trim();
     const err = document.getElementById("pinErr");
     err.textContent = "";
+    if (!val) { err.textContent = "Enter your 6-digit PIN."; return; }
+    novaPin = val;
+    localStorage.setItem("nova_pin", val);
+    if (isRemotePwa) {
+      const ok = await ensureRemoteConnection(true);
+      if (ok) {
+        document.getElementById("pinOverlay").classList.remove("open");
+        await connectApp();
+      } else {
+        err.textContent = "Wrong PIN or laptop is offline.";
+      }
+      return;
+    }
     const check = await (await fetch("/api/auth_check", { headers: { "X-Nova-Pin": val } })).json();
     if (check.authorized) {
-      novaPin = val;
-      localStorage.setItem("nova_pin", val);
       document.getElementById("pinOverlay").classList.remove("open");
       await connectApp();
     } else {
@@ -1963,6 +2214,20 @@
   };
 
   async function init() {
+    if (isRemotePwa) {
+      if (!novaPin) {
+        document.getElementById("pinOverlay").classList.add("open");
+        return;
+      }
+      const ok = await ensureRemoteConnection(true);
+      if (ok) {
+        await connectApp();
+      } else {
+        addMessage("assistant", "Could not reach your laptop right now. Tap Start Laptop when your PC is on, or switch to Phone mode.");
+        setState("idle", "Tap Start Laptop or switch to Phone");
+      }
+      return;
+    }
     const check = await (await fetch("/api/auth_check", { headers: authHeaders() })).json();
     if (!check.is_local && !check.authorized) {
       document.getElementById("pinOverlay").classList.add("open");

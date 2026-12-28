@@ -885,16 +885,29 @@ class AssistantBrain:
                 if contact and msg:
                     return self._fast_or_confirm("send_whatsapp_message", {"contact": contact, "message": msg}, text)
 
-        # Fast Calls
-        m = re.match(r"^(?:whatsapp\s+(video\s+)?call|call\s+(.+?)\s+on\s+whatsapp)\s*(.*)$", text, re.IGNORECASE)
+        # Fast Calls ("whatsapp call X", "call X through/via/on whatsapp", "call X")
+        m = re.match(
+            r"^(?:whatsapp\s+(video\s+)?call|call\s+(.+?)\s+(?:on|through|via|using|in)\s+whatsapp)\s*(.*)$",
+            text,
+            re.IGNORECASE,
+        )
         if m:
             is_video = bool(m.group(1)) or "video" in low
-            contact = re.sub(r"\s+on\s+whatsapp$", "", (m.group(2) or m.group(3)).strip(), flags=re.IGNORECASE).strip()
-            if contact:
+            contact = re.sub(
+                r"\s+(?:on|through|via|using|in)\s+whatsapp$",
+                "",
+                (m.group(2) or m.group(3)).strip(),
+                flags=re.IGNORECASE,
+            ).strip()
+            if contact and contact.lower() not in {"her", "him", "them", "that", "me", "it"}:
                 return self._fast_or_confirm("make_whatsapp_call", {"contact": contact, "video": is_video}, text)
         m = re.match(r"^(?:call|dial)\s+([a-zA-Z0-9 .+\-]{2,32})$", text, re.IGNORECASE)
-        if m and m.group(1).strip().lower() not in {"me", "it", "this", "that", "back"}:
-            return self._fast_or_confirm("make_phone_call", {"contact": m.group(1).strip()}, text)
+        if m:
+            target_c = m.group(1).strip()
+            blocked = {"me", "it", "this", "that", "back", "her", "him", "them", "whatsapp", "through", "via", "donot", "do not", "ask", "without"}
+            words_c = set(target_c.lower().split())
+            if target_c.lower() not in blocked and not (words_c & blocked) and len(words_c) <= 3:
+                return self._fast_or_confirm("make_phone_call", {"contact": target_c}, text)
 
         # Fast YouTube play & Web Search
         m = re.match(r"^play\s+(.+?)(?:\s+on\s+youtube)?$", text, re.IGNORECASE)
@@ -911,7 +924,15 @@ class AssistantBrain:
 
         m = re.match(r"^(?:google|search)\s+(.+)$", text, re.IGNORECASE)
         if m and not any(w in low for w in ("on my screen", "screen", "files", "folder", "downloads")):
-            return self._fast("web_search", {"query": m.group(1).strip(), "site": "google"}, user_text=text)
+            raw_q = m.group(1).strip()
+            has_followup = bool(re.search(r"\b(?:there|in\s+it|on\s+it|here|his|her|their|that)\b", low))
+            in_insta = self._session_ctx.get("last_app") == "Instagram" or "instagram" in get_active_desktop_context().lower()
+            if in_insta and (low.startswith("search ") and not low.startswith("google ")):
+                clean_insta = re.sub(r"\b(?:there|in\s+it|on\s+it|here)\b", "", raw_q, flags=re.IGNORECASE).strip()
+                if clean_insta and not re.search(r"\b(?:his|her|their|that)\b", clean_insta.lower()):
+                    return self._fast("web_search", {"query": clean_insta, "site": "instagram"}, user_text=text)
+            elif not has_followup:
+                return self._fast("web_search", {"query": raw_q, "site": "google"}, user_text=text)
 
         # Fast Instagram context follow-up ("open kkr account" when Instagram is active/recent)
         m = re.match(r"^open\s+(?:the\s+)?(.+?)\s+(?:account|profile|page)(?:\s+on\s+instagram)?$", text, re.IGNORECASE)

@@ -577,6 +577,7 @@ class NovaWebApp:
                         return
                     raw = target.read_bytes()
                     self.send_response(200)
+                    self._send_cors_headers()
                     self.send_header("Content-Type", "application/octet-stream")
                     self.send_header("Content-Disposition", f'attachment; filename="{target.name}"')
                     self.send_header("Content-Length", str(len(raw)))
@@ -708,11 +709,15 @@ class NovaWebApp:
                 if self.path == "/api/confirm":
                     approved = bool(data.get("approved", False))
                     app.hub.publish({"type": "confirm", "prompt": None})
-                    threading.Thread(
-                        target=lambda: app._handle_reply(app.brain.confirm_pending(approved)),
-                        daemon=True,
-                    ).start()
-                    self._send_json({"ok": True})
+                    reply = app.brain.confirm_pending(approved)
+                    app._handle_reply(reply)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "reply": reply.text,
+                            "pending_prompt": reply.pending_action.prompt if reply.pending_action else None,
+                        }
+                    )
                     return
 
                 if self.path == "/api/laptop_power":
