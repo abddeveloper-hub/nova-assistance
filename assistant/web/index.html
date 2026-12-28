@@ -670,6 +670,21 @@
     border: none;
     cursor: pointer;
   }
+  /* ── Zero-lag Mobile Optimizations ──────────────────────── */
+  @media (max-width: 640px), (pointer: coarse) {
+    .aurora { animation: none; filter: none; inset: 0; }
+    .edge-frame { animation: none; opacity: 0.25; }
+    body[data-state="listening"] .edge-frame { opacity: 0.9; }
+    .topbar, .hud-card, .status-pill, .tile, .bubble, .composer, .backdrop {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    .topbar, .hud-card, .tile { background: rgba(255, 255, 255, 0.93); }
+    body[data-theme="obsidian"] .topbar,
+    body[data-theme="obsidian"] .hud-card,
+    body[data-theme="obsidian"] .tile { background: rgba(18, 25, 44, 0.93); }
+    #bgCanvas { display: none; }
+  }
 </style>
 </head>
 <body data-state="idle" data-theme="pearl">
@@ -892,7 +907,10 @@
   resizeBg();
   window.addEventListener("resize", resizeBg);
 
+  const lowPower = isMobileDevice || window.innerWidth <= 640;
+
   function renderBg() {
+    if (lowPower) return;
     const W = bgCanvas.width, H = bgCanvas.height;
     bgCtx.clearRect(0, 0, W, H);
     const cols = themeRGB();
@@ -1106,12 +1124,13 @@
     ctx.fillStyle = visorGrad;
     ctx.beginPath(); ctx.roundRect(CX - 72, by - 48, 144, 96, 36); ctx.fill();
 
-    // Expressive glowing eyes inside visor
+    // Expressive glowing eyes inside visor (fast soft halo, no expensive shadowBlur on mobile)
     const eyeCol = appState === "error"
       ? "rgb(248,113,113)"
       : `rgb(${cols[0][0]},${cols[0][1]},${cols[0][2]})`;
-    ctx.shadowColor = eyeCol;
-    ctx.shadowBlur = appState === "idle" ? 14 : 24;
+    const eyeHalo = appState === "error"
+      ? "rgba(248,113,113,0.28)"
+      : `rgba(${cols[0][0]},${cols[0][1]},${cols[0][2]},${appState === "idle" ? 0.22 : 0.38})`;
     ctx.fillStyle = eyeCol;
 
     for (const side of [-1, 1]) {
@@ -1119,24 +1138,23 @@
       const ey = by - 4 + gazeY;
       if (isBlink) {
         ctx.beginPath(); ctx.roundRect(ex - 14, ey - 2, 28, 5, 3); ctx.fill();
-      } else if (appState === "listening") {
-        ctx.beginPath(); ctx.roundRect(ex - 14, ey - 18, 28, 36, 14); ctx.fill();
-      } else if (appState === "thinking") {
-        const sy = Math.sin(phase * 4 + side) * 6;
-        ctx.beginPath(); ctx.arc(ex, ey + sy, 13, 0, Math.PI * 2); ctx.fill();
       } else {
-        ctx.beginPath(); ctx.roundRect(ex - 13, ey - 16, 26, 32, 13); ctx.fill();
-      }
-      // Eye sparkle
-      if (!isBlink) {
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.fillStyle = eyeHalo;
+        ctx.beginPath(); ctx.arc(ex, ey, appState === "idle" ? 21 : 25, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = eyeCol;
+        if (appState === "listening") {
+          ctx.beginPath(); ctx.roundRect(ex - 14, ey - 18, 28, 36, 14); ctx.fill();
+        } else if (appState === "thinking") {
+          const sy = Math.sin(phase * 4 + side) * 6;
+          ctx.beginPath(); ctx.arc(ex, ey + sy, 13, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.roundRect(ex - 13, ey - 16, 26, 32, 13); ctx.fill();
+        }
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
         ctx.beginPath(); ctx.arc(ex - 4, ey - 6, 4, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = eyeCol;
-        ctx.shadowBlur = 14;
       }
     }
-    ctx.shadowBlur = 0;
 
     // Animated mouth bar when speaking
     if (appState === "speaking") {
@@ -1236,7 +1254,15 @@
     ctx.beginPath(); ctx.arc(CX, CY, 28, 0, Math.PI * 2); ctx.fill();
   }
 
-  function renderOrb() {
+  let lastFrame = 0;
+  function renderOrb(ts = 0) {
+    // Smooth 30fps cap on mobile when idle to eliminate lag & battery drain
+    const minInterval = (lowPower && appState === "idle") ? 33 : 16;
+    if (ts - lastFrame < minInterval) {
+      requestAnimationFrame(renderOrb);
+      return;
+    }
+    lastFrame = ts;
     ctx.clearRect(0, 0, OW, OH);
     const cols = themeRGB();
     const spd = appState === "idle" ? 0.028 : appState === "listening" ? 0.075 : appState === "speaking" ? 0.085 : 0.065;
@@ -1265,9 +1291,14 @@
   const wCtx = waveCanvas.getContext("2d");
   function renderWave() {
     const W = waveCanvas.width, H = waveCanvas.height;
-    wCtx.clearRect(0, 0, W, H);
     const cols = themeRGB();
     const active = appState === "listening" || appState === "speaking" || appState === "thinking";
+    if (lowPower && !active) {
+      wCtx.clearRect(0, 0, W, H);
+      requestAnimationFrame(renderWave);
+      return;
+    }
+    wCtx.clearRect(0, 0, W, H);
     const ampBase = active ? (appState === "thinking" ? 7 : 15) : 3.5;
 
     for (let l = 0; l < 3; l++) {
@@ -1311,7 +1342,7 @@
     } catch (_) {}
   }
   pollHud();
-  setInterval(pollHud, 4000);
+  setInterval(pollHud, lowPower ? 12000 : 4000);
 
   // ── Chat & Actions ───────────────────────────────────────
   function addMessage(role, text) {

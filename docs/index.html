@@ -29,12 +29,11 @@
     -webkit-font-smoothing: antialiased;
   }
   .aurora {
-    position: fixed; inset: -25%; z-index: 0; pointer-events: none;
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
     background:
-      radial-gradient(circle at 18% 12%, rgba(14,165,233,0.22), transparent 40%),
-      radial-gradient(circle at 86% 18%, rgba(236,72,153,0.18), transparent 38%),
-      radial-gradient(circle at 50% 92%, rgba(99,102,241,0.16), transparent 42%);
-    filter: blur(42px);
+      radial-gradient(circle at 18% 12%, rgba(14,165,233,0.18), transparent 44%),
+      radial-gradient(circle at 86% 18%, rgba(236,72,153,0.14), transparent 42%),
+      radial-gradient(circle at 50% 92%, rgba(99,102,241,0.14), transparent 46%);
   }
   .shell {
     position: relative; z-index: 1; display: flex; flex-direction: column;
@@ -230,7 +229,14 @@
   const CX = canvas.width / 2, CY = canvas.height / 2 + 12;
   let state = "idle", phase = 0, blink = 0;
 
-  function drawBot() {
+  const isTouch = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  let lastBotTs = 0;
+  function drawBot(ts = 0) {
+    if (isTouch && state === "idle" && ts - lastBotTs < 33) {
+      requestAnimationFrame(drawBot);
+      return;
+    }
+    lastBotTs = ts;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     phase += state === "idle" ? 0.04 : 0.1;
     blink = (blink + 1) % 160;
@@ -261,20 +267,22 @@
     ctx.beginPath(); ctx.roundRect(CX - 72, by - 46, 144, 92, 34); ctx.fill();
 
     const eyeCol = state === "listening" ? "#22d3ee" : state === "thinking" ? "#c084fc" : "#38bdf8";
-    ctx.fillStyle = eyeCol; ctx.shadowColor = eyeCol; ctx.shadowBlur = 16;
+    const eyeHalo = state === "listening" ? "rgba(34,211,238,0.28)" : state === "thinking" ? "rgba(192,132,252,0.28)" : "rgba(56,189,248,0.24)";
     for (const s of [-1, 1]) {
       const ex = CX + s * 30, ey = by - 4;
       if (isBlink) {
+        ctx.fillStyle = eyeCol;
         ctx.beginPath(); ctx.roundRect(ex - 14, ey - 2, 28, 5, 3); ctx.fill();
       } else {
+        ctx.fillStyle = eyeHalo;
+        ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = eyeCol;
         const h = state === "listening" ? 36 : 30;
         ctx.beginPath(); ctx.roundRect(ex - 13, ey - h / 2, 26, h, 13); ctx.fill();
-        ctx.shadowBlur = 0; ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
         ctx.beginPath(); ctx.arc(ex - 4, ey - 5, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = eyeCol; ctx.shadowBlur = 16;
       }
     }
-    ctx.shadowBlur = 0;
 
     if (state === "speaking") {
       ctx.fillStyle = "#34d399";
