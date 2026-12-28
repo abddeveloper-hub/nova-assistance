@@ -716,19 +716,45 @@ class ActionExecutor:
     def _tool_play_youtube(self, query: str) -> dict:
         q = query.strip()
         search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(q)}"
-        try:
-            req = urllib.request.Request(search_url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                html = resp.read().decode("utf-8", errors="ignore")
-            m = re.search(r'"videoId":"([a-zA-Z0-9_-]{11})"', html)
-            if m:
-                video_url = f"https://www.youtube.com/watch?v={m.group(1)}"
-                webbrowser.open(video_url)
-                return {"ok": True, "message": f"Playing '{q}' on YouTube."}
-        except Exception as exc:
-            log.debug("YouTube direct autoplay fallback: %s", exc)
         webbrowser.open(search_url)
-        return {"ok": True, "message": f"Opening YouTube results for '{q}'."}
+        return {"ok": True, "message": f"Opening YouTube for '{q}'."}
+
+    def _tool_youtube_control(self, action: str) -> dict:
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        act = action.strip().lower()
+        key_map = {
+            "play": "k",
+            "pause": "k",
+            "play_pause": "k",
+            "toggle": "k",
+            "mute": "m",
+            "unmute": "m",
+            "fullscreen": "f",
+            "exit_fullscreen": "f",
+            "theater": "t",
+            "captions": "c",
+            "subtitles": "c",
+            "forward": "l",
+            "forward_10s": "l",
+            "skip": "l",
+            "back": "j",
+            "back_10s": "j",
+            "rewind": "j",
+            "restart": "0",
+        }
+        if act in {"next", "next_video"}:
+            pyautogui.hotkey("shift", "n")
+            return {"ok": True, "message": "Next YouTube video."}
+        if act in {"previous", "prev", "prev_video"}:
+            pyautogui.hotkey("shift", "p")
+            return {"ok": True, "message": "Previous YouTube video."}
+        key = key_map.get(act)
+        if not key:
+            return {"ok": False, "error": f"Unknown YouTube control: {action}"}
+        pyautogui.press(key)
+        return {"ok": True, "message": f"YouTube '{act}' done."}
 
     def _tool_analyze_screen(self, question: str = "Briefly describe what is on my screen.") -> dict:
         import io

@@ -211,11 +211,20 @@ def _build_gemini_tools():
         ),
         types.FunctionDeclaration(
             name="play_youtube",
-            description="Directly play the top matching song or video on YouTube.",
+            description="Open YouTube search results for a song or video instantly.",
             parameters=types.Schema(
                 type=types.Type.OBJECT,
                 properties={"query": types.Schema(type=types.Type.STRING)},
                 required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="youtube_control",
+            description="Control the active YouTube player tab using keyboard shortcuts: play_pause, mute, fullscreen, theater, captions, forward_10s, back_10s, next_video, prev_video, restart.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"action": types.Schema(type=types.Type.STRING)},
+                required=["action"],
             ),
         ),
         types.FunctionDeclaration(
