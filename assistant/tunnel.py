@@ -11,6 +11,9 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -78,16 +81,69 @@ class TunnelManager:
         self._stop_event = threading.Event()
         self._proc: Optional[subprocess.Popen] = None
         self._thread: Optional[threading.Thread] = None
+        self._watchdog_thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self.url: str = ""
+        self._url_ts: float = 0.0
         self.last_error: str = ""
 
     def start(self) -> None:
-        if self._thread and self._thread.is_alive():
-            return
-        self._stop_event.clear()
-        self._thread = threading.Thread(target=self._run_loop, daemon=True)
-        self._thread.start()
+        if not (self._thread and self._thread.is_alive()):
+            self._stop_event.clear()
+            self._thread = threading.Thread(target=self._run_loop, daemon=True)
+            self._thread.start()
+        if not (self._watchdog_thread and self._watchdog_thread.is_alive()):
+            self._watchdog_thread = threading.Thread(target=self._watchdog_loop, daemon=True)
+            self._watchdog_thread.start()
+
+    def _is_tunnel_healthy(self, url: str) -> Optional[bool]:
+        """Return True if tunnel is healthy, False if Cloudflare expired/530/502 it, None if offline."""
+        host = urllib.parse.urlparse(url).hostname or ""
+        if not host:
+            return None
+        try:
+            doh_req = urllib.request.Request(
+                f"https://1.1.1.1/dns-query?name={urllib.parse.quote(host)}&type=A",
+                headers={"Accept": "application/dns-json"},
+            )
+            with urllib.request.urlopen(doh_req, timeout=5) as resp:
+                doh = json.loads(resp.read().decode("utf-8"))
+            if doh.get("Status") != 0 or not doh.get("Answer"):
+                return False
+        except Exception:
+            return None  # Internet unreachable right now; don't restart
+
+        try:
+            req = urllib.request.Request(f"{url}/api/auth_check")
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                return resp.status == 200
+        except urllib.error.HTTPError as he:
+            if he.code in (502, 503, 530, 404):
+                return False
+            return True
+        except Exception:
+            return True  # Local router DNS may lag briefly; rely on DoH above
+
+    def _watchdog_loop(self) -> None:
+        last_tick = time.time()
+        fail_streak = 0
+        while not self._stop_event.wait(40.0):
+            now = time.time()
+            woke_from_sleep = (now - last_tick) > 75.0
+            last_tick = now
+            if not self.url or (now - self._url_ts) < 35.0:
+                fail_streak = 0
+                continue
+            healthy = self._is_tunnel_healthy(self.url)
+            if healthy is False:
+                fail_streak += 1
+                if woke_from_sleep or fail_streak >= 2:
+                    log.warning("Tunnel %s expired/disconnected; auto-restarting tunnel...", self.url)
+                    fail_streak = 0
+                    self.url = ""
+                    self.restart()
+            else:
+                fail_streak = 0
 
     def restart(self) -> None:
         self.stop_process()
@@ -174,6 +230,7 @@ class TunnelManager:
                         new_url = m.group(0).rstrip("/")
                         if new_url != self.url:
                             self.url = new_url
+                            self._url_ts = time.time()
                             log.info("Live hidden tunnel URL: %s", new_url)
                             if self._on_url:
                                 try:
