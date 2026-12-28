@@ -1187,6 +1187,69 @@ class ActionExecutor:
             pass
         return {"ok": True, "message": "Ringing your laptop!"}
 
+    def _tool_open_windows_setting(self, page: str) -> dict:
+        pages = {
+            "wifi": "ms-settings:network-wifi",
+            "wi-fi": "ms-settings:network-wifi",
+            "network": "ms-settings:network-status",
+            "bluetooth": "ms-settings:bluetooth",
+            "display": "ms-settings:display",
+            "screen": "ms-settings:display",
+            "sound": "ms-settings:sound",
+            "audio": "ms-settings:sound",
+            "battery": "ms-settings:batterysaver",
+            "power": "ms-settings:powersleep",
+            "apps": "ms-settings:appsfeatures",
+            "privacy": "ms-settings:privacy",
+            "mic": "ms-settings:privacy-microphone",
+            "microphone": "ms-settings:privacy-microphone",
+            "camera": "ms-settings:privacy-webcam",
+            "update": "ms-settings:windowsupdate",
+            "storage": "ms-settings:storagesense",
+            "notifications": "ms-settings:notifications",
+            "about": "ms-settings:about",
+            "theme": "ms-settings:personalization",
+            "wallpaper": "ms-settings:personalization-background",
+            "startup": "ms-settings:startupapps",
+        }
+        p = page.strip().lower()
+        uri = pages.get(p)
+        if not uri:
+            for k, v in pages.items():
+                if k in p or p in k:
+                    uri = v
+                    break
+        os.startfile(uri or "ms-settings:")  # type: ignore[attr-defined]
+        return {"ok": True, "message": f"Opening Windows {page} settings."}
+
+    def _tool_get_pc_info(self) -> dict:
+        import platform
+        import psutil
+        import socket
+
+        disk = psutil.disk_usage("C:\\")
+        free_gb = disk.free / (1024 ** 3)
+        total_gb = disk.total / (1024 ** 3)
+        boot = dt.datetime.fromtimestamp(psutil.boot_time())
+        uptime_hrs = (dt.datetime.now() - boot).total_seconds() / 3600.0
+        hostname = socket.gethostname()
+        return {
+            "ok": True,
+            "message": (
+                f"PC {hostname} running Windows {platform.release()}. "
+                f"Disk C has {free_gb:.0f} GB free out of {total_gb:.0f} GB. "
+                f"Uptime is {uptime_hrs:.1f} hours."
+            ),
+        }
+
+    def _tool_empty_recycle_bin(self) -> dict:
+        try:
+            # SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
+            ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0x0007)
+            return {"ok": True, "message": "Emptied the Recycle Bin."}
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not empty Recycle Bin: {exc}"}
+
     def _tool_open_folder(self, folder_name: str) -> dict:
         key = folder_name.strip().lower()
         factory = FOLDER_MAP.get(key)

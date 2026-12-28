@@ -379,6 +379,25 @@ def _build_gemini_tools():
             parameters=types.Schema(type=types.Type.OBJECT, properties={}),
         ),
         types.FunctionDeclaration(
+            name="open_windows_setting",
+            description="Open any Windows Settings page: wifi, bluetooth, display, sound, battery, apps, privacy, microphone, camera, update, storage, notifications, startup, theme, about.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"page": types.Schema(type=types.Type.STRING)},
+                required=["page"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="get_pc_info",
+            description="Get PC name, Windows version, C: drive free storage in GB, and uptime.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="empty_recycle_bin",
+            description="Empty the Windows Recycle Bin.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
             name="open_folder",
             description="Open a Windows folder (desktop, downloads, documents, pictures, music, videos, screenshots, home, or path).",
             parameters=types.Schema(
@@ -599,8 +618,12 @@ class AssistantBrain:
             f"Current local time: {now}. Saved contacts: {contact_names}. "
             "Keep spoken replies short, natural, and direct (1-2 sentences unless asked for detail). "
             "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
+            "Never give up or say you cannot do something if ANY of your tools can fulfill the intent directly or partially. "
+            "For multi-part commands, chain multiple tools together in sequence. "
             "Always interpret casual, natural speech generously and pick the closest tool: "
             "'insta' -> instagram, 'yt' -> youtube, 'photoshop'/'word'/'excel'/'vn'/'snipping tool'/'xbox'/'myasus' -> open_app. "
+            "'wifi settings'/'bluetooth settings'/'update windows' -> open_windows_setting. "
+            "'how much storage left'/'pc info' -> get_pc_info. "
             "'what is on my screen'/'explain this'/'read screen' -> analyze_screen. "
             "'new folder called X' -> create_folder; 'make a file X' -> create_file; 'clean downloads' -> organize_downloads. "
             "'ping X'/'msg X'/'whatsapp X' -> send_whatsapp_message; 'call X' -> make_phone_call. "
@@ -742,7 +765,7 @@ class AssistantBrain:
         )
 
         final_text = ""
-        for _ in range(5):
+        for _ in range(6):
             calls = response.function_calls or []
             if not calls:
                 final_text = (response.text or "").strip()

@@ -151,6 +151,9 @@
         <span id="modeSub">Standalone • Works without PC</span>
       </div>
       <div class="top-btns">
+        <button class="icon-btn" id="helpBtn" title="Commands" aria-label="Commands">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
         <button class="icon-btn" id="contactsBtn" title="Contacts" aria-label="Contacts">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
         </button>
@@ -190,6 +193,28 @@
   </div>
 
   <div class="backdrop" id="backdrop"></div>
+
+  <div class="drawer" id="helpDrawer">
+    <div class="drawer-head"><h3>Commands &amp; Demo</h3><button class="icon-btn" data-close>&times;</button></div>
+    <div class="drawer-body">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button class="chip" data-demo="What's the weather?">Weather</button>
+        <button class="chip" data-demo="Latest news">Top News</button>
+        <button class="chip" data-demo="Play believer on YouTube">YouTube</button>
+        <button class="chip" data-demo="Maps nearest cafe">Maps</button>
+        <button class="chip" data-demo="Timer for 5 minutes">5m Timer</button>
+        <button class="chip" data-demo="Read my notes">Read Notes</button>
+        <button class="chip" data-demo="Note buy milk">Save Note</button>
+      </div>
+      <div style="font-size:12px;color:#64748b;line-height:1.55;background:#f8fafc;padding:10px;border-radius:10px;">
+        <strong style="color:#0f172a;">Try saying or typing:</strong><br>
+        • <b>"Text [name] on WhatsApp [msg]"</b><br>
+        • <b>"Call [name]"</b> or <b>"SMS [name] [msg]"</b><br>
+        • <b>"Play [song]"</b> or <b>"Maps [place]"</b><br>
+        • <b>"Remember to [note]"</b> / <b>"Timer for 5 min"</b>
+      </div>
+    </div>
+  </div>
 
   <div class="drawer" id="contactsDrawer">
     <div class="drawer-head"><h3>Phone Contacts</h3><button class="icon-btn" data-close>&times;</button></div>
@@ -466,6 +491,10 @@
     } else if (low.includes("clear notes")) {
       saveNotes([]); reply = "Cleared all notes.";
     }
+    // News
+    else if (low.includes("news") || low.includes("headlines")) {
+      reply = (await askGemini(`Give 3 short bullet-free latest headline summaries about: ${text}`))?.text || "Check Google News for headlines.";
+    }
     // Gemini AI Q&A
     else {
       try {
@@ -556,6 +585,11 @@
       row.appendChild(d); list.appendChild(row);
     });
   }
+  document.getElementById("helpBtn").onclick = () => openD("helpDrawer");
+  document.querySelectorAll("[data-demo]").forEach((b) => {
+    b.onclick = () => { closeD(); handleCommand(b.dataset.demo); };
+  });
+
   document.getElementById("contactsBtn").onclick = () => { renderContacts(); openD("contactsDrawer"); };
   document.getElementById("addContactBtn").onclick = () => {
     const name = document.getElementById("cName").value.trim();
