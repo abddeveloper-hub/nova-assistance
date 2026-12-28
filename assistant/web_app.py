@@ -76,6 +76,22 @@ def _is_loopback(ip: str) -> bool:
 
 def _get_tailscale_ip() -> str:
     """Return this PC's Tailscale IPv4 address if Tailscale is installed & connected."""
+    try:
+        import psutil
+
+        for iface, addrs in psutil.net_if_addrs().items():
+            is_ts_iface = "tailscale" in iface.lower()
+            for a in addrs:
+                if int(getattr(a, "family", 0)) == int(socket.AF_INET):
+                    ip = (a.address or "").strip()
+                    parts = ip.split(".")
+                    if len(parts) == 4 and parts[0] == "100":
+                        second = int(parts[1])
+                        if is_ts_iface or 64 <= second <= 127:
+                            return ip
+    except Exception:
+        pass
+
     candidates = [
         "tailscale",
         r"C:\Program Files\Tailscale\tailscale.exe",
@@ -87,7 +103,7 @@ def _get_tailscale_ip() -> str:
             out = subprocess.check_output(
                 [exe, "ip", "-4"],
                 stderr=subprocess.DEVNULL,
-                timeout=2,
+                timeout=5,
                 creationflags=creation,
             ).decode("utf-8", errors="ignore").strip()
             for line in out.splitlines():
