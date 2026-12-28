@@ -197,6 +197,8 @@ class NovaWebApp:
         self._port = FIXED_UI_PORT
         self.hub = EventHub()
         self.messages: List[dict] = []
+        self._msg_seq = 0
+        self._msg_lock = threading.Lock()
         self._hotkey_registered = False
         self._stop_event = threading.Event()
         self._browser_proc: Optional[subprocess.Popen] = None
@@ -245,16 +247,40 @@ class NovaWebApp:
             "hotkey": self.settings.hotkey,
         }
 
-    def _push_message(self, role: str, text: str) -> None:
-        self.messages.append({"role": role, "text": text})
-        if len(self.messages) > 60:
-            self.messages = self.messages[-60:]
-        self.hub.publish({"type": "message", "role": role, "text": text})
+    def _push_message(self, role: str, text: str) -> dict:
+        with self._msg_lock:
+            self._msg_seq += 1
+            entry = {"id": self._msg_seq, "role": role, "text": text}
+            self.messages.append(entry)
+            if len(self.messages) > 60:
+                self.messages = self.messages[-60:]
+        self.hub.publish({"type": "message", "id": entry["id"], "role": role, "text": text})
+        return entry
 
     def _push_state(self, state: str, text: Optional[str] = None) -> None:
         if state == "idle" and self.brain.pending is not None:
             text = "Say 'yes' / 'no' or click Confirm / Cancel"
         self.hub.publish({"type": "state", "state": state, "text": text})
+
+    def _process_command_sync(self, text: str, skip_user_id: Optional[int] = None) -> dict:
+        clean = text.strip()
+        if not clean:
+            return {"ok": False, "reply": "Didn't catch that. Try again?", "pending_prompt": None}
+        user_entry = self._push_message("user", clean)
+        self._push_state("thinking")
+        try:
+            reply = self.brain.respond(clean)
+        except Exception as exc:
+            log.exception("Brain error on %r", clean)
+            reply = BrainReply(f"Sorry, I hit an error: {exc}")
+        bot_entry = self._handle_reply(reply)
+        return {
+            "ok": True,
+            "user_id": user_entry["id"],
+            "bot_id": bot_entry["id"],
+            "reply": reply.text,
+            "pending_prompt": reply.pending_action.prompt if reply.pending_action else None,
+        }
 
     def _process_command(self, text: str) -> None:
         clean = text.strip()
@@ -265,17 +291,22 @@ class NovaWebApp:
         threading.Thread(target=self._brain_worker, args=(clean,), daemon=True).start()
 
     def _brain_worker(self, text: str) -> None:
-        reply = self.brain.respond(text)
+        try:
+            reply = self.brain.respond(text)
+        except Exception as exc:
+            log.exception("Brain error on %r", text)
+            reply = BrainReply(f"Sorry, I hit an error: {exc}")
         self._handle_reply(reply)
 
-    def _handle_reply(self, reply: BrainReply) -> None:
-        self._push_message("assistant", reply.text)
+    def _handle_reply(self, reply: BrainReply) -> dict:
+        bot_entry = self._push_message("assistant", reply.text)
         self.hub.publish(
             {"type": "confirm", "prompt": reply.pending_action.prompt if reply.pending_action else None}
         )
         if self.settings.tts_enabled:
             self.voice.speak(reply.text)
         self._push_state("idle")
+        return bot_entry
 
     def _start_browser_voice_after_wake(self) -> bool:
         """Hand command capture to Edge's modern Web Speech API (waits briefly if window just opened)."""
@@ -597,8 +628,8 @@ class NovaWebApp:
 
                 if self.path == "/api/send":
                     app.voice.resume_wake()
-                    app._process_command(str(data.get("text", "")))
-                    self._send_json({"ok": True})
+                    res = app._process_command_sync(str(data.get("text", "")))
+                    self._send_json(res)
                     return
 
                 if self.path == "/api/listen":

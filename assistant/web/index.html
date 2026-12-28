@@ -1422,7 +1422,13 @@
   setInterval(pollHud, lowPower ? 12000 : 4000);
 
   // ── Chat & Actions ───────────────────────────────────────
-  function addMessage(role, text) {
+  const seenMsgIds = new Set();
+
+  function addMessage(role, text, id = null) {
+    if (id !== null && id !== undefined) {
+      if (seenMsgIds.has(id)) return;
+      seenMsgIds.add(id);
+    }
     removeThinking();
     const wrap = document.createElement("div");
     wrap.className = `msg ${role}`;
@@ -1436,6 +1442,7 @@
     wrap.appendChild(b); wrap.appendChild(m);
     chatEl.appendChild(wrap);
     chatEl.scrollTop = chatEl.scrollHeight;
+    return wrap;
   }
 
   function showThinking() {
@@ -1592,7 +1599,27 @@
       }
       return;
     }
-    await post("/api/send", { text: clean });
+
+    // Laptop Mode: render user message immediately + render direct HTTP reply
+    // (guarantees commands & replies are ALWAYS visible on mobile even if SSE is buffered!)
+    const localUserBubble = addMessage("user", clean);
+    setState("thinking");
+    try {
+      const res = await post("/api/send", { text: clean });
+      if (res.user_id && localUserBubble) {
+        if (seenMsgIds.has(res.user_id)) localUserBubble.remove();
+        else seenMsgIds.add(res.user_id);
+      }
+      if (res.reply) {
+        addMessage("assistant", res.reply, res.bot_id ?? null);
+        if (isMobileDevice) speakOnPhone(res.reply);
+      }
+      setConfirmation(res.pending_prompt || null);
+      setState("idle");
+    } catch (err) {
+      addMessage("assistant", "Could not reach Nova on your laptop. Check connection.");
+      setState("error", "Connection error");
+    }
   }
 
   document.getElementById("sendBtn").onclick = () => sendText(cmdInput.value);
@@ -1903,8 +1930,9 @@
   async function connectApp() {
     const data = await apiGet("/api/state");
     applyHeader(data);
+    seenMsgIds.clear();
     chatEl.innerHTML = "";
-    (data.messages || []).forEach((m) => addMessage(m.role, m.text));
+    (data.messages || []).forEach((m) => addMessage(m.role, m.text, m.id ?? null));
     setConfirmation(data.pending_prompt || null);
 
     if (sseConn) sseConn.close();
@@ -1913,7 +1941,7 @@
     sseConn.onmessage = (ev) => {
       if (targetMode === "phone") return; // Phone mode uses its own local replies
       const msg = JSON.parse(ev.data);
-      if (msg.type === "message") addMessage(msg.role, msg.text);
+      if (msg.type === "message") addMessage(msg.role, msg.text, msg.id ?? null);
       else if (msg.type === "state") { if (!recBusy) setState(msg.state, msg.text); }
       else if (msg.type === "start_voice") startBrowserVoice(!!msg.greet);
       else if (msg.type === "confirm") setConfirmation(msg.prompt);
