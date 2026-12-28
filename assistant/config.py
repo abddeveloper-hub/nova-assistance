@@ -59,7 +59,7 @@ class Settings:
     remote_pin: str = ""
     mic_energy_threshold: float = 0.015
     silence_duration: float = 1.1
-    max_listen_seconds: int = 12
+    max_listen_seconds: int = 30
     stt_language: str = "en-US"
     default_country_code: str = "91"
     whatsapp_auto_send: bool = True
@@ -88,7 +88,7 @@ class Settings:
             remote_pin=os.getenv("REMOTE_PIN", "").strip(),
             mic_energy_threshold=_as_float(os.getenv("MIC_ENERGY_THRESHOLD"), 0.015),
             silence_duration=_as_float(os.getenv("SILENCE_DURATION"), 1.1),
-            max_listen_seconds=_as_int(os.getenv("MAX_LISTEN_SECONDS"), 12),
+            max_listen_seconds=_as_int(os.getenv("MAX_LISTEN_SECONDS"), 30),
             stt_language=os.getenv("STT_LANGUAGE", "en-US").strip() or "en-US",
             default_country_code=re.sub(r"\D", "", os.getenv("DEFAULT_COUNTRY_CODE", "91")) or "91",
             whatsapp_auto_send=_as_bool(os.getenv("WHATSAPP_AUTO_SEND"), True),

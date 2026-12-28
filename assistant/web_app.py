@@ -289,8 +289,8 @@ class NovaWebApp:
             self._msg_seq += 1
             entry = {"id": self._msg_seq, "role": role, "text": text}
             self.messages.append(entry)
-            if len(self.messages) > 60:
-                self.messages = self.messages[-60:]
+            if len(self.messages) > 500:
+                self.messages = self.messages[-500:]
         self.hub.publish({"type": "message", "id": entry["id"], "role": role, "text": text})
         return entry
 
@@ -359,7 +359,7 @@ class NovaWebApp:
         self._voice_gen += 1
         gen = self._voice_gen
         # Safety watchdog: auto-resume wake word after 15s only if THIS session didn't finish
-        threading.Timer(15.0, lambda: self._voice_watchdog(gen)).start()
+        threading.Timer(30.0, lambda: self._voice_watchdog(gen)).start()
         return True
 
     def _voice_watchdog(self, gen: int) -> None:
@@ -379,7 +379,7 @@ class NovaWebApp:
             self.hub.publish({"type": "start_voice", "greet": False})
             self._voice_gen += 1
             gen = self._voice_gen
-            threading.Timer(15.0, lambda: self._voice_watchdog(gen)).start()
+            threading.Timer(30.0, lambda: self._voice_watchdog(gen)).start()
         else:
             threading.Thread(target=self._listen_worker, daemon=True).start()
 

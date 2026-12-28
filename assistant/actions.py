@@ -91,6 +91,7 @@ APP_MAP: Dict[str, tuple] = {
     "gemini": ("url", "https://gemini.google.com"),
     "gmail": ("url", "https://mail.google.com"),
     "chatgpt": ("url", "https://chatgpt.com"),
+    "chat gpt": ("url", "https://chatgpt.com"),
     "google": ("url", "https://www.google.com"),
 }
 
@@ -134,6 +135,10 @@ def _get_uwp_apps() -> List[tuple[str, str]]:
 def _find_uwp_app_id(query: str) -> Optional[tuple[str, str]]:
     """Find any Windows Store / UWP / PWA app via cached Get-StartApps with strict token scoring."""
     q = query.strip().lower()
+    if q == "chat gpt":
+        q = "chatgpt"
+    elif q == "codex":
+        q = "chatgpt"
     if not q:
         return None
     stopwords = {"the", "a", "an", "in", "on", "it", "to", "of", "for", "and", "my", "app"}
@@ -711,13 +716,15 @@ class ActionExecutor:
 
     def _tool_open_app(self, app_name: str) -> dict:
         key = app_name.strip().lower()
+        comspec = os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe")
+        no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-        # 1. Exact built-in desktop executables & system URIs (WhatsApp, Calc, Notepad, Chrome, Edge, Settings...)
+        # 1. Exact built-in desktop executables & system URIs (word-boundary match so 'codex' never matches 'code')
         desktop_first = {k: v for k, v in APP_MAP.items() if v[0] != "url"}
         target = desktop_first.get(key)
         if not target:
             for k, v in desktop_first.items():
-                if k == key or (len(key) >= 4 and (k in key or key in k)):
+                if k == key or (len(k) >= 4 and re.search(rf"\b{re.escape(k)}\b", key)):
                     target = v
                     break
 
@@ -730,9 +737,9 @@ class ActionExecutor:
                 if os.path.exists(chosen):
                     subprocess.Popen([chosen], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 else:
-                    subprocess.Popen(["cmd", "/c", "start", "", chosen], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    subprocess.Popen([comspec, "/c", "start", "", chosen], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=no_win)
             else:
-                subprocess.Popen(["cmd", "/c", "start", "", value], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.Popen([comspec, "/c", "start", "", value], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=no_win)
             return {"ok": True, "message": f"Opening {app_name}."}
 
         # 2. Search installed Windows Start Menu .lnk shortcuts FIRST (Word, Photoshop, VN, Git, etc.)
@@ -753,14 +760,14 @@ class ActionExecutor:
             )
             return {"ok": True, "message": f"Opening {uwp_name}."}
 
-        # 4. Fallback to web URLs (YouTube, Gmail, Instagram web, etc.) only if no desktop app matched
+        # 4. Fallback to web URLs (YouTube, Gmail, Gemini, etc.) only if no desktop app matched
         url_target = APP_MAP.get(key)
         if url_target and url_target[0] == "url":
             webbrowser.open(url_target[1])
             return {"ok": True, "message": f"Opening {app_name} in browser."}
 
         try:
-            subprocess.Popen(["cmd", "/c", "start", "", app_name], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen([comspec, "/c", "start", "", app_name], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=no_win)
             return {"ok": True, "message": f"Opening {app_name}."}
         except Exception as exc:
             return {"ok": False, "error": f"Could not open {app_name}: {exc}"}
@@ -1026,6 +1033,139 @@ class ActionExecutor:
         except Exception as exc:
             log.warning("Instagram desktop UIA search failed, falling back to browser: %s", exc)
             return None
+
+    def _tool_search_in_app(self, query: str) -> dict:
+        """Search directly inside the currently active/open desktop app or page instead of opening a new browser search."""
+        import pyautogui
+        import pyperclip
+
+        q = (query or "").strip()
+        if not q:
+            return {"ok": False, "error": "Please say what to search."}
+
+        user32 = ctypes.windll.user32
+        top_windows: List[tuple[int, str, str]] = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.replace("\u200b", "").strip()
+            tl = title.lower()
+            if not title or tl in {"program manager", "windows input experience", "search"} or tl.startswith("nova"):
+                return True
+            cls_buf = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(hwnd, cls_buf, 128)
+            top_windows.append((int(hwnd), title, cls_buf.value))
+            return len(top_windows) < 5
+
+        user32.EnumWindows(_cb, 0)
+        if not top_windows:
+            return self._tool_web_search(q, site="google")
+
+        hwnd, title, cls_name = top_windows[0]
+        tl = title.lower()
+        browser_suffixes = ("- google chrome", "- microsoft edge", "- brave", "- mozilla firefox", "- opera")
+        is_browser = any(s in tl for s in browser_suffixes)
+
+        # 1. Instagram desktop app
+        if "instagram" in tl and not is_browser:
+            res = self._open_in_instagram_app(q)
+            if res is not None:
+                return res
+
+        # 2. WhatsApp desktop app
+        if "whatsapp" in tl:
+            if self._open_whatsapp_contact_by_search(q):
+                return {"ok": True, "message": f"Searched WhatsApp for '{q}'."}
+
+        self._focus_hwnd(hwnd)
+        pyautogui.FAILSAFE = False
+
+        # 3. YouTube tab already open in browser
+        if "youtube" in tl:
+            pyautogui.press("/")
+            time.sleep(0.15)
+            pyautogui.hotkey("ctrl", "a")
+            pyperclip.copy(q)
+            pyautogui.hotkey("ctrl", "v")
+            time.sleep(0.08)
+            pyautogui.press("enter")
+            return {"ok": True, "message": f"Searched YouTube for '{q}'."}
+
+        # 4. File Explorer
+        if cls_name == "CabinetWClass" or "file explorer" in tl:
+            pyautogui.hotkey("ctrl", "e")
+            time.sleep(0.18)
+            pyautogui.hotkey("ctrl", "a")
+            pyperclip.copy(q)
+            pyautogui.hotkey("ctrl", "v")
+            time.sleep(0.08)
+            pyautogui.press("enter")
+            return {"ok": True, "message": f"Searched in File Explorer for '{q}'."}
+
+        # 5. VS Code / Antigravity / Cursor
+        if any(k in tl for k in ("visual studio code", "antigravity", "cursor")):
+            pyautogui.hotkey("ctrl", "shift", "f")
+            time.sleep(0.18)
+            pyperclip.copy(q)
+            pyautogui.hotkey("ctrl", "v")
+            time.sleep(0.08)
+            pyautogui.press("enter")
+            return {"ok": True, "message": f"Searched in {title[:30]} for '{q}'."}
+
+        # 6. General UIA Edit search/input box inside the currently open app (Settings, Spotify, ChatGPT, Gemini, Pinterest...)
+        try:
+            from pywinauto import Desktop
+
+            win = Desktop(backend="uia").window(handle=hwnd)
+            edits = win.descendants(control_type="Edit")
+            target_edit = None
+            best_score = -1
+            for e in edits:
+                r = e.rectangle()
+                if r.right <= r.left or r.bottom <= r.top:
+                    continue
+                name = ((e.window_text() or "") + " " + (e.element_info.name or "")).lower()
+                score = 1
+                if any(k in name for k in ("search", "find", "ask", "prompt", "message", "type", "filter")):
+                    score += 10
+                if "address" in name or "url" in name:
+                    score -= 5
+                if score > best_score:
+                    best_score = score
+                    target_edit = e
+            if target_edit is not None and best_score >= 1:
+                target_edit.click_input()
+                time.sleep(0.1)
+                pyautogui.hotkey("ctrl", "a")
+                pyperclip.copy(q)
+                pyautogui.hotkey("ctrl", "v")
+                time.sleep(0.08)
+                pyautogui.press("enter")
+                app_label = title.split(" - ")[0][:40]
+                return {"ok": True, "message": f"Searched for '{q}' inside {app_label}."}
+        except Exception as exc:
+            log.debug("UIA in-app search fallback on %s: %s", title, exc)
+
+        # 7. Standard in-app search shortcut fallback
+        if any(k in tl for k in ("discord", "slack", "notion", "spotify", "pinterest", "chatgpt")):
+            pyautogui.hotkey("ctrl", "k")
+        elif "settings" in tl:
+            pyautogui.hotkey("ctrl", "e")
+        else:
+            pyautogui.hotkey("ctrl", "f")
+        time.sleep(0.18)
+        pyperclip.copy(q)
+        pyautogui.hotkey("ctrl", "v")
+        time.sleep(0.08)
+        pyautogui.press("enter")
+        return {"ok": True, "message": f"Searched for '{q}' inside {title[:40]}."}
 
     def _tool_web_search(self, query: str, site: str = "google") -> dict:
         q = query.strip()

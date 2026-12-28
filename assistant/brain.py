@@ -128,6 +128,15 @@ def _build_gemini_tools():
             ),
         ),
         types.FunctionDeclaration(
+            name="search_in_app",
+            description="Search directly INSIDE the currently open desktop app or page (Instagram, WhatsApp, File Explorer, Settings, ChatGPT, Gemini, YouTube, Spotify, VS Code, etc.) WITHOUT opening a new Google tab.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"query": types.Schema(type=types.Type.STRING, description="Clean text or name to search inside the active app.")},
+                required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="web_search",
             description="Search directly on Google, YouTube, Instagram (uses the Instagram desktop app when installed), Amazon, Flipkart, GitHub, X/Twitter, Reddit, Wikipedia, or Maps.",
             parameters=types.Schema(
@@ -643,14 +652,14 @@ class AssistantBrain:
         msg = (result or {}).get("message") or (result or {}).get("error") or "Done"
         summary = f"{tool_name}({arg_str}) -> {msg}"
         self._recent_actions.append(summary)
-        if len(self._recent_actions) > 10:
-            self._recent_actions = self._recent_actions[-10:]
+        if len(self._recent_actions) > 50:
+            self._recent_actions = self._recent_actions[-50:]
         return summary
 
     def _format_session_memory(self) -> str:
         parts = [f"{k}={v}" for k, v in self._session_ctx.items() if v]
         ctx_line = ", ".join(parts) if parts else "none yet"
-        recent = " | ".join(self._recent_actions[-4:]) if self._recent_actions else "none"
+        recent = " | ".join(self._recent_actions[-8:]) if self._recent_actions else "none"
         return f"Context: [{ctx_line}] | Recent actions: [{recent}]"
 
     def confirm_pending(self, approved: bool) -> BrainReply:
@@ -700,7 +709,8 @@ class AssistantBrain:
             "(which searches inside the Instagram desktop app directly, NOT the browser!). "
             "- If they just created or opened a folder and say 'make a file inside it', use last_folder as location. "
             "- If they say 'scroll down', 'go back', 'refresh', call browser_action on the active window. "
-            "Never search Google in Chrome for an account/profile when the user wants it inside Instagram. "
+            "Never search Google in Chrome for an account/profile or in-app search when an app is open on screen! "
+            "When the user says 'search <X>' / 'search <X> there' / 'find <X>' while an app/window is open (Gemini, ChatGPT, File Explorer, Settings, Instagram, WhatsApp, YouTube, Spotify, VS Code, etc.), use search_in_app(query='<X>') to search INSIDE that active app — ONLY use web_search(site='google') if they explicitly ask to Google/search the web! "
             "Always strip filler words like 'account', 'profile', 'page' from the query (pass 'kkr', not 'KKR account'). "
             "When the user says 'open <app>' or 'launch <app>' (without asking to search the web), ALWAYS use open_app (NEVER web_search!). "
             "Never call web_search just because an app name sounds like a brand (e.g. Photoshop, Instagram, Pinterest, ChatGPT, Gemini, Word, VN) — use open_app! "
@@ -862,11 +872,17 @@ class AssistantBrain:
         if m:
             return self._fast("click_on_page", {"target": m.group(1)}, user_text=text)
 
-        # Fast WhatsApp chat open ("open whatsapp chat with X" / "open X's chat on whatsapp")
-        m = re.match(r"^open\s+(?:whatsapp\s+)?chat\s+(?:with\s+)?(.+)$", text, re.IGNORECASE)
+        # Fast WhatsApp chat open (requires explicit 'whatsapp' or 'chat with' so 'open chat gpt' never hijacks!)
+        m = re.match(r"^open\s+whatsapp\s+chat\s+(?:with\s+)?(.+)$", text, re.IGNORECASE)
         if m:
             return self._fast("open_whatsapp_chat", {"contact": m.group(1).strip()}, user_text=text)
-        m = re.match(r"^open\s+(.+?)(?:'s\s+chat)?\s+on\s+whatsapp$", text, re.IGNORECASE)
+        m = re.match(r"^open\s+chat\s+with\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            return self._fast("open_whatsapp_chat", {"contact": m.group(1).strip()}, user_text=text)
+        m = re.match(r"^open\s+(.+?)(?:'s\s+chat)\s*(?:on\s+whatsapp)?$", text, re.IGNORECASE)
+        if m:
+            return self._fast("open_whatsapp_chat", {"contact": m.group(1).strip()}, user_text=text)
+        m = re.match(r"^open\s+(.+?)\s+on\s+whatsapp$", text, re.IGNORECASE)
         if m:
             return self._fast("open_whatsapp_chat", {"contact": m.group(1).strip()}, user_text=text)
 
@@ -922,16 +938,18 @@ class AssistantBrain:
         if m:
             return self._fast("web_search", {"query": m.group(1).strip(), "site": m.group(2).strip()}, user_text=text)
 
-        m = re.match(r"^(?:google|search)\s+(.+)$", text, re.IGNORECASE)
-        if m and not any(w in low for w in ("on my screen", "screen", "files", "folder", "downloads")):
-            raw_q = m.group(1).strip()
-            has_followup = bool(re.search(r"\b(?:there|in\s+it|on\s+it|here|his|her|their|that)\b", low))
-            in_insta = self._session_ctx.get("last_app") == "Instagram" or "instagram" in get_active_desktop_context().lower()
-            if in_insta and (low.startswith("search ") and not low.startswith("google ")):
-                clean_insta = re.sub(r"\b(?:there|in\s+it|on\s+it|here)\b", "", raw_q, flags=re.IGNORECASE).strip()
-                if clean_insta and not re.search(r"\b(?:his|her|their|that)\b", clean_insta.lower()):
-                    return self._fast("web_search", {"query": clean_insta, "site": "instagram"}, user_text=text)
-            elif not has_followup:
+        m = re.match(r"^google\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            return self._fast("web_search", {"query": m.group(1).strip(), "site": "google"}, user_text=text)
+
+        m = re.match(r"^search\s+(.+)$", text, re.IGNORECASE)
+        if m and not any(w in low for w in ("on my screen", "screen")):
+            raw_q = re.sub(r"\b(?:there|in\s+it|on\s+it|here)\b", "", m.group(1).strip(), flags=re.IGNORECASE).strip()
+            has_pronoun = bool(re.search(r"\b(?:his|her|their|that)\b", raw_q.lower()))
+            if raw_q and not has_pronoun:
+                ctx_str = get_active_desktop_context()
+                if ctx_str not in ("none", "unknown"):
+                    return self._fast("search_in_app", {"query": raw_q}, user_text=text)
                 return self._fast("web_search", {"query": raw_q, "site": "google"}, user_text=text)
 
         # Fast Instagram context follow-up ("open kkr account" when Instagram is active/recent)
@@ -980,7 +998,7 @@ class AssistantBrain:
             self._gemini_tool = _build_gemini_tools()
         tool = self._gemini_tool
         contents = []
-        for turn in self._history[-14:]:
+        for turn in self._history[-80:]:
             contents.append(types.Content(role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]))
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
 
@@ -989,7 +1007,7 @@ class AssistantBrain:
             tools=[tool],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             temperature=0.2,
-            max_output_tokens=384,
+            max_output_tokens=8192,
         )
 
         response = self._client.models.generate_content(
@@ -1000,7 +1018,7 @@ class AssistantBrain:
 
         final_text = ""
         executed_traces: List[str] = []
-        for _ in range(6):
+        for _ in range(20):
             calls = response.function_calls or []
             if not calls:
                 final_text = (response.text or "").strip()
