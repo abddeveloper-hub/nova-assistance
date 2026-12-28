@@ -169,7 +169,10 @@ def is_installed_app(app_name: str) -> bool:
         return False
     if key in APP_MAP:
         return True
-    non_app_hints = ("link", "result", "account", "profile", "page", "video", "post", "in it", "on it", "from it", "there")
+    non_app_hints = (
+        "link", "result", "account", "profile", "page", "video", "post",
+        "in it", "on it", "from it", "there", "chat", "message", "with ",
+    )
     if any(h in key for h in non_app_hints):
         return False
     for k in APP_MAP:
