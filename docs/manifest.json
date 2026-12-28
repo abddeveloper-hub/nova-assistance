@@ -1,0 +1,18 @@
+{
+  "name": "Nova AI — Mobile",
+  "short_name": "Nova",
+  "description": "Standalone mobile AI voice assistant — works even when your laptop is off",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f8fc",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

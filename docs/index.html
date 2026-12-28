@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#6366f1" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" type="image/svg+xml" href="./icon.svg" />
+<link rel="apple-touch-icon" href="./icon.svg" />
+<title>Nova Mobile — AI Assistant</title>
+<style>
+  :root {
+    --bg: #f6f8fc;
+    --panel: rgba(255,255,255,0.85);
+    --solid: #fff;
+    --border: rgba(15,23,42,0.09);
+    --text: #0f172a;
+    --muted: #64748b;
+    --a1: #0ea5e9;
+    --a2: #6366f1;
+    --a3: #ec4899;
+    --shadow: 0 10px 28px rgba(15,23,42,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .aurora {
+    position: fixed; inset: -25%; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(circle at 18% 12%, rgba(14,165,233,0.22), transparent 40%),
+      radial-gradient(circle at 86% 18%, rgba(236,72,153,0.18), transparent 38%),
+      radial-gradient(circle at 50% 92%, rgba(99,102,241,0.16), transparent 42%);
+    filter: blur(42px);
+  }
+  .shell {
+    position: relative; z-index: 1; display: flex; flex-direction: column;
+    height: 100dvh; max-width: 520px; margin: 0 auto; padding: 12px 12px 14px; gap: 10px;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px 8px 14px; border-radius: 18px;
+    background: var(--panel); backdrop-filter: blur(20px);
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+  }
+  .brand { display: flex; flex-direction: column; }
+  .brand strong { font-size: 16px; font-weight: 800; }
+  .brand span { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .top-btns { display: flex; gap: 5px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 10px; border: 1px solid transparent;
+    background: rgba(15,23,42,0.05); color: var(--muted); display: grid; place-items: center;
+    cursor: pointer; font-size: 15px;
+  }
+  .icon-btn:hover { background: #fff; color: var(--text); }
+  .hero { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+  #botCanvas { width: 156px; height: 140px; cursor: pointer; }
+  .status {
+    margin-top: -2px; padding: 5px 14px; border-radius: 999px;
+    background: #fff; border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(15,23,42,0.06);
+    font-size: 11.5px; font-weight: 600; color: var(--text);
+    max-width: 96%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px; scrollbar-width: none; flex-shrink: 0; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex-shrink: 0; padding: 7px 12px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--border);
+    font-size: 11.5px; font-weight: 700; color: var(--text); cursor: pointer;
+    box-shadow: 0 3px 10px rgba(15,23,42,0.05);
+  }
+  .chat {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding: 4px 2px;
+  }
+  .msg { display: flex; flex-direction: column; max-width: 86%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .bubble { padding: 10px 14px; border-radius: 18px; font-size: 13.5px; line-height: 1.45; }
+  .msg.user .bubble {
+    background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; border-bottom-right-radius: 5px;
+  }
+  .msg.assistant .bubble {
+    background: #fff; border: 1px solid var(--border); color: var(--text);
+    border-bottom-left-radius: 5px; box-shadow: 0 4px 14px rgba(15,23,42,0.06);
+  }
+  .action-pill {
+    display: inline-block; margin-top: 7px; padding: 7px 14px; border-radius: 999px;
+    background: linear-gradient(135deg, var(--a1), var(--a2)); color: #fff;
+    font-size: 12px; font-weight: 700; text-decoration: none;
+  }
+  .composer {
+    display: flex; align-items: center; gap: 7px; padding: 6px 6px 6px 14px;
+    border-radius: 28px; background: #fff; border: 1px solid rgba(15,23,42,0.14);
+    box-shadow: var(--shadow); flex-shrink: 0;
+  }
+  #cmdInput { flex: 1; border: none; outline: none; font-size: 14px; background: transparent; color: var(--text); }
+  .btn-circle {
+    width: 40px; height: 40px; border-radius: 50%; border: none; display: grid; place-items: center;
+    cursor: pointer; flex-shrink: 0;
+  }
+  .send-btn { background: rgba(15,23,42,0.06); color: var(--text); }
+  .mic-btn {
+    background: linear-gradient(135deg, var(--a1), var(--a2), var(--a3));
+    color: #fff; box-shadow: 0 6px 18px rgba(99,102,241,0.38);
+  }
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.38); backdrop-filter: blur(6px);
+    z-index: 30; display: none;
+  }
+  .backdrop.open { display: block; }
+  .drawer {
+    position: fixed; left: 10px; right: 10px; bottom: 10px; max-width: 500px; margin: 0 auto;
+    max-height: 82dvh; z-index: 40; background: #fff; border-radius: 22px;
+    border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15,23,42,0.22);
+    display: none; flex-direction: column; overflow: hidden;
+  }
+  .drawer.open { display: flex; }
+  .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 13px 16px; border-bottom: 1px solid var(--border); }
+  .drawer-body { padding: 12px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .drawer-body label { font-size: 11px; font-weight: 700; color: var(--muted); display: block; margin-bottom: 4px; }
+  .drawer-body input { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid rgba(15,23,42,0.16); font-size: 13px; }
+  .btn-primary {
+    width: 100%; border: none; border-radius: 12px; padding: 11px; font-size: 13px; font-weight: 700;
+    background: linear-gradient(135deg, var(--a1), var(--a2)); color: #fff; cursor: pointer;
+  }
+  .contact-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+  .del { border: none; background: #fee2e2; color: #dc2626; padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div class="aurora"></div>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <strong>Nova Mobile</strong>
+        <span id="modeSub">Standalone • Works without PC</span>
+      </div>
+      <div class="top-btns">
+        <button class="icon-btn" id="contactsBtn" title="Contacts">&#128101;</button>
+        <button class="icon-btn" id="settingsBtn" title="Settings">&#9881;</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <canvas id="botCanvas" width="312" height="280"></canvas>
+      <div class="status" id="status">Tap the bot or mic to speak</div>
+    </section>
+
+    <div class="chips">
+      <button class="chip" data-fill="Text ">WhatsApp</button>
+      <button class="chip" data-fill="Call ">Call</button>
+      <button class="chip" data-fill="SMS ">SMS</button>
+      <button class="chip" data-prompt="Weather">Weather</button>
+      <button class="chip" data-fill="Play ">YouTube</button>
+      <button class="chip" data-fill="Maps ">Maps</button>
+      <button class="chip" data-prompt="Read my notes">Notes</button>
+      <button class="chip" data-prompt="Timer for 5 minutes">5m Timer</button>
+    </div>
+
+    <main class="chat" id="chat"></main>
+
+    <div class="composer">
+      <input id="cmdInput" type="text" placeholder="Ask Nova or give a command..." autocomplete="off" />
+      <button class="btn-circle send-btn" id="sendBtn" aria-label="Send">&#10148;</button>
+      <button class="btn-circle mic-btn" id="micBtn" aria-label="Speak">&#127908;</button>
+    </div>
+  </div>
+
+  <div class="backdrop" id="backdrop"></div>
+
+  <div class="drawer" id="contactsDrawer">
+    <div class="drawer-head"><h3>Phone Contacts</h3><button class="icon-btn" data-close>&times;</button></div>
+    <div class="drawer-body">
+      <div id="contactsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      <hr style="border:none;border-top:1px solid var(--border);">
+      <div><label>Name</label><input id="cName" placeholder="e.g. Mom" /></div>
+      <div><label>Phone Number (with country code)</label><input id="cPhone" placeholder="e.g. +919876543210" /></div>
+      <button class="btn-primary" id="addContactBtn">Save Contact</button>
+    </div>
+  </div>
+
+  <div class="drawer" id="settingsDrawer">
+    <div class="drawer-head"><h3>Settings</h3><button class="icon-btn" data-close>&times;</button></div>
+    <div class="drawer-body">
+      <div>
+        <label>Gemini API Key (saved ONLY on this phone)</label>
+        <input id="sKey" type="password" placeholder="Paste key from aistudio.google.com/apikey" />
+      </div>
+      <div>
+        <label>Gemini Model</label>
+        <input id="sModel" value="gemini-3.5-flash-lite" />
+      </div>
+      <div>
+        <label>Optional Laptop Tunnel URL (to control your PC from anywhere)</label>
+        <input id="sLaptopUrl" placeholder="e.g. https://xxxx.trycloudflare.com" />
+      </div>
+      <button class="btn-primary" id="saveSettingsBtn">Save Settings</button>
+      <a id="openLaptopBtn" class="action-pill" style="text-align:center;display:none;" target="_blank" rel="noopener">Open Laptop Remote Control</a>
+    </div>
+  </div>
+
+<script>
+  // ── Simple Animated AI Bot with Blinking Eyes ────────────
+  const canvas = document.getElementById("botCanvas");
+  const ctx = canvas.getContext("2d");
+  const CX = canvas.width / 2, CY = canvas.height / 2 + 12;
+  let state = "idle", phase = 0, blink = 0;
+
+  function drawBot() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    phase += state === "idle" ? 0.04 : 0.1;
+    blink = (blink + 1) % 160;
+    const isBlink = blink > 152 && state === "idle";
+    const by = CY + Math.sin(phase * (state === "speaking" ? 2.8 : 1.1)) * (state === "speaking" ? 8 : 5);
+
+    const sh = ctx.createRadialGradient(CX, CY + 96, 6, CX, CY + 96, 74);
+    sh.addColorStop(0, "rgba(99,102,241,0.22)");
+    sh.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = sh;
+    ctx.beginPath(); ctx.ellipse(CX, CY + 96, 74, 14, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = "#6366f1"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(CX, by - 72); ctx.lineTo(CX, by - 102); ctx.stroke();
+    ctx.fillStyle = state === "listening" ? "#0ea5e9" : "#ec4899";
+    ctx.beginPath(); ctx.arc(CX, by - 108, 12 + Math.sin(phase * 3) * 2, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#6366f1";
+    ctx.beginPath(); ctx.roundRect(CX - 110, by - 24, 20, 48, 10); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(CX + 90, by - 24, 20, 48, 10); ctx.fill();
+
+    const shell = ctx.createLinearGradient(CX - 80, by - 80, CX + 80, by + 80);
+    shell.addColorStop(0, "#ffffff"); shell.addColorStop(1, "#e0e7ff");
+    ctx.fillStyle = shell; ctx.strokeStyle = "rgba(99,102,241,0.35)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(CX - 94, by - 74, 188, 148, 54); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath(); ctx.roundRect(CX - 72, by - 46, 144, 92, 34); ctx.fill();
+
+    const eyeCol = state === "listening" ? "#22d3ee" : state === "thinking" ? "#c084fc" : "#38bdf8";
+    ctx.fillStyle = eyeCol; ctx.shadowColor = eyeCol; ctx.shadowBlur = 16;
+    for (const s of [-1, 1]) {
+      const ex = CX + s * 30, ey = by - 4;
+      if (isBlink) {
+        ctx.beginPath(); ctx.roundRect(ex - 14, ey - 2, 28, 5, 3); ctx.fill();
+      } else {
+        const h = state === "listening" ? 36 : 30;
+        ctx.beginPath(); ctx.roundRect(ex - 13, ey - h / 2, 26, h, 13); ctx.fill();
+        ctx.shadowBlur = 0; ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.beginPath(); ctx.arc(ex - 4, ey - 5, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = eyeCol; ctx.shadowBlur = 16;
+      }
+    }
+    ctx.shadowBlur = 0;
+
+    if (state === "speaking") {
+      ctx.fillStyle = "#34d399";
+      for (let i = -2; i <= 2; i++) {
+        const h = 5 + Math.abs(Math.sin(phase * 4.5 + i)) * 12;
+        ctx.beginPath(); ctx.roundRect(CX + i * 11 - 3, by + 25 - h / 2, 6, h, 3); ctx.fill();
+      }
+    } else {
+      ctx.strokeStyle = "rgba(148,163,184,0.8)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(CX, by + 16, 10, 0.3, Math.PI - 0.3); ctx.stroke();
+    }
+    requestAnimationFrame(drawBot);
+  }
+  drawBot();
+
+  // ── Local Storage Data ───────────────────────────────────
+  const getKey = () => localStorage.getItem("nova_mobile_gemini_key") || "";
+  const getModel = () => localStorage.getItem("nova_mobile_model") || "gemini-3.5-flash-lite";
+  const getLaptopUrl = () => localStorage.getItem("nova_mobile_laptop_url") || "";
+  const getContacts = () => JSON.parse(localStorage.getItem("nova_mobile_contacts") || "[]");
+  const saveContacts = (c) => localStorage.setItem("nova_mobile_contacts", JSON.stringify(c));
+  const getNotes = () => JSON.parse(localStorage.getItem("nova_mobile_notes") || "[]");
+  const saveNotes = (n) => localStorage.setItem("nova_mobile_notes", JSON.stringify(n));
+
+  function resolveContact(query) {
+    const q = (query || "").trim().toLowerCase();
+    const digits = q.replace(/\D/g, "");
+    if (digits.length >= 7 && !/[a-z]/.test(q)) return { name: query, phone: query.startsWith("+") ? query : "+91" + digits };
+    return getContacts().find((c) => c.name.toLowerCase().includes(q) || q.includes(c.name.toLowerCase())) || null;
+  }
+
+  const chatEl = document.getElementById("chat");
+  const statusEl = document.getElementById("status");
+  const cmdInput = document.getElementById("cmdInput");
+
+  function setStatus(s, text) {
+    state = s;
+    statusEl.textContent = text || (s === "listening" ? "Listening..." : s === "thinking" ? "Thinking..." : s === "speaking" ? "Speaking..." : "Tap the bot or mic to speak");
+  }
+
+  function addMsg(role, text, action) {
+    const wrap = document.createElement("div");
+    wrap.className = `msg ${role}`;
+    const b = document.createElement("div");
+    b.className = "bubble";
+    b.textContent = text;
+    if (action && action.url) {
+      const a = document.createElement("a");
+      a.className = "action-pill"; a.href = action.url; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = action.label || "Open";
+      b.appendChild(document.createElement("br"));
+      b.appendChild(a);
+    }
+    wrap.appendChild(b);
+    chatEl.appendChild(wrap);
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function speak(text) {
+    try {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.04;
+      u.onstart = () => setStatus("speaking");
+      u.onend = () => setStatus("idle");
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
+  async function askGemini(text) {
+    const key = getKey();
+    if (!key) return null;
+    const contacts = getContacts().map((c) => c.name).join(", ") || "none";
+    const sys = `You are Nova, a concise mobile AI voice assistant. Current time: ${new Date().toLocaleString()}. Contacts: ${contacts}. Reply in 1-2 short plain sentences (no markdown or emojis).`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(getModel())}:generateContent?key=${encodeURIComponent(key)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: sys }] },
+        contents: [{ role: "user", parts: [{ text }] }],
+      }),
+    });
+    const data = await res.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+  }
+
+  async function handleCommand(raw) {
+    const text = (raw || "").trim();
+    if (!text) return;
+    cmdInput.value = "";
+    addMsg("user", text);
+    setStatus("thinking");
+
+    const low = text.toLowerCase();
+    let reply = "", action = null;
+
+    // WhatsApp
+    let m = text.match(/^(?:text|whatsapp|message)\s+(.+?)(?:\s+on\s+whatsapp)?(?:\s+saying\s+|\s+)(.+)$/i);
+    if (m) {
+      const c = resolveContact(m[1]);
+      if (c) {
+        const digits = c.phone.replace(/\D/g, "");
+        action = { url: `https://wa.me/${digits}?text=${encodeURIComponent(m[2])}`, label: `Open WhatsApp (${c.name})` };
+        reply = `Opening WhatsApp for ${c.name}.`;
+      } else {
+        action = { url: `https://api.whatsapp.com/send?text=${encodeURIComponent(m[2])}`, label: "Pick contact in WhatsApp" };
+        reply = `I opened WhatsApp with your message ready.`;
+      }
+    }
+    // Call
+    else if ((m = text.match(/^(?:call|dial)\s+(.+)$/i))) {
+      const c = resolveContact(m[1]);
+      if (c) {
+        action = { url: `tel:${c.phone}`, label: `Call ${c.name}` };
+        reply = `Calling ${c.name}.`;
+      } else {
+        reply = `I couldn't find "${m[1]}" in your phone contacts. Tap the Contacts icon to add them.`;
+      }
+    }
+    // SMS
+    else if ((m = text.match(/^sms\s+(.+?)\s+(.+)$/i))) {
+      const c = resolveContact(m[1]);
+      const target = c ? c.phone : m[1];
+      action = { url: `sms:${target}?body=${encodeURIComponent(m[2])}`, label: `Send SMS` };
+      reply = `Opening SMS for ${c ? c.name : m[1]}.`;
+    }
+    // YouTube
+    else if ((m = text.match(/^play\s+(.+)$/i))) {
+      action = { url: `https://www.youtube.com/results?search_query=${encodeURIComponent(m[1])}`, label: "Open YouTube" };
+      reply = `Opening YouTube for ${m[1]}.`;
+    }
+    // Maps
+    else if ((m = text.match(/^(?:maps|directions to|find)\s+(.+)$/i))) {
+      action = { url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m[1])}`, label: "Open Maps" };
+      reply = `Opening Google Maps for ${m[1]}.`;
+    }
+    // Weather
+    else if (low.includes("weather")) {
+      const city = (low.match(/weather\s+in\s+(.+)/) || [])[1] || "";
+      try {
+        const res = await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=%l:+%C,+%t`);
+        reply = `Weather: ${(await res.text()).trim()}`;
+      } catch (_) { reply = "Couldn't fetch weather right now."; }
+    }
+    // Timer
+    else if ((m = low.match(/timer\s+(?:for\s+)?(\d+)\s*(sec|second|min|minute|hr|hour)/))) {
+      const mult = m[2].startsWith("h") ? 3600 : m[2].startsWith("m") ? 60 : 1;
+      const secs = parseInt(m[1], 10) * mult;
+      setTimeout(() => {
+        const done = "Your timer is done!";
+        addMsg("assistant", done); speak(done);
+        if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+      }, secs * 1000);
+      reply = `Timer set for ${m[1]} ${m[2]}${m[1] === "1" ? "" : "s"}.`;
+    }
+    // Notes
+    else if ((m = text.match(/^(?:note|remember\s+to|remember)\s+(.+)$/i))) {
+      const notes = getNotes(); notes.push(m[1].trim()); saveNotes(notes);
+      reply = `Saved note: ${m[1].trim()}`;
+    } else if (low.includes("notes")) {
+      const notes = getNotes();
+      reply = notes.length ? `Your notes: ${notes.join("; ")}` : "You have no notes saved yet.";
+    } else if (low.includes("clear notes")) {
+      saveNotes([]); reply = "Cleared all notes.";
+    }
+    // Gemini AI Q&A
+    else {
+      try {
+        reply = (await askGemini(text)) || "Add your Gemini API key in Settings for full AI answers — or try Call, Text, SMS, Weather, Play, Maps, or Timer!";
+      } catch (_) {
+        reply = "Couldn't reach Gemini right now. Check your API key in Settings.";
+      }
+    }
+
+    addMsg("assistant", reply, action);
+    speak(reply);
+    if (action && action.url && !action.url.startsWith("http")) {
+      try { window.location.href = action.url; } catch (_) {}
+    }
+    setStatus("idle");
+  }
+
+  document.getElementById("sendBtn").onclick = () => handleCommand(cmdInput.value);
+  cmdInput.addEventListener("keydown", (e) => { if (e.key === "Enter") handleCommand(cmdInput.value); });
+  document.querySelectorAll(".chip").forEach((c) => {
+    c.onclick = () => {
+      if (c.dataset.prompt) handleCommand(c.dataset.prompt);
+      else { cmdInput.value = c.dataset.fill; cmdInput.focus(); }
+    };
+  });
+
+  // ── Live Mobile Voice (works on HTTPS!) ──────────────────
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function startVoice() {
+    if (!SR) { setStatus("idle", "Type below (voice not supported here)"); return; }
+    const rec = new SR();
+    rec.lang = "en-US"; rec.interimResults = true;
+    let finalText = "";
+    setStatus("listening", "Listening...");
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const p = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += " " + p; else interim += p;
+      }
+      statusEl.textContent = `"${(finalText + " " + interim).trim()}"`;
+    };
+    rec.onerror = () => setStatus("idle", "Allow mic & try again");
+    rec.onend = () => {
+      if (finalText.trim()) handleCommand(finalText.trim());
+      else setStatus("idle");
+    };
+    rec.start();
+  }
+  document.getElementById("micBtn").onclick = startVoice;
+  canvas.onclick = startVoice;
+
+  // ── Drawers ──────────────────────────────────────────────
+  const backdrop = document.getElementById("backdrop");
+  const openD = (id) => { backdrop.classList.add("open"); document.getElementById(id).classList.add("open"); };
+  const closeD = () => { backdrop.classList.remove("open"); document.querySelectorAll(".drawer").forEach((d) => d.classList.remove("open")); };
+  backdrop.onclick = closeD;
+  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeD));
+
+  function renderContacts() {
+    const list = document.getElementById("contactsList");
+    const items = getContacts();
+    list.innerHTML = items.length ? "" : '<div style="font-size:12px;color:#64748b;text-align:center;">No contacts yet.</div>';
+    items.forEach((c, i) => {
+      const row = document.createElement("div"); row.className = "contact-row";
+      row.innerHTML = `<div><strong>${c.name}</strong><div style="font-size:11px;color:#64748b;">${c.phone}</div></div>`;
+      const d = document.createElement("button"); d.className = "del"; d.textContent = "Delete";
+      d.onclick = () => { const arr = getContacts(); arr.splice(i, 1); saveContacts(arr); renderContacts(); };
+      row.appendChild(d); list.appendChild(row);
+    });
+  }
+  document.getElementById("contactsBtn").onclick = () => { renderContacts(); openD("contactsDrawer"); };
+  document.getElementById("addContactBtn").onclick = () => {
+    const name = document.getElementById("cName").value.trim();
+    const phone = document.getElementById("cPhone").value.trim();
+    if (!name || !phone) return;
+    const arr = getContacts(); arr.push({ name, phone }); saveContacts(arr);
+    document.getElementById("cName").value = ""; document.getElementById("cPhone").value = "";
+    renderContacts();
+  };
+
+  function syncLaptopBtn() {
+    const url = getLaptopUrl();
+    const btn = document.getElementById("openLaptopBtn");
+    if (url) { btn.href = url; btn.style.display = "block"; }
+    else btn.style.display = "none";
+  }
+
+  document.getElementById("settingsBtn").onclick = () => {
+    document.getElementById("sKey").value = getKey();
+    document.getElementById("sModel").value = getModel();
+    document.getElementById("sLaptopUrl").value = getLaptopUrl();
+    syncLaptopBtn();
+    openD("settingsDrawer");
+  };
+  document.getElementById("saveSettingsBtn").onclick = () => {
+    localStorage.setItem("nova_mobile_gemini_key", document.getElementById("sKey").value.trim());
+    localStorage.setItem("nova_mobile_model", document.getElementById("sModel").value.trim() || "gemini-3.5-flash-lite");
+    localStorage.setItem("nova_mobile_laptop_url", document.getElementById("sLaptopUrl").value.trim());
+    syncLaptopBtn();
+    closeD();
+  };
+
+  addMsg("assistant", "Hi! I'm Nova Mobile. Tap the mic or a quick button below. Open Settings (gear icon) once to add your Gemini API key!");
+</script>
+</body>
+</html>
