@@ -637,6 +637,7 @@ class NovaWebApp:
                             "remote_enabled": s.remote_enabled,
                             "remote_pin": s.remote_pin,
                             "lan_url": f"http://{app._lan_ip}:{app._port}",
+                            "tunnel_url": app.tunnel.url,
                         }
                     )
                     return

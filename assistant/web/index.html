@@ -618,12 +618,6 @@
     color: #fff;
     box-shadow: 0 3px 10px rgba(var(--rgb-2), 0.3);
   }
-  .power-pill { color: #059669; font-weight: 800; }
-  .power-pill.standby { color: #6366f1; }
-  .power-pill.running {
-    background: rgba(16, 185, 129, 0.14);
-    color: #047857;
-  }
 
   .pin-overlay {
     position: fixed;
@@ -785,7 +779,6 @@
     <div class="mode-switch">
       <button class="mode-tab active" id="modeLaptopBtn" data-mode="laptop">Laptop</button>
       <button class="mode-tab" id="modePhoneBtn" data-mode="phone">Phone</button>
-      <button class="mode-tab power-pill running" id="laptopPowerBtn" title="Start or standby Nova on your laptop">● Laptop On</button>
     </div>
 
     <!-- Vibrant Apple-Style Orb -->
@@ -929,7 +922,7 @@
       <div class="toggle-row"><span>Enable Voice Lock on commands</span><input type="checkbox" id="sVoiceLock" /></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
       <div class="field">
-        <label>Mobile Access (Tailscale Forever Link &amp; Same Wi-Fi QR)</label>
+        <label>Mobile Access (Anywhere 4G/5G &amp; Same Wi-Fi)</label>
         <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
         <img id="mobileQrImg" alt="Scan to open Nova on phone" style="display:none;margin:8px auto 0;width:132px;height:132px;border-radius:12px;border:1px solid var(--border);background:#fff;padding:6px;" />
       </div>
@@ -1479,19 +1472,10 @@
     else confirmCard.classList.remove("visible");
   }
 
-  let laptopStandby = false;
-  const laptopPowerBtn = document.getElementById("laptopPowerBtn");
-
   function applyHeader(data) {
     assistantNameEl.textContent = data.assistant_name || "Nova";
     document.title = `${data.assistant_name || "Nova"} — AI Assistant`;
     voiceLockActive = !!data.voice_lock_enabled;
-    laptopStandby = !!data.standby;
-    if (laptopPowerBtn) {
-      laptopPowerBtn.textContent = laptopStandby ? "▶ Start Laptop" : "● Laptop On";
-      laptopPowerBtn.classList.toggle("standby", laptopStandby);
-      laptopPowerBtn.classList.toggle("running", !laptopStandby);
-    }
     modeText.textContent = data.gemini_ready
       ? (voiceLockActive ? "Gemini v2 • Voice Locked" : "Gemini v2 • Full Access")
       : "Offline Mode";
@@ -1499,19 +1483,8 @@
     if (ttsBtn) ttsBtn.classList.toggle("active", data.tts_enabled !== false);
     const wake0 = (data.wake_words && data.wake_words[0]) || "hello nova";
     const hk = (data.hotkey || "ctrl+space").toUpperCase();
-    wakeWordHint = laptopStandby
-      ? "Standby mode • Tap Start Laptop to wake"
-      : (data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap the orb`);
+    wakeWordHint = data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap the orb`;
     if (appState === "idle") statusEl.textContent = wakeWordHint;
-  }
-
-  if (laptopPowerBtn) {
-    laptopPowerBtn.onclick = async () => {
-      const nextActive = laptopStandby;
-      const res = await post("/api/power_mode", { active: nextActive, open_ui: nextActive });
-      if (res && res.header) applyHeader(res.header);
-      setState("idle", nextActive ? "Laptop Nova started!" : "Laptop Nova in Standby");
-    };
   }
 
   // ── Remote PIN & Laptop/Phone Mode ───────────────────────
@@ -1865,14 +1838,15 @@
     document.getElementById("sPin").value = s.remote_pin || "";
     document.getElementById("sRemote").checked = s.remote_enabled !== false;
     const lanUrl = s.lan_url || "http://PC-IP:47831";
-    const tsUrl = s.tailscale_url || "";
-    const qrTarget = tsUrl || lanUrl;
-    document.getElementById("mobileInfoBox").innerHTML = tsUrl
-      ? `<b>Anywhere (Tailscale 4G/5G):</b><br><strong>${tsUrl}</strong><br><b>Same Wi-Fi:</b> ${lanUrl}<br>PIN: <strong>${s.remote_pin || "------"}</strong><br><span style="color:var(--muted);">Open Tailscale link on phone → Add to Home Screen</span>`
-      : `<b>Same Wi-Fi:</b> <strong>${lanUrl}</strong><br>PIN: <strong>${s.remote_pin || "------"}</strong><br><span style="color:var(--muted);">Sign in to Tailscale app on laptop + phone for anywhere access!</span>`;
+    const tunnelUrl = s.tunnel_url || "";
+    const pwaUrl = "https://abddeveloper-hub.github.io/nova-assistance/";
+    document.getElementById("mobileInfoBox").innerHTML =
+      `<b>Permanent Mobile Link (Anywhere):</b><br><strong>${pwaUrl}</strong><br>` +
+      (tunnelUrl ? `<b>Direct Tunnel:</b> ${tunnelUrl}<br>` : "") +
+      `<b>Same Wi-Fi:</b> ${lanUrl}<br>PIN: <strong>${s.remote_pin || "------"}</strong><br><span style="color:var(--muted);">Open permanent link on any phone &amp; enter PIN once!</span>`;
     const qrImg = document.getElementById("mobileQrImg");
     if (qrImg) {
-      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(qrTarget)}`;
+      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(pwaUrl)}`;
       qrImg.style.display = "block";
     }
     openDrawer("settingsDrawer");

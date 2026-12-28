@@ -14,9 +14,8 @@ def main() -> None:
     else:
         from assistant.web_app import NovaWebApp
 
-        open_browser = "--background" not in sys.argv and "--standby" not in sys.argv
-        standby = "--standby" in sys.argv
-        NovaWebApp(standby=standby).run(open_browser=open_browser)
+        open_browser = "--background" not in sys.argv
+        NovaWebApp().run(open_browser=open_browser)
 
 
 if __name__ == "__main__":
