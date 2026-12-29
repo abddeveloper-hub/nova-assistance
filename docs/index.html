@@ -1070,6 +1070,18 @@
     setStatusText(pool[hintCycleIdx].replace(/nova/gi, name));
   }, 9000);
 
+  const isRemotePwa = location.hostname.endsWith("github.io") || location.protocol === "file:";
+  const TUNNEL_SOURCES = [
+    "https://raw.githubusercontent.com/abddeveloper-hub/nova-assistance/main/docs/tunnel.json",
+    "./tunnel.json",
+    "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
+  ];
+  const qp = new URLSearchParams(window.location.search);
+  if (qp.get("pin")) localStorage.setItem("nova_pin", qp.get("pin").trim());
+  let novaPin = localStorage.getItem("nova_pin") || localStorage.getItem("nova_mobile_pin") || "";
+  if (novaPin && !localStorage.getItem("nova_pin")) localStorage.setItem("nova_pin", novaPin);
+  let remoteBase = (localStorage.getItem("nova_remote_url") || localStorage.getItem("nova_mobile_laptop_url") || "").replace(/\/+$/, "");
+
   let laptopConnected = !isRemotePwa;
   let hudFailCount = 0;
 
@@ -1158,18 +1170,6 @@
     alertBanner.classList.remove("open");
     post("/api/alerts/clear").catch(() => {});
   };
-
-  const isRemotePwa = location.hostname.endsWith("github.io") || location.protocol === "file:";
-  const TUNNEL_SOURCES = [
-    "https://raw.githubusercontent.com/abddeveloper-hub/nova-assistance/main/docs/tunnel.json",
-    "./tunnel.json",
-    "https://api.github.com/repos/abddeveloper-hub/nova-assistance/contents/docs/tunnel.json",
-  ];
-  const qp = new URLSearchParams(window.location.search);
-  if (qp.get("pin")) localStorage.setItem("nova_pin", qp.get("pin").trim());
-  let novaPin = localStorage.getItem("nova_pin") || localStorage.getItem("nova_mobile_pin") || "";
-  if (novaPin && !localStorage.getItem("nova_pin")) localStorage.setItem("nova_pin", novaPin);
-  let remoteBase = (localStorage.getItem("nova_remote_url") || localStorage.getItem("nova_mobile_laptop_url") || "").replace(/\/+$/, "");
 
   async function pollHud() {
     if (document.hidden) return;
