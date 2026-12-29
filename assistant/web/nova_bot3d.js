@@ -11,6 +11,7 @@ import * as THREE from "./three.module.min.js";
 export function mountNovaBot3D(containerEl, opts = {}) {
   if (!containerEl) return null;
   const onTap = typeof opts.onTap === "function" ? opts.onTap : () => {};
+  const onDoubleTap = typeof opts.onDoubleTap === "function" ? opts.onDoubleTap : null;
   const onWakeDone = typeof opts.onWakeDone === "function" ? opts.onWakeDone : () => {};
 
   const renderer = new THREE.WebGLRenderer({
@@ -280,6 +281,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     palm.position.set(0, 0, 0.042);
     hand.add(palm);
 
+    const fingerMeshes = [];
     const fingerOffsets = [
       { pos: [-side * 0.032, 0.024, 0.065], rot: [0.22, -side * 0.35, -side * 0.3] }, // thumb
       { pos: [0, 0.028, 0.074], rot: [-0.24, 0, 0] },                                   // index
@@ -289,6 +291,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       const fGroup = new THREE.Group();
       fGroup.position.set(...fg.pos);
       fGroup.rotation.set(...fg.rot);
+      fGroup.userData.baseRotX = fg.rot[0];
       const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), jointMat);
       fGroup.add(knuckle);
       const phalanx = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.008, 0.052, 12), titaniumMat);
@@ -299,9 +302,10 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       tip.position.z = 0.053;
       fGroup.add(tip);
       hand.add(fGroup);
+      fingerMeshes.push(fGroup);
     }
 
-    return { shoulder, elbow, hand };
+    return { shoulder, elbow, hand, fingers: fingerMeshes };
   }
 
   const leftArm = createArm(-1);
@@ -395,15 +399,23 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   const leftEye = createEye(-0.185);
   const rightEye = createEye(0.185);
 
-  // ── Interaction, Cursor Tracking & State Machine ─────────
+  // ── Interaction, Cursor Tracking, Micro-Movements & Gestures ─
   let botState = "waking"; // sleeping | waking | idle | listening | thinking | speaking | error
   let wakeProgress = 0;
   let wakeStart = performance.now();
   let tPhase = 0;
   let blinkTimer = 0;
 
+  let gestureName = ""; // "" | "greet" | "nod" | "shake" | "scan"
+  let gestureStart = 0;
+  let gestureDur = 0;
+
+  // Ambient idle glance so the bot looks naturally curious even when mouse is still
+  let ambientYaw = 0, ambientPitch = 0, ambientRoll = 0, nextGlanceTs = performance.now() + 2600;
+
   let cursorX = 0, cursorY = 0, lastCursorTs = 0;
   let dragYaw = 0, dragPitch = 0, isDragging = false, pointerMoved = 0, lastPX = 0, lastPY = 0;
+  let lastTapTs = 0, singleTapTimer = null;
 
   window.addEventListener("pointermove", (e) => {
     const r = renderer.domElement.getBoundingClientRect();
@@ -432,8 +444,29 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   });
   renderer.domElement.addEventListener("pointerup", () => {
     isDragging = false;
-    if (pointerMoved < 7) onTap();
+    if (pointerMoved < 7) {
+      const now = performance.now();
+      if (now - lastTapTs < 280 && botState !== "sleeping") {
+        clearTimeout(singleTapTimer);
+        lastTapTs = 0;
+        playGesture("greet");
+        if (onDoubleTap) onDoubleTap();
+      } else {
+        lastTapTs = now;
+        if (onDoubleTap && botState !== "sleeping") {
+          singleTapTimer = setTimeout(() => { onTap(); }, 250);
+        } else {
+          onTap();
+        }
+      }
+    }
   });
+
+  function playGesture(name, durationMs = 1100) {
+    gestureName = name;
+    gestureStart = performance.now();
+    gestureDur = name === "greet" ? 1350 : (name === "nod" ? 650 : (name === "shake" ? 700 : durationMs));
+  }
 
   function setState(nextState) {
     if (!nextState) return;
@@ -459,13 +492,35 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     const isSpeak = botState === "speaking";
     const isErr = botState === "error";
 
-    tPhase += isSleep ? 0.016 : isListen || isSpeak ? 0.075 : 0.032;
+    tPhase += isSleep ? 0.014 : isListen || isSpeak ? 0.075 : 0.032;
 
     if (isWake) {
       wakeProgress = Math.min(1, (now - wakeStart) / 1350);
       if (wakeProgress >= 1) {
         botState = "idle";
         onWakeDone();
+      }
+    }
+
+    // Active gesture timeline
+    let gProg = 0;
+    if (gestureName) {
+      gProg = (now - gestureStart) / Math.max(1, gestureDur);
+      if (gProg >= 1) {
+        gestureName = "";
+        gProg = 0;
+      }
+    }
+
+    // Periodic curious idle glances & head tilts
+    if (!isSleep && !isWake && !gestureName && now > nextGlanceTs) {
+      nextGlanceTs = now + 2400 + Math.random() * 3000;
+      if (Math.random() < 0.72) {
+        ambientYaw = (Math.random() - 0.5) * 0.34;
+        ambientPitch = (Math.random() - 0.5) * 0.14;
+        ambientRoll = (Math.random() - 0.5) * 0.11;
+      } else {
+        ambientYaw = 0; ambientPitch = 0; ambientRoll = 0;
       }
     }
 
@@ -481,49 +536,74 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     let targetTorsoPitch = 0;
     let targetHeadPitch = 0;
     let targetHeadYaw = 0;
+    let targetHeadRoll = 0;
     let floatY = 0;
     let ledPower = 1.65;
     let eyeScaleY = 1;
     let eyeColorHex = 0x00e5ff;
 
     if (isSleep) {
-      targetTorsoPitch = 0.16;
-      targetHeadPitch = 0.38;
-      floatY = Math.sin(tPhase) * 0.012;
-      ledPower = 0.18;
-      eyeScaleY = 0.08;
+      targetTorsoPitch = 0.20;
+      targetHeadPitch = 0.44;
+      targetHeadRoll = Math.sin(tPhase * 0.5) * 0.03;
+      floatY = Math.sin(tPhase) * 0.015;
+      ledPower = 0.10 + (Math.sin(tPhase) * 0.5 + 0.5) * 0.10; // slow dormant heartbeat on dock LEDs
+      eyeScaleY = 0.07;
     } else if (isWake) {
       const k = Math.min(1, wakeProgress * 1.4);
       const ease = 1 - Math.pow(1 - k, 3);
-      targetTorsoPitch = (1 - ease) * 0.16;
-      targetHeadPitch = (1 - ease) * 0.38 - Math.sin(ease * Math.PI) * 0.08;
+      targetTorsoPitch = (1 - ease) * 0.20;
+      targetHeadPitch = (1 - ease) * 0.44 - Math.sin(ease * Math.PI) * 0.08;
       targetHeadYaw = wakeProgress > 0.38 ? Math.sin(((wakeProgress - 0.38) / 0.62) * Math.PI * 2) * 0.34 : 0;
-      ledPower = 0.2 + ease * 1.5;
-      eyeScaleY = wakeProgress < 0.22 ? 0.08 : Math.min(1.15, (wakeProgress - 0.22) * 3.2);
+      ledPower = 0.15 + ease * 1.55;
+      eyeScaleY = wakeProgress < 0.22 ? 0.07 : Math.min(1.15, (wakeProgress - 0.22) * 3.2);
       floatY = Math.sin(ease * Math.PI) * 0.035;
     } else {
-      floatY = Math.sin(tPhase) * (isSpeak ? 0.025 : 0.016);
-      const cursorActive = now - lastCursorTs < 3500;
+      floatY = Math.sin(tPhase) * (isSpeak ? 0.025 : 0.018);
+      const cursorActive = now - lastCursorTs < 3000;
       if (isThink) {
         targetHeadYaw = 0.24;
-        targetHeadPitch = -0.16;
+        targetHeadPitch = -0.15;
+        targetHeadRoll = -0.09;
         ledPower = 1.35 + Math.sin(tPhase * 2) * 0.35;
       } else if (isListen) {
         targetHeadPitch = -0.07;
         targetHeadYaw = cursorActive ? cursorX * 0.15 : 0;
+        targetHeadRoll = 0.04;
         ledPower = 2.1 + Math.sin(tPhase * 3.5) * 0.45;
         eyeScaleY = 1.12;
       } else if (isSpeak) {
         targetHeadPitch = Math.sin(tPhase * 2.2) * 0.06;
-        targetHeadYaw = cursorActive ? cursorX * 0.22 : Math.sin(tPhase * 0.7) * 0.08;
+        targetHeadYaw = cursorActive ? cursorX * 0.22 : Math.sin(tPhase * 0.7) * 0.09;
+        targetHeadRoll = Math.cos(tPhase * 1.3) * 0.05;
         ledPower = 1.85 + Math.abs(Math.sin(tPhase * 4)) * 0.55;
       } else if (isErr) {
         eyeColorHex = 0xef4444;
         ledPower = 1.8;
       } else {
-        targetHeadYaw = cursorActive ? cursorX * 0.32 : Math.sin(tPhase * 0.45) * 0.08;
-        targetHeadPitch = cursorActive ? cursorY * 0.20 : Math.sin(tPhase * 0.35) * 0.04;
+        targetHeadYaw = cursorActive ? cursorX * 0.34 : ambientYaw;
+        targetHeadPitch = cursorActive ? cursorY * 0.20 : ambientPitch;
+        targetHeadRoll = cursorActive ? -cursorX * 0.07 : ambientRoll;
       }
+    }
+
+    // Layer interactive gesture offsets on top of state pose
+    if (gestureName === "greet") {
+      targetHeadRoll += Math.sin(gProg * Math.PI) * 0.18;
+      targetHeadPitch -= Math.sin(gProg * Math.PI) * 0.09;
+      eyeScaleY = 0.42; // friendly cheerful squint
+      ledPower = 2.1;
+    } else if (gestureName === "nod") {
+      targetHeadPitch += Math.sin(gProg * Math.PI * 2) * 0.18;
+      ledPower = 2.0;
+    } else if (gestureName === "shake") {
+      targetHeadYaw += Math.sin(gProg * Math.PI * 3) * 0.26;
+      eyeColorHex = isSleep ? 0x38bdf8 : 0xf59e0b;
+      ledPower = isSleep ? 0.6 : 1.7;
+    } else if (gestureName === "scan") {
+      targetHeadYaw += Math.sin(gProg * Math.PI * 2) * 0.42;
+      eyeScaleY = 1.2;
+      ledPower = 2.2;
     }
 
     torsoPivot.rotation.x += (targetTorsoPitch - torsoPivot.rotation.x) * 0.10;
@@ -531,18 +611,21 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
     headPivot.rotation.y += (targetHeadYaw - headPivot.rotation.y) * 0.11;
     headPivot.rotation.x += (targetHeadPitch - headPivot.rotation.x) * 0.11;
+    headPivot.rotation.z += (targetHeadRoll - headPivot.rotation.z) * 0.10;
 
-    // Gentle blinking
-    blinkTimer = (blinkTimer + 1) % 190;
-    if (!isSleep && !isWake && blinkTimer > 183) eyeScaleY = 0.08;
+    // Gentle blinking (with occasional natural double-blink)
+    blinkTimer = (blinkTimer + 1) % 210;
+    if (!isSleep && !isWake && !gestureName && (blinkTimer > 204 || (blinkTimer > 192 && blinkTimer < 196))) {
+      eyeScaleY = 0.08;
+    }
 
     // Apply emissive & HUD animations
     baseLedRing.material.emissiveIntensity = ledPower * 0.85;
     chestRing.material.emissiveIntensity = ledPower;
     chestCore.material.emissiveIntensity = ledPower * 1.1;
-    cyanGlowLight.intensity = isSleep ? 0.15 : 0.75 + (ledPower - 1.0) * 0.25;
+    cyanGlowLight.intensity = isSleep ? 0.12 : 0.75 + (ledPower - 1.0) * 0.25;
 
-    const hudSpin = isThink ? 0.04 : isListen ? 0.025 : 0.006;
+    const hudSpin = isThink || gestureName === "scan" ? 0.05 : isListen ? 0.025 : 0.006;
     const cursorShiftX = (!isSleep && !isWake && !isThink) ? cursorX * 0.025 : (isThink ? 0.018 : 0);
     const cursorShiftY = (!isSleep && !isWake && !isThink) ? -cursorY * 0.018 : (isThink ? 0.014 : 0);
 
@@ -550,21 +633,43 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       eye.eyeMesh.material.emissive.setHex(eyeColorHex);
       eye.eyeMesh.material.emissiveIntensity = ledPower;
       eye.eyeMesh.scale.y += (eyeScaleY - eye.eyeMesh.scale.y) * 0.28;
-      eye.halo.material.opacity = isSleep ? 0.06 : 0.38;
+      eye.halo.material.opacity = isSleep ? 0.04 : 0.38;
       eye.hudGroup.rotation.z += hudSpin * (idx === 0 ? 1 : -1);
       eye.eyeWrap.position.x += ((idx === 0 ? -0.185 : 0.185) + cursorShiftX - eye.eyeWrap.position.x) * 0.16;
       eye.eyeWrap.position.y += (cursorShiftY - eye.eyeWrap.position.y) * 0.16;
     }
 
-    // Articulated welcoming arm pose & breathing
-    const armLift = isSleep ? -0.25 : isSpeak ? Math.sin(tPhase * 2) * 0.08 + 0.06 : isWake ? 0.08 : 0;
-    const armWave = Math.sin(tPhase * 0.9) * 0.04;
-    leftArm.shoulder.rotation.x += (-0.12 - armLift - armWave - leftArm.shoulder.rotation.x) * 0.09;
-    rightArm.shoulder.rotation.x += (-0.12 - armLift + armWave - rightArm.shoulder.rotation.x) * 0.09;
-    leftArm.shoulder.rotation.z = -0.14 - (isSleep ? -0.08 : 0.04);
-    rightArm.shoulder.rotation.z = 0.14 + (isSleep ? -0.08 : 0.04);
-    leftArm.elbow.rotation.x = isSleep ? 0.25 : -0.15 + Math.sin(tPhase) * 0.04;
-    rightArm.elbow.rotation.x = isSleep ? 0.25 : -0.15 + Math.cos(tPhase) * 0.04;
+    // Articulated arm pose, finger micro-curls & friendly wave gesture
+    const armLift = isSleep ? -0.28 : isSpeak ? Math.sin(tPhase * 2) * 0.08 + 0.06 : isWake ? 0.09 : 0;
+    const armWave = Math.sin(tPhase * 0.9) * 0.045;
+    let rShoulderX = -0.12 - armLift + armWave;
+    let rShoulderZ = 0.14 + (isSleep ? -0.08 : 0.05);
+    let rElbowX = isSleep ? 0.25 : -0.15 + Math.cos(tPhase) * 0.045;
+    let rHandZ = -0.18;
+
+    if (gestureName === "greet") {
+      const waveEnv = Math.sin(gProg * Math.PI);
+      rShoulderX = -0.95 * waveEnv - 0.12;
+      rShoulderZ = 0.42 * waveEnv + 0.18;
+      rElbowX = -0.65 * waveEnv;
+      rHandZ = Math.sin(gProg * Math.PI * 5) * 0.35 * waveEnv;
+    }
+
+    leftArm.shoulder.rotation.x += (-0.12 - armLift - armWave - leftArm.shoulder.rotation.x) * 0.10;
+    rightArm.shoulder.rotation.x += (rShoulderX - rightArm.shoulder.rotation.x) * 0.13;
+    leftArm.shoulder.rotation.z += (-0.14 - (isSleep ? -0.08 : 0.05) - leftArm.shoulder.rotation.z) * 0.10;
+    rightArm.shoulder.rotation.z += (rShoulderZ - rightArm.shoulder.rotation.z) * 0.13;
+    leftArm.elbow.rotation.x += ((isSleep ? 0.25 : -0.15 + Math.sin(tPhase) * 0.045) - leftArm.elbow.rotation.x) * 0.10;
+    rightArm.elbow.rotation.x += (rElbowX - rightArm.elbow.rotation.x) * 0.14;
+    rightArm.hand.rotation.z += (rHandZ - rightArm.hand.rotation.z) * 0.18;
+
+    // Subtle 3-finger breathing curl
+    for (const [armIdx, arm] of [leftArm, rightArm].entries()) {
+      (arm.fingers || []).forEach((fg, fIdx) => {
+        const curl = isSleep ? 0.28 : (gestureName === "greet" && armIdx === 1 ? -0.15 : Math.sin(tPhase * 1.4 + fIdx * 0.7 + armIdx) * 0.08);
+        fg.rotation.x = (fg.userData.baseRotX || 0) + curl;
+      });
+    }
 
     renderer.render(scene, camera);
   }
@@ -572,6 +677,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
   return {
     setState,
+    playGesture,
     resize,
     destroy() {
       cancelAnimationFrame(rafId);

@@ -1070,7 +1070,15 @@
     setStatusText(pool[hintCycleIdx].replace(/nova/gi, name));
   }, 9000);
 
-  // ── 3D PBR Neo-Minimalist Robot Mount & Choreography ────
+  let laptopConnected = !isRemotePwa;
+  let hudFailCount = 0;
+
+  function markDisconnected(msg = "Laptop disconnected · Tap bot to reconnect") {
+    laptopConnected = false;
+    modeText.textContent = "Disconnected";
+    setState("sleeping", msg);
+  }
+
   let bot3d = null;
   function triggerWakeAnimation(sayBoot = false) {
     appState = "waking";
@@ -1080,22 +1088,55 @@
     if (bot3d) bot3d.setState("waking");
   }
 
-  document.getElementById("objBtn").onclick = () => triggerWakeAnimation(true);
+  document.getElementById("objBtn").onclick = () => {
+    if (!laptopConnected && isRemotePwa) { bot3d?.playGesture("shake"); return; }
+    triggerWakeAnimation(true);
+  };
+
+  async function handleBotTap() {
+    if (isRemotePwa && !laptopConnected) {
+      setStatusText("Checking laptop connection...");
+      if (await ensureRemoteConnection(true)) {
+        laptopConnected = true;
+        await connectApp();
+      } else {
+        bot3d?.playGesture("shake");
+        markDisconnected("Laptop offline · Tap bot to retry");
+      }
+      return;
+    }
+    if (appState === "sleeping" && !laptopActive) {
+      const res = await post("/api/laptop_power", { active: true, open_ui: true }).catch(() => null);
+      if (res) {
+        laptopActive = true;
+        triggerWakeAnimation(true);
+        return;
+      }
+    }
+    startBrowserVoice();
+  }
 
   import("./nova_bot3d.js").then(({ mountNovaBot3D }) => {
     const stage = document.getElementById("orbTrigger");
     bot3d = mountNovaBot3D(stage, {
-      onTap: () => startBrowserVoice(),
+      onTap: handleBotTap,
+      onDoubleTap: () => {
+        if (laptopConnected && laptopActive) setStatusText("Hey! Ready whenever you are.");
+      },
       onWakeDone: () => {
         if (appState === "waking") {
-          appState = "idle";
-          document.body.dataset.state = "idle";
-          fpTag.textContent = "UNIT · ONLINE";
-          setStatusText(wakeWordHint);
+          if (!laptopConnected || !laptopActive) {
+            setState("sleeping");
+          } else {
+            appState = "idle";
+            document.body.dataset.state = "idle";
+            fpTag.textContent = "UNIT · ONLINE";
+            setStatusText(wakeWordHint);
+          }
         }
       },
     });
-    if (bot3d) bot3d.setState(appState);
+    if (bot3d) bot3d.setState((!laptopConnected || !laptopActive) ? "sleeping" : appState);
   }).catch((err) => {
     console.warn("3D bot init error:", err);
   });
@@ -1132,11 +1173,29 @@
 
   async function pollHud() {
     if (document.hidden) return;
-    if (isRemotePwa && !remoteBase) return;
+    if (isRemotePwa && !remoteBase) {
+      if (laptopConnected || appState !== "sleeping") markDisconnected("Laptop disconnected · Tap bot to connect");
+      return;
+    }
     try {
       const r = await fetchWithTimeout(apiUrl("/api/hud"), { headers: authHeaders() }, 8000);
-      if (!r.ok) return;
+      if (!r.ok) {
+        hudFailCount += 1;
+        if (hudFailCount >= 2 && laptopConnected) markDisconnected();
+        return;
+      }
+      hudFailCount = 0;
+      const wasDisconnected = !laptopConnected;
+      laptopConnected = true;
       const h = await r.json();
+      if (typeof h.laptop_active === "boolean") {
+        const prevAct = laptopActive;
+        laptopActive = h.laptop_active;
+        if (!laptopActive && appState !== "sleeping") setState("sleeping");
+        else if (laptopActive && (!prevAct || wasDisconnected) && appState === "sleeping") triggerWakeAnimation(true);
+      } else if (wasDisconnected && laptopActive && appState === "sleeping") {
+        triggerWakeAnimation(true);
+      }
       document.getElementById("hudCpu").textContent = `${h.cpu}%`;
       document.getElementById("barCpu").style.width = `${Math.min(100, h.cpu)}%`;
       document.getElementById("hudRam").textContent = `${h.ram}%`;
@@ -1149,7 +1208,10 @@
         document.getElementById("barBat").style.width = "100%";
       }
       if (Array.isArray(h.alerts) && h.alerts.length) showAlert(h.alerts[h.alerts.length - 1]);
-    } catch (_) {}
+    } catch (_) {
+      hudFailCount += 1;
+      if (hudFailCount >= 2 && laptopConnected) markDisconnected();
+    }
   }
   if (!isRemotePwa) pollHud();
   setInterval(pollHud, lowPower ? 12000 : 6000);
@@ -1564,7 +1626,11 @@
       if (res.reply) {
         addMessage("assistant", res.reply, res.bot_id ?? null, true);
         if (isMobileDevice) speakOnPhone(res.reply);
+        if (/^(sorry|could not|blocked|no |failed)/i.test(res.reply.trim())) bot3d?.playGesture("shake");
+        else if (/\b(sent|opened|done|created|saved|toggled|cleaned|started)\b/i.test(res.reply)) bot3d?.playGesture("nod");
       }
+      laptopConnected = true;
+      hudFailCount = 0;
       setConfirmation(res.pending_prompt || null);
       setState("idle");
     } catch (_) {
@@ -1577,7 +1643,8 @@
         const pBtn = document.createElement("button"); pBtn.className = "action-btn-pill"; pBtn.textContent = "Phone Mode"; pBtn.onclick = () => { setTargetMode("phone"); sendText(clean); };
         row.appendChild(rBtn); row.appendChild(pBtn); b.appendChild(row);
       }
-      setState("error", "Connection error");
+      bot3d?.playGesture("shake");
+      markDisconnected("Laptop not connected · Tap bot to reconnect");
     }
   }
 
@@ -1611,6 +1678,7 @@
 
   async function handleConfirm(approved) {
     setConfirmation(null);
+    bot3d?.playGesture(approved ? "nod" : "shake");
     const res = await post("/api/confirm", { approved });
     if (res && res.reply) addMessage("assistant", res.reply, null, true);
   }
@@ -2001,7 +2069,10 @@
   let sseConn = null;
   async function connectApp() {
     const data = await apiGet("/api/state");
+    laptopConnected = true;
+    hudFailCount = 0;
     applyHeader(data);
+    if (laptopActive && (appState === "sleeping" || appState === "waking")) triggerWakeAnimation(true);
     if (!hasLocalActivity || chatEl.children.length === 0) {
       seenMsgIds.clear(); chatEl.innerHTML = "";
       (data.messages || []).forEach((m, i, arr) => addMessage(m.role, m.text, m.id ?? null, i === arr.length - 1));
@@ -2014,6 +2085,8 @@
     if (sseConn) sseConn.close();
     const sseUrl = novaPin ? `/api/events?pin=${encodeURIComponent(novaPin)}` : "/api/events";
     sseConn = new EventSource(sseUrl);
+    sseConn.onopen = () => { laptopConnected = true; };
+    sseConn.onerror = () => { if (!laptopConnected) setState("sleeping", "Server disconnected · Reconnecting..."); };
     sseConn.onmessage = (ev) => {
       if (targetMode === "phone") return;
       const msg = JSON.parse(ev.data);
@@ -2033,7 +2106,7 @@
     novaPin = val; localStorage.setItem("nova_pin", val);
     if (isRemotePwa) {
       if (await ensureRemoteConnection(true)) { document.getElementById("pinOverlay").classList.remove("open"); await connectApp(); }
-      else err.textContent = "Wrong PIN or laptop is offline.";
+      else { markDisconnected("Wrong PIN or laptop offline"); err.textContent = "Wrong PIN or laptop is offline."; }
       return;
     }
     const check = await (await fetch("/api/auth_check", { headers: { "X-Nova-Pin": val } })).json();
@@ -2045,16 +2118,19 @@
   });
 
   async function init() {
-    triggerWakeAnimation(true);
     if (isRemotePwa) {
+      // Remote phone starts sleeping until laptop link is confirmed live!
+      setState("sleeping", "Connecting to laptop...");
       if (!novaPin) { document.getElementById("pinOverlay").classList.add("open"); return; }
-      if (await ensureRemoteConnection(true)) await connectApp();
-      else {
-        addMessage("assistant", "Could not reach your laptop right now. Tap AWAKE or switch to PHONE mode.", null, true);
-        setState("sleeping");
+      if (await ensureRemoteConnection(true)) {
+        await connectApp();
+      } else {
+        addMessage("assistant", "Laptop is not connected right now. Bot is sleeping — tap the 3D bot when your PC is on, or switch to PHONE mode.", null, true);
+        markDisconnected("Laptop disconnected · Tap bot to connect");
       }
       return;
     }
+    triggerWakeAnimation(true);
     const check = await (await fetch("/api/auth_check", { headers: authHeaders() })).json();
     if (!check.is_local && !check.authorized) { document.getElementById("pinOverlay").classList.add("open"); return; }
     await connectApp();

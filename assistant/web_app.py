@@ -698,6 +698,7 @@ class NovaWebApp:
                             "charging": bool(bat.power_plugged) if bat else False,
                             "alerts": app.alerts[-5:],
                             "demo_mode": bool(getattr(app.settings, "demo_mode", False)),
+                            "laptop_active": bool(app._laptop_active),
                         }
                     )
                     return
