@@ -44,6 +44,7 @@
     --surface: #0b0b0e;
     --surface-2: #121216;
     --surface-3: #19191f;
+    --rail-bg: #070709;
     --border: #1e1e26;
     --border-strong: #2d2d39;
     --text: #f4f4f6;
@@ -57,9 +58,38 @@
     --surface: #17171b;
     --surface-2: #1e1e24;
     --surface-3: #26262f;
+    --rail-bg: #121216;
     --border: #2a2a34;
     --border-strong: #3a3a48;
   }
+
+  body[data-surface="light"] {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --surface-2: #f8f9fb;
+    --surface-3: #eceef2;
+    --rail-bg: #f0f2f6;
+    --border: #e2e5eb;
+    --border-strong: #cdd2dc;
+    --text: #0f172a;
+    --muted: #64748b;
+  }
+  body[data-surface="light"][data-accent="cyan"] {
+    --accent: #0891b2;
+    --accent-rgb: 8, 145, 178;
+    --accent-fg: #ffffff;
+  }
+  body[data-surface="light"][data-accent="zinc"] {
+    --accent: #0f172a;
+    --accent-rgb: 15, 23, 42;
+    --accent-fg: #ffffff;
+  }
+  body[data-surface="light"] .alert-banner,
+  body[data-surface="light"] .alert-close { color: #92400e; background: rgba(245, 158, 11, 0.12); }
+  body[data-surface="light"] .btn-cancel,
+  body[data-surface="light"] .del-btn { color: #dc2626; }
+  body[data-surface="light"] .fp-pill.warn,
+  body[data-surface="light"] .demo-badge { color: #b45309; }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -195,7 +225,7 @@
     gap: 8px;
     padding: 5px 12px;
     border-top: 1px solid var(--border);
-    background: #070709;
+    background: var(--rail-bg);
     font-family: var(--mono);
     font-size: 10px;
     color: var(--muted);
@@ -687,8 +717,8 @@
           <button class="icon-btn" id="helpBtn" title="Commands">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </button>
-          <button class="icon-btn" id="themeBtn" title="OLED Black / Charcoal">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <button class="icon-btn" id="themeBtn" title="Switch Theme (Pure Black / Clean White / Charcoal)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
           </button>
           <button class="icon-btn active" id="ttsBtn" title="Voice Reply">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
@@ -898,6 +928,14 @@
         <div class="card-group-title">Appearance &amp; Identity</div>
         <div class="field"><label>Assistant Name</label><input id="sName" /></div>
         <div class="field">
+          <label>Surface Theme</label>
+          <select id="sSurface">
+            <option value="oled">Pure OLED Black</option>
+            <option value="light">Clean White</option>
+            <option value="charcoal">Charcoal Dark</option>
+          </select>
+        </div>
+        <div class="field">
           <label>Accent Color</label>
           <select id="sAccent">
             <option value="cyan">Cyan (#00E5FF Default)</option>
@@ -965,10 +1003,21 @@
 
 <script>
   // ── Surface & Accent State ───────────────────────────────
-  const surfaces = ["oled", "charcoal"];
+  const surfaces = ["oled", "light", "charcoal"];
+  const surfaceLabels = { oled: "Pure Black", light: "White Theme", charcoal: "Charcoal" };
   let currentSurface = localStorage.getItem("nova_surface") || "oled";
   if (!surfaces.includes(currentSurface)) currentSurface = "oled";
-  document.body.dataset.surface = currentSurface;
+
+  function applySurface(name) {
+    if (!surfaces.includes(name)) name = "oled";
+    currentSurface = name;
+    document.body.dataset.surface = name;
+    localStorage.setItem("nova_surface", name);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", name === "light" ? "#f4f5f7" : (name === "charcoal" ? "#101013" : "#040405"));
+    document.getElementById("themeBtn").classList.toggle("active", name === "light");
+  }
+  applySurface(currentSurface);
 
   const accents = ["cyan", "emerald", "zinc", "blue", "amber"];
   let currentAccent = localStorage.getItem("nova_accent") || "cyan";
@@ -982,9 +1031,9 @@
     localStorage.setItem("nova_accent", name);
   }
   document.getElementById("themeBtn").onclick = () => {
-    currentSurface = surfaces[(surfaces.indexOf(currentSurface) + 1) % surfaces.length];
-    document.body.dataset.surface = currentSurface;
-    localStorage.setItem("nova_surface", currentSurface);
+    const next = surfaces[(surfaces.indexOf(currentSurface) + 1) % surfaces.length];
+    applySurface(next);
+    setStatusText(`Theme: ${surfaceLabels[next]}`);
   };
   const accentHex = () => getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#10b981";
   const accentRGB = () => getComputedStyle(document.body).getPropertyValue("--accent-rgb").trim() || "16, 185, 129";
@@ -1966,7 +2015,8 @@
     let s = {};
     try { if (!isRemotePwa || remoteBase) s = await apiGet("/api/settings"); } catch (_) {}
     document.getElementById("sName").value = s.assistant_name || "Nova";
-    document.getElementById("sAccent").value = s.accent_color || currentAccent || "emerald";
+    document.getElementById("sSurface").value = currentSurface || "oled";
+    document.getElementById("sAccent").value = s.accent_color || currentAccent || "cyan";
     document.getElementById("sKey").value = s.gemini_api_key || localStorage.getItem("nova_mobile_gemini_key") || "";
     document.getElementById("sModel").value = s.gemini_model || "gemini-3.5-flash-lite";
     document.getElementById("sGroqKey").value = s.groq_api_key || "";
@@ -2033,6 +2083,7 @@
 
   document.getElementById("saveSettingsBtn").onclick = async () => {
     const newPin = document.getElementById("sPin").value.trim(), newKey = document.getElementById("sKey").value.trim(), newAccent = document.getElementById("sAccent").value;
+    applySurface(document.getElementById("sSurface").value);
     applyAccent(newAccent);
     if (newPin) { novaPin = newPin; localStorage.setItem("nova_pin", newPin); }
     if (newKey) localStorage.setItem("nova_mobile_gemini_key", newKey);
