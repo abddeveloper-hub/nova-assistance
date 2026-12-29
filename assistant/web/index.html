@@ -959,6 +959,8 @@
     <div class="drawer-body">
       <div class="field"><label>Gemini API Key</label><input id="sKey" type="password" placeholder="Paste Gemini key" /></div>
       <div class="field"><label>Gemini Model</label><input id="sModel" /></div>
+      <div class="field"><label>Backup Groq API Key (Free Fallback)</label><input id="sGroqKey" type="password" placeholder="Optional: console.groq.com/keys" /></div>
+      <div class="field"><label>Tavily Web Search Key (Optional 1k/mo Free)</label><input id="sTavilyKey" type="password" placeholder="Optional: tavily.com" /></div>
       <div class="field"><label>Assistant Name</label><input id="sName" /></div>
       <div class="field"><label>Wake Words (comma-separated)</label><input id="sWake" /></div>
       <div class="field"><label>Global Hotkey</label><input id="sHotkey" /></div>
@@ -2301,6 +2303,8 @@
     } catch (_) {}
     document.getElementById("sKey").value = s.gemini_api_key || localStorage.getItem("nova_mobile_gemini_key") || "";
     document.getElementById("sModel").value = s.gemini_model || "gemini-3.5-flash-lite";
+    document.getElementById("sGroqKey").value = s.groq_api_key || "";
+    document.getElementById("sTavilyKey").value = s.tavily_api_key || "";
     document.getElementById("sName").value = s.assistant_name || "Nova";
     document.getElementById("sWake").value = (s.wake_words || ["hello nova"]).join(", ");
     document.getElementById("sHotkey").value = s.hotkey || "ctrl+space";
@@ -2398,6 +2402,8 @@
       const d = await post("/api/settings", {
         GEMINI_API_KEY: newKey,
         GEMINI_MODEL: document.getElementById("sModel").value.trim(),
+        GROQ_API_KEY: document.getElementById("sGroqKey").value.trim(),
+        TAVILY_API_KEY: document.getElementById("sTavilyKey").value.trim(),
         ASSISTANT_NAME: document.getElementById("sName").value.trim(),
         WAKE_WORDS: document.getElementById("sWake").value.trim(),
         HOTKEY: document.getElementById("sHotkey").value.trim(),

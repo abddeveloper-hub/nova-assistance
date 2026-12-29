@@ -626,6 +626,9 @@ class NovaWebApp:
                         {
                             "gemini_api_key": s.gemini_api_key,
                             "gemini_model": s.gemini_model,
+                            "groq_api_key": s.groq_api_key,
+                            "groq_model": s.groq_model,
+                            "tavily_api_key": s.tavily_api_key,
                             "assistant_name": s.assistant_name,
                             "wake_words": s.wake_words,
                             "hotkey": s.hotkey,
@@ -827,6 +830,9 @@ class NovaWebApp:
                     for key in (
                         "GEMINI_API_KEY",
                         "GEMINI_MODEL",
+                        "GROQ_API_KEY",
+                        "GROQ_MODEL",
+                        "TAVILY_API_KEY",
                         "ASSISTANT_NAME",
                         "WAKE_WORDS",
                         "HOTKEY",

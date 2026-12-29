@@ -1861,6 +1861,11 @@ class ActionExecutor:
         clean_name = re.sub(r'[<>:"/\\|?*]', "", filename).strip()
         if not clean_name:
             return {"ok": False, "error": "Please provide a valid file name."}
+        low_ext = clean_name.lower()
+        if low_ext.endswith(".pptx"):
+            return self._tool_create_presentation(title=Path(clean_name).stem, slides_text=content, location=location, open_after=True)
+        if low_ext.endswith(".docx"):
+            return self._tool_create_word_doc(title=Path(clean_name).stem, content=content, location=location, open_after=True)
         base = self._resolve_base_folder(location)
         base.mkdir(parents=True, exist_ok=True)
         target = base / clean_name
@@ -1868,6 +1873,136 @@ class ActionExecutor:
         if open_after:
             os.startfile(str(target))  # type: ignore[attr-defined]
         return {"ok": True, "path": str(target), "message": f"Created file '{clean_name}' in {base.name}."}
+
+    def _tool_create_presentation(self, title: str, slides_text: str = "", location: str = "desktop", open_after: bool = True) -> dict:
+        """Create a real multi-slide PowerPoint (.pptx) presentation locally using python-pptx (zero API quota)."""
+        from pptx import Presentation
+
+        clean_title = re.sub(r'[<>:"/\\|?*]', "", title).strip() or "Presentation"
+        if clean_title.lower().endswith(".pptx"):
+            clean_title = clean_title[:-5].strip() or "Presentation"
+        base = self._resolve_base_folder(location)
+        base.mkdir(parents=True, exist_ok=True)
+        target = base / f"{clean_title}.pptx"
+
+        prs = Presentation()
+        slide0 = prs.slides.add_slide(prs.slide_layouts[0])
+        slide0.shapes.title.text = clean_title
+        if len(slide0.placeholders) > 1:
+            slide0.placeholders[1].text = f"Created by {self.settings.assistant_name}"
+
+        raw = (slides_text or "").strip()
+        if raw:
+            # Parse blocks separated by ||, ---, or double newlines; each block becomes a content slide
+            blocks = [b.strip() for b in re.split(r"\|\||\n\s*---+\s*\n|\n\s*\n", raw) if b.strip()]
+            for idx, blk in enumerate(blocks[:15], 1):
+                lines = [re.sub(r"^[-*•\d.)\s]+", "", ln).strip() for ln in blk.splitlines() if ln.strip()]
+                if not lines:
+                    continue
+                if "|" in lines[0] and len(lines) == 1:
+                    head, rest = [x.strip() for x in lines[0].split("|", 1)]
+                    bullets = [x.strip() for x in re.split(r"[;\n]", rest) if x.strip()]
+                else:
+                    head = lines[0][:80]
+                    bullets = lines[1:] or [lines[0]]
+                s = prs.slides.add_slide(prs.slide_layouts[1])
+                s.shapes.title.text = head or f"Slide {idx}"
+                tf = s.placeholders[1].text_frame
+                tf.clear()
+                for bi, bullet in enumerate(bullets[:8]):
+                    p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
+                    p.text = bullet
+
+        prs.save(str(target))
+        if open_after:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        return {"ok": True, "path": str(target), "message": f"Created PowerPoint '{target.name}' in {base.name} with {len(prs.slides)} slides."}
+
+    def _tool_create_word_doc(self, title: str, content: str = "", location: str = "desktop", open_after: bool = True) -> dict:
+        """Create a real formatted Word (.docx) document locally using python-docx (zero API quota)."""
+        from docx import Document
+
+        clean_title = re.sub(r'[<>:"/\\|?*]', "", title).strip() or "Document"
+        if clean_title.lower().endswith(".docx"):
+            clean_title = clean_title[:-5].strip() or "Document"
+        base = self._resolve_base_folder(location)
+        base.mkdir(parents=True, exist_ok=True)
+        target = base / f"{clean_title}.docx"
+
+        doc = Document()
+        doc.add_heading(clean_title, level=1)
+        for line in (content or "").splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.startswith(("- ", "* ", "• ")):
+                doc.add_paragraph(stripped[2:].strip(), style="List Bullet")
+            elif stripped.startswith("## "):
+                doc.add_heading(stripped[3:].strip(), level=2)
+            else:
+                doc.add_paragraph(stripped)
+        doc.save(str(target))
+        if open_after:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        return {"ok": True, "path": str(target), "message": f"Created Word document '{target.name}' in {base.name}."}
+
+    def _tool_answer_web_question(self, query: str) -> dict:
+        """Answer live factual/web questions via Tavily (if configured) or zero-limit Wikipedia + DuckDuckGo + News RSS."""
+        q = (query or "").strip()
+        if not q:
+            return {"ok": False, "error": "Provide a question or topic to look up."}
+
+        if self.settings.tavily_api_key:
+            try:
+                body = json.dumps({
+                    "api_key": self.settings.tavily_api_key,
+                    "query": q,
+                    "search_depth": "basic",
+                    "include_answer": True,
+                    "max_results": 3,
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    "https://api.tavily.com/search",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                ans = (data.get("answer") or "").strip()
+                if ans:
+                    return {"ok": True, "message": ans}
+                snippets = [r.get("content", "").strip() for r in (data.get("results") or []) if r.get("content")]
+                if snippets:
+                    return {"ok": True, "message": " ".join(snippets[:2])[:500]}
+            except Exception as exc:
+                log.warning("Tavily lookup failed, falling back to free web sources: %s", exc)
+
+        # Zero-limit fallback: DuckDuckGo Instant Answer + Wikipedia summary
+        try:
+            ddg_url = f"https://api.duckduckgo.com/?q={urllib.parse.quote_plus(q)}&format=json&no_html=1&skip_disambig=1"
+            req = urllib.request.Request(ddg_url, headers={"User-Agent": "NovaAssistant/1.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                ddg = json.loads(resp.read().decode("utf-8"))
+            ans = (ddg.get("AbstractText") or ddg.get("Answer") or "").strip()
+            if ans:
+                return {"ok": True, "message": ans[:450]}
+        except Exception:
+            pass
+
+        try:
+            topic = re.sub(r"^(?:who\s+is|what\s+is|tell\s+me\s+about|when\s+was)\s+", "", q, flags=re.IGNORECASE).strip(" ?.")
+            wiki_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(topic.replace(' ', '_'))}"
+            req = urllib.request.Request(wiki_url, headers={"User-Agent": "NovaAssistant/1.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                w = json.loads(resp.read().decode("utf-8"))
+            extract = (w.get("extract") or "").strip()
+            if extract:
+                return {"ok": True, "message": extract[:450]}
+        except Exception:
+            pass
+
+        return self._tool_get_news(topic=q)
 
     def _tool_rename_item(self, old_name: str, new_name: str, location: str = "desktop") -> dict:
         base = self._resolve_base_folder(location)

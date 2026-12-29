@@ -46,6 +46,9 @@ def ensure_env_file() -> None:
 class Settings:
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-20b"
+    tavily_api_key: str = ""
     assistant_name: str = "Nova"
     wake_words: List[str] = field(default_factory=lambda: ["hello nova", "hi nova", "hey nova", "ok nova"])
     hotkey: str = "ctrl+space"
@@ -75,6 +78,9 @@ class Settings:
         return cls(
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
             gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite",
+            groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
+            groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b").strip() or "openai/gpt-oss-20b",
+            tavily_api_key=os.getenv("TAVILY_API_KEY", "").strip(),
             assistant_name=os.getenv("ASSISTANT_NAME", "Nova").strip() or "Nova",
             wake_words=wake_words or ["hey nova", "nova"],
             hotkey=os.getenv("HOTKEY", "ctrl+space").strip().lower() or "ctrl+space",

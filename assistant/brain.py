@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import threading
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -590,6 +593,43 @@ def _build_gemini_tools():
             ),
         ),
         types.FunctionDeclaration(
+            name="create_presentation",
+            description="Create a real multi-slide PowerPoint (.pptx) file locally and open it in PowerPoint (use this whenever the user asks to make/create a PowerPoint or slides).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "title": types.Schema(type=types.Type.STRING, description="Presentation file/title name (e.g. 'AI')."),
+                    "slides_text": types.Schema(type=types.Type.STRING, description="Slide sections separated by '||' with 'Slide Title | bullet 1; bullet 2; bullet 3'."),
+                    "location": types.Schema(type=types.Type.STRING, description="desktop, documents, or downloads."),
+                    "open_after": types.Schema(type=types.Type.BOOLEAN),
+                },
+                required=["title"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="create_word_doc",
+            description="Create a real formatted Word (.docx) document locally and open it in Word.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "title": types.Schema(type=types.Type.STRING),
+                    "content": types.Schema(type=types.Type.STRING, description="Document text, paragraphs, and '- ' bullet lines."),
+                    "location": types.Schema(type=types.Type.STRING, description="desktop, documents, or downloads."),
+                    "open_after": types.Schema(type=types.Type.BOOLEAN),
+                },
+                required=["title"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="answer_web_question",
+            description="Look up a live web answer, current event, or factual summary directly in chat (uses Tavily API if configured, otherwise zero-limit Wikipedia/DuckDuckGo/News).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"query": types.Schema(type=types.Type.STRING)},
+                required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="wait_seconds",
             description="Wait 1-4 seconds after opening an app or clicking a button so the window finishes loading before the next action.",
             parameters=types.Schema(
@@ -654,7 +694,7 @@ class AssistantBrain:
 
     @property
     def is_gemini_ready(self) -> bool:
-        return self._client is not None
+        return self._client is not None or bool(self.settings.groq_api_key)
 
     def clear_history(self) -> None:
         self._history.clear()
@@ -773,7 +813,7 @@ class AssistantBrain:
             "'wifi settings'/'bluetooth settings'/'update windows' -> open_windows_setting. "
             "'how much storage left'/'pc info' -> get_pc_info. "
             "'what is on my screen'/'explain this'/'read screen' -> analyze_screen. "
-            "'new folder called X' -> create_folder; 'make a file X' -> create_file; 'clean downloads' -> organize_downloads. "
+            "'new folder called X' -> create_folder; 'make a file X' -> create_file; 'create PowerPoint/presentation X' -> create_presentation (pass rich structured slides_text!); 'create Word doc X' -> create_word_doc; 'who is / latest / fact check' -> answer_web_question; 'clean downloads' -> organize_downloads. "
             "'ping X'/'msg X'/'whatsapp X' -> send_whatsapp_message; 'call X' -> make_phone_call. "
             "'turn up/down/mute volume' -> control_volume; 'dim/brighten screen' -> set_brightness. "
             "Always use tools for WhatsApp messaging/calling, Phone Link calls, opening/closing apps, files, folders, "
@@ -812,11 +852,22 @@ class AssistantBrain:
                 try:
                     return self._respond_gemini(text)
                 except Exception as exc:
-                    log.warning("Gemini request failed, falling back to offline parser: %s", exc)
+                    log.warning("Gemini request failed, checking backup brain / offline: %s", exc)
+                    if self.settings.groq_api_key:
+                        try:
+                            return self._respond_groq_backup(text)
+                        except Exception as gexc:
+                            log.warning("Groq backup failed, falling back to offline parser: %s", gexc)
                     fallback = self._respond_offline(text)
                     if fallback is not None:
                         return fallback
                     return BrainReply(f"Gemini error: {exc}", used_offline=True)
+
+            if self.settings.groq_api_key:
+                try:
+                    return self._respond_groq_backup(text)
+                except Exception as gexc:
+                    log.warning("Groq backup failed: %s", gexc)
 
             offline = self._respond_offline(text)
             if offline is not None:
@@ -1163,6 +1214,117 @@ class AssistantBrain:
         if not final_text:
             final_text = "Done."
 
+        self._history.append({"role": "user", "text": user_text})
+        hist_model_text = f"{final_text} [Executed: {'; '.join(executed_traces)}]" if executed_traces else final_text
+        self._history.append({"role": "model", "text": hist_model_text})
+        return BrainReply(final_text)
+
+    def _to_openai_tools(self) -> list:
+        if self._gemini_tool is None:
+            self._gemini_tool = _build_gemini_tools()
+        type_map = {"STRING": "string", "NUMBER": "number", "INTEGER": "integer", "BOOLEAN": "boolean", "OBJECT": "object", "ARRAY": "array"}
+        out = []
+        for decl in self._gemini_tool.function_declarations:
+            props = {}
+            for pname, pschema in (decl.parameters.properties or {}).items():
+                tname = getattr(getattr(pschema, "type", None), "name", None) or str(getattr(pschema, "type", "STRING"))
+                entry = {"type": type_map.get(tname.upper(), "string")}
+                if getattr(pschema, "description", None):
+                    entry["description"] = pschema.description
+                props[pname] = entry
+            out.append({
+                "type": "function",
+                "function": {
+                    "name": decl.name,
+                    "description": decl.description or decl.name,
+                    "parameters": {
+                        "type": "object",
+                        "properties": props,
+                        "required": list(decl.parameters.required or []),
+                    },
+                },
+            })
+        return out
+
+    def _groq_chat(self, model: str, messages: list, tools: list) -> dict:
+        payload = json.dumps({
+            "model": model,
+            "messages": messages,
+            "tools": tools,
+            "tool_choice": "auto",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.groq.com/openai/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {self.settings.groq_api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "NovaAssistant/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _respond_groq_backup(self, user_text: str) -> BrainReply:
+        """OpenAI-compatible Groq backup brain when Gemini hits quota/503 or is unconfigured."""
+        tools = self._to_openai_tools()
+        messages: list = [{"role": "system", "content": self._system_instruction()}]
+        for turn in self._history[-30:]:
+            messages.append({"role": "assistant" if turn["role"] == "model" else "user", "content": turn["text"]})
+        messages.append({"role": "user", "content": user_text})
+
+        candidates = []
+        for m in (self.settings.groq_model, "openai/gpt-oss-20b", "qwen/qwen3-32b", "llama-3.3-70b-versatile"):
+            if m and m not in candidates:
+                candidates.append(m)
+
+        def call_with_fallback(msgs: list) -> dict:
+            last_err: Optional[Exception] = None
+            for m in candidates:
+                try:
+                    return self._groq_chat(m, msgs, tools)
+                except urllib.error.HTTPError as he:
+                    last_err = he
+                    if he.code in (404, 429, 503):
+                        continue
+                    raise
+                except Exception as exc:
+                    last_err = exc
+                    continue
+            raise RuntimeError(str(last_err or "All Groq backup models failed"))
+
+        executed_traces: List[str] = []
+        final_text = ""
+        for _ in range(10):
+            data = call_with_fallback(messages)
+            choice = (data.get("choices") or [{}])[0].get("message") or {}
+            tcalls = choice.get("tool_calls") or []
+            if not tcalls:
+                final_text = (choice.get("content") or "").strip()
+                break
+            messages.append(choice)
+            for tc in tcalls:
+                fn_info = tc.get("function") or {}
+                fn_name = fn_info.get("name", "")
+                try:
+                    fn_args = json.loads(fn_info.get("arguments") or "{}")
+                except json.JSONDecodeError:
+                    fn_args = {}
+                pending, result = self._queue_or_execute(fn_name, fn_args)
+                if pending is not None:
+                    self._history.append({"role": "user", "text": user_text})
+                    self._history.append({"role": "model", "text": pending.prompt})
+                    return BrainReply(pending.prompt, pending_action=pending)
+                executed_traces.append(self._record_action(user_text, fn_name, fn_args, result))
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc.get("id", fn_name),
+                    "content": json.dumps(result or {}),
+                })
+        final_text = final_text or "Done."
         self._history.append({"role": "user", "text": user_text})
         hist_model_text = f"{final_text} [Executed: {'; '.join(executed_traces)}]" if executed_traces else final_text
         self._history.append({"role": "model", "text": hist_model_text})
