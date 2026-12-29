@@ -592,21 +592,14 @@ class NovaWebApp:
                         self.wfile.write(content)
                         return
 
-                if route.startswith("/vendor/"):
-                    rel_name = route[len("/vendor/"):].strip("/")
-                    vendor_root = (WEB_DIR / "vendor").resolve()
-                    target_js = (vendor_root / rel_name).resolve()
-                    try:
-                        target_js.relative_to(vendor_root)
-                    except ValueError:
-                        self.send_error(403)
-                        return
-                    if target_js.exists() and target_js.is_file():
-                        content = target_js.read_bytes()
+                if route in ("/three.module.min.js", "/nova_bot3d.js"):
+                    js_path = WEB_DIR / route.lstrip("/")
+                    if js_path.exists():
+                        content = js_path.read_bytes()
                         self.send_response(200)
                         self.send_header("Content-Type", "application/javascript; charset=utf-8")
                         self.send_header("Content-Length", str(len(content)))
-                        self.send_header("Cache-Control", "public, max-age=86400")
+                        self.send_header("Cache-Control", "public, max-age=86400" if "three" in route else "no-store")
                         self.end_headers()
                         self.wfile.write(content)
                         return
@@ -1039,10 +1032,9 @@ class NovaWebApp:
     def _open_window(self, url: str) -> None:
         browser = _find_app_browser()
         sw, sh = _get_screen_size()
-        win_w = min(940, max(440, sw - 80))
-        win_h = min(690, max(540, sh - 90))
-        pos_x = max(16, (sw - win_w) // 2)
-        pos_y = max(16, (sh - win_h - 32) // 2)
+        win_w, win_h = 438, 690
+        pos_x = max(16, sw - win_w - 22)
+        pos_y = max(16, sh - win_h - 68)
 
         if browser:
             APP_PROFILE_DIR.mkdir(parents=True, exist_ok=True)

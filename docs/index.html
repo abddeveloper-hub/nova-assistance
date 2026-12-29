@@ -10,55 +10,55 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg" />
 <link rel="apple-touch-icon" href="./icon.svg" />
 <title>Nova</title>
-<script src="./vendor/three.min.js"></script>
 <style>
-  /* ── Pure OLED Split Hardware Console (Zero AI-Slop) ────── */
+  /* ── OLED Hardware Console Theme (Zero AI-Slop) ─────────── */
   :root,
+  body[data-accent="cyan"] {
+    --accent: #00e5ff;
+    --accent-rgb: 0, 229, 255;
+    --accent-fg: #031317;
+  }
   body[data-accent="emerald"] {
     --accent: #10b981;
     --accent-rgb: 16, 185, 129;
-    --accent-hex: 1096065; /* 0x10b981 */
     --accent-fg: #03150e;
   }
   body[data-accent="zinc"] {
     --accent: #f4f4f5;
     --accent-rgb: 244, 244, 245;
-    --accent-hex: 16053493; /* 0xf4f4f5 */
     --accent-fg: #09090b;
   }
   body[data-accent="blue"] {
     --accent: #3b82f6;
     --accent-rgb: 59, 130, 246;
-    --accent-hex: 3899894; /* 0x3b82f6 */
     --accent-fg: #ffffff;
   }
   body[data-accent="amber"] {
     --accent: #f59e0b;
     --accent-rgb: 245, 158, 11;
-    --accent-hex: 16096779; /* 0xf59e0b */
     --accent-fg: #140d02;
   }
 
   body {
     --bg: #040405;
-    --surface: #0a0a0d;
-    --surface-2: #111116;
-    --surface-3: #18181f;
+    --surface: #0b0b0e;
+    --surface-2: #121216;
+    --surface-3: #19191f;
     --border: #1e1e26;
     --border-strong: #2d2d39;
     --text: #f4f4f6;
-    --muted: #7c7c8a;
+    --muted: #7a7a88;
     --mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
     --sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   body[data-surface="charcoal"] {
     --bg: #101013;
-    --surface: #17171c;
-    --surface-2: #1f1f26;
-    --surface-3: #272730;
-    --border: #2b2b36;
-    --border-strong: #3b3b49;
+    --surface: #17171b;
+    --surface-2: #1e1e24;
+    --surface-3: #26262f;
+    --border: #2a2a34;
+    --border-strong: #3a3a48;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -75,11 +75,16 @@
     -webkit-font-smoothing: antialiased;
   }
   input, textarea, .bubble { user-select: text; -webkit-user-select: text; }
-  button, input, textarea, .dock-pill, #stage3dWrap { touch-action: manipulation; }
+  button, input, textarea, .dock-pill, .faceplate { touch-action: manipulation; }
 
+  /* Subtle active edge rail */
   .edge-frame {
-    position: fixed; inset: 0; z-index: 25; pointer-events: none;
-    border: 1.5px solid transparent; transition: border-color 0.25s ease;
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    pointer-events: none;
+    border: 1.5px solid transparent;
+    transition: border-color 0.25s ease;
   }
   body[data-state="waking"]    .edge-frame { border-color: rgba(var(--accent-rgb), 0.55); }
   body[data-state="listening"] .edge-frame { border-color: rgba(var(--accent-rgb), 0.85); }
@@ -87,296 +92,459 @@
   body[data-state="speaking"]  .edge-frame { border-color: rgba(var(--accent-rgb), 0.7); }
   body[data-state="error"]     .edge-frame { border-color: rgba(239, 68, 68, 0.75); }
 
-  /* ── Main Responsive Split Console ──────────────────────── */
-  .app-grid {
+  /* ── Shell ──────────────────────────────────────────────── */
+  .shell {
     position: relative;
     z-index: 5;
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    display: flex;
+    flex-direction: column;
     height: 100vh;
     height: 100dvh;
-    max-width: 1160px;
+    max-width: 820px;
     margin: 0 auto;
-    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
     gap: 8px;
   }
 
-  @media (min-width: 760px) {
-    .app-grid {
-      grid-template-columns: 375px 1fr;
-      grid-template-rows: 1fr;
-      padding: 12px;
-      gap: 12px;
-    }
-    body.desk-mode .app-grid { grid-template-columns: 1fr; }
-    body.desk-mode .right-pane { display: none; }
-    body.compact .left-pane { display: none; }
-    body.compact .app-grid { grid-template-columns: 1fr; }
-  }
-
-  @media (max-width: 759px) {
-    body.compact .bot-viewport-box,
-    body.compact .telem-footer,
-    body.compact .action-dock { display: none; }
-    body.desk-mode .right-pane { display: none; }
-    body.desk-mode .app-grid { grid-template-rows: 1fr; }
-    body.desk-mode .left-pane { height: 100%; }
-  }
-
-  /* ── Left Bay: Header + 3D Aero Servo Unit + Telemetry ───── */
-  .left-pane {
-    display: flex;
-    flex-direction: column;
+  /* ── Top Console Bar + Inline Telemetry Rail ────────────── */
+  .console-top {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 14px;
+    border-radius: 12px;
     overflow: hidden;
-    min-height: 0;
+    flex-shrink: 0;
   }
 
-  .bay-head {
+  .topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 9px 12px;
-    border-bottom: 1px solid var(--border);
+    padding: 8px 10px 8px 12px;
     gap: 8px;
-    flex-shrink: 0;
   }
-  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+
   .brand-led {
-    width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
     transition: background 0.25s ease, transform 0.25s ease;
   }
   body[data-state="sleeping"] .brand-led { background: #3f3f46; }
   body[data-state="listening"] .brand-led { animation: led-pulse 1s ease-in-out infinite; }
   body[data-state="error"] .brand-led { background: #ef4444; }
-  @keyframes led-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.45); opacity: 0.55; } }
+  @keyframes led-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.45); opacity: 0.6; } }
 
-  .brand-name { font-size: 13.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); }
-  .brand-ver { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .brand-title { display: flex; flex-direction: column; min-width: 0; }
+  .brand-row { display: flex; align-items: center; gap: 6px; }
+  .brand-name {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
   .demo-badge {
-    display: none; font-family: var(--mono); font-size: 9px; font-weight: 700;
-    padding: 1px 5px; border-radius: 4px; background: rgba(245, 158, 11, 0.14);
-    color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35);
+    display: none;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
   }
   .demo-badge.on { display: inline-block; }
-
-  .bay-actions { display: flex; gap: 4px; align-items: center; }
-
-  /* 3D Hardware Viewport with corner calibration index ticks */
-  .bot-viewport-box {
-    position: relative;
-    flex: 1;
-    min-height: 175px;
-    background: #050507;
-    display: flex;
-    flex-direction: column;
+  .brand-sub {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--muted);
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
   }
-  body.desk-mode .bot-viewport-box { min-height: 360px; }
 
-  #stage3dWrap {
-    position: relative;
-    flex: 1;
-    width: 100%;
-    min-height: 148px;
-    cursor: grab;
-    touch-action: none;
+  .top-btns { display: flex; gap: 4px; align-items: center; }
+
+  .icon-btn {
+    width: 29px;
+    height: 29px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
   }
-  #stage3dWrap:active { cursor: grabbing; }
-  #stage3d { width: 100%; height: 100%; display: block; }
+  .icon-btn:hover { border-color: var(--border-strong); color: var(--text); }
+  .icon-btn:active { transform: scale(0.93); }
+  .icon-btn.active { border-color: rgba(var(--accent-rgb), 0.5); color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }
+  .icon-btn svg { width: 14px; height: 14px; }
 
-  /* Minimal technical corner ticks */
-  .corner-tick { position: absolute; width: 10px; height: 10px; pointer-events: none; border-color: #2e2e3a; border-style: solid; z-index: 3; }
-  .ct-tl { top: 8px; left: 8px; border-width: 1px 0 0 1px; }
-  .ct-tr { top: 8px; right: 8px; border-width: 1px 1px 0 0; }
-  .ct-bl { bottom: 8px; left: 8px; border-width: 0 0 1px 1px; }
-  .ct-br { bottom: 8px; right: 8px; border-width: 0 1px 1px 0; }
-
-  .desk-clock-overlay {
-    display: none; position: absolute; top: 16px; left: 18px; z-index: 4; pointer-events: none;
-  }
-  body.desk-mode .desk-clock-overlay { display: block; }
-  .desk-clock-big { font-family: var(--mono); font-size: 32px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
-  .desk-clock-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-
-  .vp-bar {
+  /* Single-line crisp telemetry ticker rail */
+  .telem-rail {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 7px 11px;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
-    flex-shrink: 0;
-  }
-  .vp-status {
-    display: flex; align-items: center; gap: 6px; min-width: 0;
-    font-family: var(--mono); font-size: 10px; color: var(--muted);
-  }
-  .ks-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
-  .ks-text.ks-anim { animation: kineticTextSwap 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
-  @keyframes kineticTextSwap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-  body[data-state="waking"] .ks-text,
-  body[data-state="listening"] .ks-text { color: var(--accent); }
-  body[data-state="error"] .ks-text { color: #f87171; }
-
-  .fp-controls { display: flex; gap: 4px; flex-wrap: wrap; }
-  .fp-pill {
-    border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
-    font-family: var(--mono); font-size: 9.5px; font-weight: 600;
-    padding: 3px 7px; border-radius: 5px; cursor: pointer; transition: all 0.14s ease;
-  }
-  .fp-pill:hover { color: var(--text); border-color: var(--border-strong); }
-  .fp-pill.active { color: var(--text); background: var(--surface-3); border-color: var(--border-strong); }
-  .fp-pill.accent { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.1); }
-  .fp-pill.warn { color: #fbbf24; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1); }
-
-  /* Segmented Telemetry Footer (Image 2 inspired) */
-  .telem-footer {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr) auto;
     gap: 8px;
-    padding: 8px 11px;
+    padding: 5px 12px;
     border-top: 1px solid var(--border);
     background: #070709;
     font-family: var(--mono);
-    flex-shrink: 0;
-    align-items: center;
+    font-size: 10px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
-  .t-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .t-top { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--muted); }
-  .t-top strong { color: var(--text); font-weight: 600; }
-  .seg-bar {
-    height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden;
-    background-image: repeating-linear-gradient(90deg, transparent, transparent 4px, #070709 4px, #070709 6px);
+  .telem-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .telem-item { display: inline-flex; align-items: center; gap: 5px; }
+  .telem-item strong { color: var(--text); font-weight: 600; }
+  .mini-bar {
+    width: 22px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--surface-3);
+    overflow: hidden;
   }
-  .seg-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.35s ease; }
-  .t-clock { font-size: 11px; font-weight: 700; color: var(--text); white-space: nowrap; }
+  .mini-bar > span {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.35s ease;
+  }
 
-  /* ── Right Console: Tactical Dock + Chat + Command Bar ──── */
-  .right-pane {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-    min-width: 0;
-  }
-
-  .console-header {
-    display: flex;
+  /* ── Alert Banner ───────────────────────────────────────── */
+  .alert-banner {
+    display: none;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 6px 8px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.38);
+    color: #fde68a;
+    font-size: 11.5px;
     flex-shrink: 0;
-  }
-
-  .action-dock {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    flex: 1;
-    min-width: 0;
-  }
-  .action-dock::-webkit-scrollbar { display: none; }
-
-  .dock-pill {
-    display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
-    border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border);
-    color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap;
-    cursor: pointer; flex-shrink: 0; transition: all 0.14s ease;
-  }
-  .dock-pill:hover { border-color: var(--border-strong); background: var(--surface-3); }
-  .dock-pill svg { width: 12px; height: 12px; color: var(--muted); }
-  .dock-pill:hover svg { color: var(--accent); }
-
-  .top-btns { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
-  .icon-btn {
-    width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--border);
-    background: var(--surface-2); color: var(--muted); display: grid; place-items: center;
-    cursor: pointer; transition: all 0.14s ease;
-  }
-  .icon-btn:hover { border-color: var(--border-strong); color: var(--text); }
-  .icon-btn.active { border-color: rgba(var(--accent-rgb), 0.5); color: var(--accent); background: rgba(var(--accent-rgb), 0.1); }
-  .icon-btn svg { width: 13.5px; height: 13.5px; }
-
-  .alert-banner {
-    display: none; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 6px 11px; border-radius: 8px; background: rgba(245, 158, 11, 0.08);
-    border: 1px solid rgba(245, 158, 11, 0.38); color: #fde68a; font-size: 11.5px; flex-shrink: 0;
+    animation: kineticSlideIn 0.25s ease;
   }
   .alert-banner.open { display: flex; }
   .alert-close { border: none; background: transparent; color: #fde68a; font-size: 15px; cursor: pointer; }
 
+  /* ── Hardware Bot Module ("Faceplate") ──────────────────── */
+  .deck-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+  body.compact .deck-wrap,
+  body.compact .action-dock { display: none; }
+
+  .faceplate {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    transition: border-color 0.25s ease;
+  }
+  body[data-state="waking"] .faceplate,
+  body[data-state="listening"] .faceplate { border-color: rgba(var(--accent-rgb), 0.45); }
+
+  /* Corner calibration marks (industrial hardware feel, zero AI slop) */
+  .fp-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .fp-state-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    text-transform: uppercase;
+  }
+  .fp-controls { display: flex; align-items: center; gap: 5px; }
+
+  .fp-pill {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .fp-pill:hover { color: var(--text); border-color: var(--border-strong); }
+  .fp-pill.active { color: var(--text); background: var(--surface-3); border-color: var(--border-strong); }
+  .fp-pill.accent { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.4); background: rgba(var(--accent-rgb), 0.08); }
+  .fp-pill.warn { color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1); }
+
+  .orb-stage {
+    position: relative;
+    width: 260px;
+    height: 152px;
+    cursor: grab;
+    display: grid;
+    place-items: center;
+  }
+  .orb-stage:active { cursor: grabbing; }
+
+  /* Kinetic text prompt display under bot visor */
+  .kinetic-status {
+    width: 100%;
+    text-align: center;
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    overflow: hidden;
+  }
+  .kinetic-status span.ks-text {
+    display: inline-block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 92%;
+  }
+  .kinetic-status span.ks-text.ks-anim {
+    animation: kineticTextSwap 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body[data-state="waking"] .kinetic-status span.ks-text,
+  body[data-state="listening"] .kinetic-status span.ks-text { color: var(--accent); }
+  body[data-state="error"] .kinetic-status span.ks-text { color: #f87171; }
+
+  @keyframes kineticTextSwap {
+    from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+    to   { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+
+  /* ── Single-Row Horizontal Action Dock (Replaces 4x2 Grid) ─ */
+  .action-dock {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 1px;
+    scrollbar-width: none;
+    flex-shrink: 0;
+  }
+  .action-dock::-webkit-scrollbar { display: none; }
+
+  .dock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 11.2px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  }
+  .dock-pill:hover { background: var(--surface-2); border-color: var(--border-strong); transform: translateY(-1px); }
+  .dock-pill:active { transform: scale(0.96); }
+  .dock-pill svg { width: 13px; height: 13px; color: var(--muted); }
+  .dock-pill:hover svg { color: var(--accent); }
+
+  /* ── Editorial Chat Feed with Kinetic Motion ────────────── */
   .chat {
-    flex: 1; min-height: 0; overflow-y: auto; padding: 4px 2px 6px;
-    display: flex; flex-direction: column; gap: 9px; user-select: text; scroll-behavior: smooth;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 2px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    user-select: text;
+    scroll-behavior: smooth;
   }
   .chat::-webkit-scrollbar { width: 4px; }
   .chat::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
 
-  .msg { display: flex; flex-direction: column; max-width: 90%; animation: kineticSlideIn 0.22s ease; }
-  @keyframes kineticSlideIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+  .msg {
+    display: flex;
+    flex-direction: column;
+    max-width: 90%;
+    animation: kineticSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes kineticSlideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
   .msg.user { align-self: flex-end; align-items: flex-end; }
-  .msg.assistant { align-self: flex-start; align-items: flex-start; max-width: 95%; }
+  .msg.assistant { align-self: flex-start; align-items: flex-start; max-width: 94%; }
 
-  .bubble { padding: 10px 13px; border-radius: 11px; font-size: 13px; line-height: 1.5; word-wrap: break-word; }
-  .msg.user .bubble { background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text); border-bottom-right-radius: 3px; }
-  .msg.assistant .bubble { background: var(--surface); border: 1px solid var(--border); border-left: 2px solid var(--accent); color: var(--text); border-bottom-left-radius: 3px; }
-  .k-word { display: inline; animation: kWordReveal 0.16s ease forwards; }
-  @keyframes kWordReveal { from { opacity: 0.15; } to { opacity: 1; } }
+  .bubble {
+    padding: 10px 13px;
+    border-radius: 12px;
+    font-size: 13.2px;
+    line-height: 1.5;
+    word-wrap: break-word;
+  }
+  .msg.user .bubble {
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-bottom-right-radius: 3px;
+  }
+  .msg.assistant .bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    color: var(--text);
+    border-bottom-left-radius: 3px;
+  }
 
-  .msg-meta { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 3px; padding: 0 2px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-  .msg-act { border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-family: var(--sans); font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 5px; cursor: pointer; }
+  .k-word {
+    display: inline;
+    animation: kWordReveal 0.18s ease forwards;
+  }
+  @keyframes kWordReveal {
+    from { opacity: 0.15; }
+    to   { opacity: 1; }
+  }
+
+  .msg-meta {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-top: 4px;
+    padding: 0 2px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .msg-act {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
   .msg-act:hover { color: var(--text); border-color: var(--border-strong); }
 
   .fix-bar { display: flex; gap: 5px; margin-top: 7px; align-items: center; }
-  .fix-input { flex: 1; min-width: 140px; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font-size: 12px; outline: none; font-family: inherit; }
+  .fix-input {
+    flex: 1; min-width: 140px; padding: 6px 10px; border-radius: 7px;
+    border: 1px solid var(--border-strong); background: var(--bg); color: var(--text);
+    font-size: 12px; outline: none; font-family: inherit;
+  }
   .fix-input:focus { border-color: var(--accent); }
 
-  .thinking-line { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
-  .thinking-cursor { width: 7px; height: 13px; background: var(--accent); display: inline-block; animation: blinkCur 0.7s steps(2) infinite; }
+  .thinking-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .thinking-cursor {
+    width: 7px; height: 13px; background: var(--accent);
+    display: inline-block; animation: blinkCur 0.7s steps(2) infinite;
+  }
   @keyframes blinkCur { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
 
   .scroll-bottom-btn {
-    position: fixed; right: 18px; bottom: 70px; z-index: 20; display: none; align-items: center; gap: 4px;
-    padding: 5px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong);
-    color: var(--text); font-family: var(--mono); font-size: 10.5px; cursor: pointer;
+    position: fixed; right: 18px; bottom: 72px; z-index: 20;
+    display: none; align-items: center; gap: 4px; padding: 5px 10px;
+    border-radius: 999px; background: var(--surface-2);
+    border: 1px solid var(--border-strong); color: var(--text);
+    font-family: var(--mono); font-size: 10.5px; cursor: pointer;
   }
   .scroll-bottom-btn.visible { display: inline-flex; }
 
-  .confirm-card { display: none; flex-direction: column; gap: 8px; padding: 11px 13px; border-radius: 10px; background: var(--surface); border: 1px solid rgba(245, 158, 11, 0.55); flex-shrink: 0; }
+  /* ── Confirmation Sheet ─────────────────────────────────── */
+  .confirm-card {
+    display: none; flex-direction: column; gap: 8px;
+    padding: 11px 13px; border-radius: 10px;
+    background: var(--surface); border: 1px solid rgba(245, 158, 11, 0.55); flex-shrink: 0;
+  }
   .confirm-card.visible { display: flex; }
   .confirm-title { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #fbbf24; font-weight: 700; }
   .confirm-text { font-size: 12.8px; color: var(--text); line-height: 1.4; }
   .confirm-btns { display: flex; gap: 8px; }
 
-  .btn { flex: 1; border: 1px solid transparent; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
-  .btn:hover { opacity: 0.92; }
+  .btn {
+    flex: 1; border: 1px solid transparent; border-radius: 8px; padding: 9px 12px;
+    font-size: 12px; font-weight: 600; cursor: pointer; transition: opacity 0.15s ease;
+  }
+  .btn:hover { opacity: 0.9; }
   .btn-primary, .btn-confirm { background: var(--accent); color: var(--accent-fg); }
   .btn-cancel { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
   .btn-ghost { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
 
+  /* ── Tactile Command Composer ───────────────────────────── */
   .composer {
-    display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 12px;
-    border-radius: 11px; background: var(--surface); border: 1px solid var(--border-strong); flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 5px 5px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    flex-shrink: 0;
+    transition: border-color 0.15s ease;
   }
   .composer:focus-within { border-color: var(--accent); }
-  .cmd-prefix { font-family: var(--mono); font-size: 12px; color: var(--accent); font-weight: 700; flex-shrink: 0; }
-  #cmdInput { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-size: 13.5px; font-family: inherit; padding: 6px 0; }
+  .cmd-prefix {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  #cmdInput {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 13.5px;
+    font-family: inherit;
+    padding: 6px 0;
+  }
   #cmdInput::placeholder { color: var(--muted); }
 
   .send-btn, .mic-btn {
-    width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border-strong);
-    display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: all 0.14s ease;
+    width: 35px; height: 35px; border-radius: 8px; border: 1px solid var(--border-strong);
+    display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: all 0.15s ease;
   }
   .send-btn { background: var(--surface-2); color: var(--text); }
   .send-btn:hover { background: var(--surface-3); }
@@ -391,148 +559,135 @@
   .live-pc-actions { display: flex; gap: 5px; }
   .live-pc-img { width: 100%; max-width: 350px; border-radius: 7px; border: 1px solid var(--border-strong); display: block; cursor: zoom-in; background: #000; }
 
-  .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(4, 4, 5, 0.95); display: none; flex-direction: column; align-items: center; justify-content: center; padding: 14px; gap: 10px; }
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100; background: rgba(4, 4, 5, 0.95);
+    display: none; flex-direction: column; align-items: center; justify-content: center; padding: 14px; gap: 10px;
+  }
   .lightbox.open { display: flex; }
   .lightbox img { max-width: 96vw; max-height: 84vh; border-radius: 8px; border: 1px solid var(--border-strong); object-fit: contain; }
   .lightbox-bar { display: flex; gap: 8px; }
 
   /* ── Drawers & PIN ──────────────────────────────────────── */
-  .backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.74); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+  .backdrop {
+    position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.74);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
   .backdrop.open { opacity: 1; pointer-events: auto; }
-  .drawer { position: fixed; left: 10px; right: 10px; bottom: 10px; max-width: 780px; margin: 0 auto; max-height: 85vh; z-index: 40; border-radius: 14px; background: var(--surface); border: 1px solid var(--border-strong); display: flex; flex-direction: column; transform: translateY(112%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); overflow: hidden; }
+
+  .drawer {
+    position: fixed; left: 10px; right: 10px; bottom: 10px; max-width: 780px; margin: 0 auto;
+    max-height: 85vh; z-index: 40; border-radius: 14px; background: var(--surface);
+    border: 1px solid var(--border-strong); display: flex; flex-direction: column;
+    transform: translateY(112%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); overflow: hidden;
+  }
   .drawer.open { transform: translateY(0); }
+
   .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 15px; border-bottom: 1px solid var(--border); }
   .drawer-head h2 { font-size: 13.5px; font-weight: 700; color: var(--text); }
   .drawer-body { padding: 12px 15px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 
-  .card-group { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .card-group {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 9px;
+  }
   .card-group-title { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
   .section-title { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 
   .field label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
-  .field input, .field select, .field textarea { width: 100%; padding: 8px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); font-size: 12.2px; outline: none; font-family: inherit; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    color: var(--text); font-size: 12.2px; outline: none; font-family: inherit;
+  }
   .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
   .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text); padding: 2px 0; }
-  .contact-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border); }
+
+  .contact-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border);
+  }
   .contact-info strong { font-size: 12.5px; display: block; color: var(--text); }
   .contact-info span { font-size: 11px; color: var(--muted); }
-  .del-btn { border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.14); color: #fca5a5; padding: 4px 9px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .del-btn {
+    border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.14); color: #fca5a5;
+    padding: 4px 9px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
   .drawer-foot { display: flex; gap: 8px; padding: 10px 15px 12px; border-top: 1px solid var(--border); }
 
-  .pin-overlay { position: fixed; inset: 0; z-index: 90; background: var(--bg); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .pin-overlay {
+    position: fixed; inset: 0; z-index: 90; background: var(--bg);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
   .pin-overlay.open { display: flex; }
-  .pin-card { width: 100%; max-width: 310px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+  .pin-card {
+    width: 100%; max-width: 310px; background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 14px; padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; text-align: center;
+  }
   .pin-card h2 { font-size: 17px; color: var(--text); }
   .pin-card p { font-size: 12px; color: var(--muted); }
-  .pin-input { width: 100%; padding: 11px; font-size: 20px; letter-spacing: 6px; text-align: center; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); outline: none; }
+  .pin-input {
+    width: 100%; padding: 11px; font-size: 20px; letter-spacing: 6px; text-align: center;
+    border-radius: 9px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); outline: none;
+  }
   .pin-input:focus { border-color: var(--accent); }
-  .action-btn-pill { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 7px; background: var(--accent); color: var(--accent-fg); font-size: 11.5px; font-weight: 600; text-decoration: none; border: none; cursor: pointer; }
+
+  .action-btn-pill {
+    display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 7px;
+    background: var(--accent); color: var(--accent-fg); font-size: 11.5px; font-weight: 600;
+    text-decoration: none; border: none; cursor: pointer;
+  }
   .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font-size: 11.2px; font-weight: 600; cursor: pointer; }
+  .chip {
+    padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--text); font-size: 11.2px; font-weight: 600; cursor: pointer;
+  }
   .chip:hover { border-color: var(--accent); color: var(--accent); }
 
-  /* Mobile Compact Adjustments */
-  @media (max-width: 759px) {
-    .bot-viewport-box { min-height: 155px; max-height: 205px; }
-    .bay-head { padding: 7px 10px; }
-    .telem-footer { padding: 6px 10px; }
-    #cmdInput { font-size: 16px; }
+  @media (max-width: 640px), (pointer: coarse) { #cmdInput { font-size: 16px; } }
+  @media (max-width: 420px) {
+    .topbar { padding: 7px 8px 7px 10px; }
+    .icon-btn { width: 26px; height: 26px; }
+    .telem-rail { font-size: 9px; padding: 4px 10px; }
+    .telem-group { gap: 8px; }
   }
-  @media (max-height: 620px) and (max-width: 759px) {
-    .bot-viewport-box { min-height: 125px; max-height: 155px; }
+  @media (max-height: 640px) {
+    .orb-stage { height: 122px; }
+    .faceplate { padding: 6px 10px 8px; }
   }
-  body.kbd-open .bot-viewport-box, body.kbd-open .telem-footer, body.kbd-open .action-dock { display: none; }
+  @media (max-height: 520px) {
+    .deck-wrap, .action-dock { display: none; }
+  }
+  body.kbd-open .deck-wrap, body.kbd-open .action-dock { display: none; }
 </style>
 </head>
-<body data-state="waking" data-accent="emerald">
+<body data-state="waking" data-accent="cyan">
   <div class="edge-frame"></div>
 
-  <div class="app-grid">
-    <!-- LEFT BAY: Hardware Identity + Interactive 3D Aero Servo Unit + Telemetry -->
-    <section class="left-pane">
-      <div class="bay-head">
+  <div class="shell">
+    <!-- Unified Top Console + Telemetry Rail -->
+    <div class="console-top">
+      <header class="topbar">
         <div class="brand">
           <span class="brand-led"></span>
-          <span class="brand-name" id="assistantName">Nova</span>
-          <span class="brand-ver" id="modeText">// v2.4</span>
-          <span class="demo-badge" id="demoBadge">DEMO</span>
-        </div>
-        <div class="bay-actions">
-          <button class="fp-pill active" id="modeLaptopBtn">PC</button>
-          <button class="fp-pill" id="modePhoneBtn">PHONE</button>
-          <button class="fp-pill" id="deskModeBtn" title="Ambient Desk Stand Mode">DESK</button>
-        </div>
-      </div>
-
-      <!-- 3D Aero Servo Unit Viewport -->
-      <div class="bot-viewport-box">
-        <div class="corner-tick ct-tl"></div>
-        <div class="corner-tick ct-tr"></div>
-        <div class="corner-tick ct-bl"></div>
-        <div class="corner-tick ct-br"></div>
-        <div class="desk-clock-overlay">
-          <div class="desk-clock-big" id="deskClockBig">--:--</div>
-          <div class="desk-clock-sub" id="deskSubInfo">AERO SERVO UNIT · READY</div>
-        </div>
-        <div id="stage3dWrap" title="Drag to rotate 3D · Tap/Double-tap to interact">
-          <canvas id="stage3d"></canvas>
-        </div>
-        <div class="vp-bar">
-          <div class="vp-status">
-            <span id="fpTag">UNIT · WAKING</span>
-            <span>|</span>
-            <span class="ks-text" id="statusText">Waking unit...</span>
-          </div>
-          <div class="fp-controls">
-            <button class="fp-pill accent" id="laptopPowerBtn" title="Sleep or Wake Nova">AWAKE</button>
-            <button class="fp-pill" id="demoModeBtn" title="Toggle Guest Demo Mode">DEMO</button>
-            <button class="fp-pill" id="resetCamBtn" title="Reset 3D camera">CAM</button>
+          <div class="brand-title">
+            <div class="brand-row">
+              <span class="brand-name" id="assistantName">Nova</span>
+              <span class="demo-badge" id="demoBadge">DEMO</span>
+            </div>
+            <span class="brand-sub" id="modeText">Initializing...</span>
           </div>
         </div>
-      </div>
-
-      <!-- Segmented Telemetry Footer -->
-      <div class="telem-footer">
-        <div class="t-cell">
-          <div class="t-top"><span>CPU</span><strong id="hudCpu">--</strong></div>
-          <div class="seg-bar"><div class="seg-fill" id="barCpu"></div></div>
-        </div>
-        <div class="t-cell">
-          <div class="t-top"><span>RAM</span><strong id="hudRam">--</strong></div>
-          <div class="seg-bar"><div class="seg-fill" id="barRam"></div></div>
-        </div>
-        <div class="t-cell">
-          <div class="t-top"><span>BAT</span><strong id="hudBat">--</strong></div>
-          <div class="seg-bar"><div class="seg-fill" id="barBat"></div></div>
-        </div>
-        <div class="t-clock" id="hudClock">--:--</div>
-      </div>
-    </section>
-
-    <!-- RIGHT CONSOLE: Tactical Dock + Controls + Chat + Command Bar -->
-    <section class="right-pane">
-      <div class="console-header">
-        <nav class="action-dock">
-          <button class="dock-pill" data-fill="Text "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>WhatsApp</button>
-          <button class="dock-pill" data-prompt="Check unread emails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>Gmail</button>
-          <button class="dock-pill" id="clipTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Clipboard</button>
-          <button class="dock-pill" id="speedupTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Speedup</button>
-          <button class="dock-pill" id="liveViewTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>Live PC</button>
-          <button class="dock-pill" data-prompt="Look at my screen and describe it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Screen AI</button>
-          <button class="dock-pill" data-fill="Play "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>YouTube</button>
-          <button class="dock-pill" data-prompt="Open Downloads folder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Files</button>
-        </nav>
         <div class="top-btns">
-          <button class="icon-btn" id="compactBtn" title="Focus Chat View">
+          <button class="icon-btn" id="compactBtn" title="Compact Chat View">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           </button>
-          <button class="icon-btn" id="toolsBtn" title="Clipboard & Quick Toggles">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <button class="icon-btn" id="toolsBtn" title="Clipboard Sync, Speedup & Quick Toggles">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </button>
           <button class="icon-btn" id="helpBtn" title="Commands">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </button>
-          <button class="icon-btn" id="themeBtn" title="OLED / Charcoal">
+          <button class="icon-btn" id="themeBtn" title="OLED Black / Charcoal">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
           <button class="icon-btn active" id="ttsBtn" title="Voice Reply">
@@ -551,40 +706,82 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         </div>
+      </header>
+      <div class="telem-rail">
+        <div class="telem-group">
+          <span class="telem-item">CPU <strong id="hudCpu">--</strong><span class="mini-bar"><span id="barCpu"></span></span></span>
+          <span class="telem-item">RAM <strong id="hudRam">--</strong><span class="mini-bar"><span id="barRam"></span></span></span>
+          <span class="telem-item">BAT <strong id="hudBat">--</strong><span class="mini-bar"><span id="barBat"></span></span></span>
+        </div>
+        <strong id="hudClock" style="color:var(--text);">--:--</strong>
       </div>
+    </div>
 
-      <!-- Security / Power Watch Alert Banner -->
-      <div class="alert-banner" id="alertBanner">
-        <span id="alertBannerText"></span>
-        <button class="alert-close" id="alertCloseBtn" title="Dismiss">&times;</button>
-      </div>
+    <!-- Security / Power Watch Alert Banner -->
+    <div class="alert-banner" id="alertBanner">
+      <span id="alertBannerText"></span>
+      <button class="alert-close" id="alertCloseBtn" title="Dismiss">&times;</button>
+    </div>
 
-      <!-- Kinetic Chat Feed -->
-      <main class="chat" id="chat"></main>
-      <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn">&darr; Latest</button>
-
-      <!-- Confirmation Card -->
-      <div class="confirm-card" id="confirmCard">
-        <div class="confirm-title">Confirmation Required</div>
-        <div class="confirm-text" id="confirmText"></div>
-        <div class="confirm-btns">
-          <button class="btn btn-confirm" id="confirmYes">Confirm</button>
-          <button class="btn btn-cancel" id="confirmNo">Cancel</button>
+    <!-- Hardware Bot Faceplate Module (Interactive Wake/Sleep + Eye Tracking) -->
+    <section class="deck-wrap">
+      <div class="faceplate" id="faceplate">
+        <div class="fp-top">
+          <div class="fp-state-tag">
+            <span id="fpTag">UNIT · WAKING UP</span>
+          </div>
+          <div class="fp-controls">
+            <button class="fp-pill active" id="modeLaptopBtn" data-mode="laptop">PC</button>
+            <button class="fp-pill" id="modePhoneBtn" data-mode="phone">PHONE</button>
+            <button class="fp-pill accent" id="laptopPowerBtn" title="Sleep or Wake Nova">AWAKE</button>
+            <button class="fp-pill" id="demoModeBtn" title="Toggle Guest Demo Mode">DEMO</button>
+            <button class="fp-pill" id="objBtn" title="Switch Visor Display">VISOR</button>
+          </div>
+        </div>
+        <div class="orb-stage" id="orbTrigger" title="Drag to rotate 3D bot · Tap to speak"></div>
+        <div class="kinetic-status" id="statusTextWrap">
+          <span class="ks-text" id="statusText">Waking unit...</span>
         </div>
       </div>
-
-      <!-- Command Bar -->
-      <form class="composer" id="cmdForm" autocomplete="off">
-        <span class="cmd-prefix">&gt;_</span>
-        <input id="cmdInput" type="text" placeholder="Command Nova..." autocomplete="off" enterkeyhint="send" />
-        <button class="send-btn" id="sendBtn" type="button" title="Send">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-        </button>
-        <button class="mic-btn" id="micBtn" type="button" title="Speak (Ctrl+Space)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
-        </button>
-      </form>
     </section>
+
+    <!-- Sleek Horizontal Action Dock -->
+    <nav class="action-dock">
+      <button class="dock-pill" data-fill="Text "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>WhatsApp</button>
+      <button class="dock-pill" data-prompt="Check unread emails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>Gmail</button>
+      <button class="dock-pill" id="clipTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Clipboard</button>
+      <button class="dock-pill" id="speedupTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Speedup</button>
+      <button class="dock-pill" id="liveViewTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>Live PC</button>
+      <button class="dock-pill" data-prompt="Look at my screen and describe it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Screen AI</button>
+      <button class="dock-pill" data-fill="Play "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>YouTube</button>
+      <button class="dock-pill" data-prompt="Open Downloads folder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Files</button>
+    </nav>
+
+    <!-- Chat Feed -->
+    <main class="chat" id="chat"></main>
+    <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn">&darr; Latest</button>
+
+    <!-- Confirmation Card -->
+    <div class="confirm-card" id="confirmCard">
+      <div class="confirm-title">Confirmation Required</div>
+      <div class="confirm-text" id="confirmText"></div>
+      <div class="confirm-btns">
+        <button class="btn btn-confirm" id="confirmYes">Confirm</button>
+        <button class="btn btn-cancel" id="confirmNo">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Command Bar -->
+    <form class="composer" id="cmdForm" autocomplete="off">
+      <span class="cmd-prefix">&gt;_</span>
+      <input id="cmdInput" type="text" placeholder="Command Nova..." autocomplete="off" enterkeyhint="send" />
+      <button class="send-btn" id="sendBtn" type="button" title="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      </button>
+      <button class="mic-btn" id="micBtn" type="button" title="Speak (Ctrl+Space)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+      </button>
+    </form>
   </div>
 
   <div class="backdrop" id="backdrop"></div>
@@ -669,10 +866,11 @@
         <button class="chip" data-demo="Check battery">Battery</button>
       </div>
       <div style="font-size:11.5px;color:var(--muted);line-height:1.55;background:var(--bg);padding:10px 12px;border-radius:9px;border:1px solid var(--border);">
-        <strong style="color:var(--text);">3D Aero Servo Unit Controls:</strong><br>
-        • Drag the 3D robot to rotate 360°; tap/double-tap for reactions; click <b>CAM</b> to reset view.<br>
-        • Toggle <b>DESK</b> for full-screen Ambient Desk Stand mode, or <b>AWAKE / SLEEP</b> to watch the servo wake-up sequence.<br>
-        • WhatsApp: <b>"Send hi to Sabith B13 on WhatsApp"</b> · Gmail: <b>"Check unread emails"</b>.
+        <strong style="color:var(--text);">Tips:</strong><br>
+        • Tap the bot face to wake or speak anytime, or hover to make it track your cursor.<br>
+        • WhatsApp: <b>"Send hi to Sabith B13 on WhatsApp"</b> / <b>"WhatsApp call Umma"</b><br>
+        • Gmail: <b>"Open Gmail"</b> / <b>"Search gmail for invoice"</b> / <b>"Reply saying thanks"</b><br>
+        • Demo Mode: Toggle <b>DEMO</b> on the faceplate before handing your phone/PC to friends.
       </div>
     </div>
   </div>
@@ -702,7 +900,8 @@
         <div class="field">
           <label>Accent Color</label>
           <select id="sAccent">
-            <option value="emerald">Emerald (Default Matte)</option>
+            <option value="cyan">Cyan (#00E5FF Default)</option>
+            <option value="emerald">Emerald</option>
             <option value="zinc">Pure Monochrome White</option>
             <option value="blue">Steel Blue</option>
             <option value="amber">Amber</option>
@@ -771,24 +970,24 @@
   if (!surfaces.includes(currentSurface)) currentSurface = "oled";
   document.body.dataset.surface = currentSurface;
 
-  const accents = ["emerald", "zinc", "blue", "amber"];
-  let currentAccent = localStorage.getItem("nova_accent") || "emerald";
-  if (!accents.includes(currentAccent)) currentAccent = "emerald";
+  const accents = ["cyan", "emerald", "zinc", "blue", "amber"];
+  let currentAccent = localStorage.getItem("nova_accent") || "cyan";
+  if (!accents.includes(currentAccent)) currentAccent = "cyan";
   document.body.dataset.accent = currentAccent;
 
-  const ACCENT_INT = { emerald: 0x10b981, zinc: 0xf4f4f6, blue: 0x3b82f6, amber: 0xf59e0b };
   function applyAccent(name) {
-    if (!accents.includes(name)) name = "emerald";
+    if (!accents.includes(name)) name = "cyan";
     currentAccent = name;
     document.body.dataset.accent = name;
     localStorage.setItem("nova_accent", name);
-    if (window._aeroSyncAccent) window._aeroSyncAccent(ACCENT_INT[name] || 0x10b981);
   }
   document.getElementById("themeBtn").onclick = () => {
     currentSurface = surfaces[(surfaces.indexOf(currentSurface) + 1) % surfaces.length];
     document.body.dataset.surface = currentSurface;
     localStorage.setItem("nova_surface", currentSurface);
   };
+  const accentHex = () => getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#10b981";
+  const accentRGB = () => getComputedStyle(document.body).getPropertyValue("--accent-rgb").trim() || "16, 185, 129";
 
   // ── Core Elements & State ────────────────────────────────
   const chatEl = document.getElementById("chat");
@@ -803,7 +1002,6 @@
   const assistantNameEl = document.getElementById("assistantName");
   const demoBadge = document.getElementById("demoBadge");
   const demoModeBtn = document.getElementById("demoModeBtn");
-  const deskModeBtn = document.getElementById("deskModeBtn");
   const alertBanner = document.getElementById("alertBanner");
   const alertBannerText = document.getElementById("alertBannerText");
   const seenAlertIds = new Set();
@@ -814,13 +1012,15 @@
   let voiceLockActive = false;
   let demoModeActive = false;
   let laptopActive = true;
-  let wakeWordHint = 'Say "hello nova" or tap mic';
+  let wakeWordHint = 'Say "hello nova" or tap visor';
   let thinkingBubble = null;
+  let ripple = 0;
 
+  // Wake-up choreography & pointer eye tracking state
   let wakeProgress = 0;
   let wakeAnimStart = performance.now();
   let happyUntil = 0;
-  let pointerTargetX = 0, pointerTargetY = 0, pointerActiveTs = 0;
+  let pointerX = 0, pointerY = 0, pointerActiveTs = 0;
 
   const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const lowPower = isMobileDevice || window.innerWidth <= 640;
@@ -837,14 +1037,6 @@
     chatEl.scrollTop = chatEl.scrollHeight;
   };
 
-  let isDeskMode = false;
-  deskModeBtn.onclick = () => {
-    isDeskMode = !isDeskMode;
-    document.body.classList.toggle("desk-mode", isDeskMode);
-    deskModeBtn.classList.toggle("active", isDeskMode);
-    setTimeout(() => { if (window._aeroResize) window._aeroResize(); }, 40);
-  };
-
   const scrollBottomBtn = document.getElementById("scrollBottomBtn");
   chatEl.addEventListener("scroll", () => {
     const gap = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight;
@@ -852,6 +1044,7 @@
   });
   scrollBottomBtn.onclick = () => { chatEl.scrollTop = chatEl.scrollHeight; };
 
+  // Kinetic Status Updater (zero DOM-detach reflow re-trigger)
   let lastStatusMsg = "";
   function setStatusText(txt) {
     if (!txt || txt === lastStatusMsg) return;
@@ -862,428 +1055,54 @@
     statusEl.classList.add("ks-anim");
   }
 
+  // Rotating status prompt hints when idle so the text feels alive
   let hintCycleIdx = 0;
   setInterval(() => {
     if (appState !== "idle" || !laptopActive) return;
     const name = assistantNameEl.textContent || "Nova";
     const pool = [
       wakeWordHint,
-      "Drag 3D Aero Servo to inspect",
-      'Try: "Check unread emails"',
-      'Try: "Speed up laptop"',
+      `Try: "Check unread WhatsApp messages"`,
+      `Try: "Speed up laptop" or "Open Gmail"`,
+      `Tap visor or press Ctrl+Space`,
     ];
     hintCycleIdx = (hintCycleIdx + 1) % pool.length;
     setStatusText(pool[hintCycleIdx].replace(/nova/gi, name));
   }, 9000);
 
-  // ── 3D WebGL Bot 2: AERO SERVO UNIT (Three.js PBR Rig) ──
+  // ── 3D PBR Neo-Minimalist Robot Mount & Choreography ────
+  let bot3d = null;
   function triggerWakeAnimation(sayBoot = false) {
     appState = "waking";
     document.body.dataset.state = "waking";
-    fpTag.textContent = "UNIT · WAKING";
-    wakeAnimStart = performance.now();
-    wakeProgress = 0;
-    if (sayBoot) setStatusText("Powering servos...");
+    fpTag.textContent = "UNIT · WAKING UP";
+    if (sayBoot) setStatusText("Powering servo unit...");
+    if (bot3d) bot3d.setState("waking");
   }
 
-  function initAeroServo3D() {
-    const wrap = document.getElementById("stage3dWrap");
-    const canvas = document.getElementById("stage3d");
-    if (!window.THREE || !canvas) return;
+  document.getElementById("objBtn").onclick = () => triggerWakeAnimation(true);
 
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-    } catch (_) {
-      return;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
-    camera.position.set(0, 0.35, 4.9);
-    camera.lookAt(0, 0.12, 0);
-
-    // PBR Studio Lighting (Overhead key + cool hemi + brushed metallic edge rim lights)
-    scene.add(new THREE.HemisphereLight(0xd4dce8, 0x050507, 0.85));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
-    keyLight.position.set(2.2, 4.2, 3.6);
-    scene.add(keyLight);
-    const rimLeft = new THREE.DirectionalLight(0x9fb3cc, 1.25);
-    rimLeft.position.set(-4.2, 2.0, -2.5);
-    scene.add(rimLeft);
-    const rimRight = new THREE.DirectionalLight(0xaab8c8, 1.05);
-    rimRight.position.set(4.0, 1.5, -2.8);
-    scene.add(rimRight);
-    const visorFill = new THREE.PointLight(0xffffff, 0.45, 5);
-    visorFill.position.set(0, 0.5, 2.2);
-    scene.add(visorFill);
-
-    // Shared Matte-Black Anodized + Brushed Titanium PBR Materials
-    const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x18191f, roughness: 0.42, metalness: 0.65 });
-    const matChest = new THREE.MeshStandardMaterial({ color: 0x121318, roughness: 0.50, metalness: 0.52 });
-    const matTitanium = new THREE.MeshStandardMaterial({ color: 0x8a909b, roughness: 0.28, metalness: 0.88 });
-    const matLensBody = new THREE.MeshStandardMaterial({ color: 0x20232b, roughness: 0.22, metalness: 0.90 });
-    const matLensInner = new THREE.MeshStandardMaterial({ color: 0x040507, roughness: 0.10, metalness: 0.30 });
-    const matVisorGlass = new THREE.MeshPhysicalMaterial({
-      color: 0x06080d, roughness: 0.08, metalness: 0.15,
-      transparent: true, opacity: 0.56, clearcoat: 1.0, clearcoatRoughness: 0.06,
-    });
-    const curAcc = ACCENT_INT[currentAccent] || 0x10b981;
-    const matChestLed = new THREE.MeshStandardMaterial({ color: curAcc, emissive: curAcc, emissiveIntensity: 1.6, roughness: 0.2 });
-    const matIris = new THREE.MeshStandardMaterial({ color: 0xf4f4f6, emissive: curAcc, emissiveIntensity: 0.85, roughness: 0.15 });
-    const matPupilGlow = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.75, roughness: 0.1 });
-
-    window._aeroSyncAccent = (hexInt) => {
-      matChestLed.color.setHex(hexInt);
-      matChestLed.emissive.setHex(hexInt);
-      matIris.emissive.setHex(hexInt);
-    };
-
-    const botRoot = new THREE.Group();
-    botRoot.position.set(0, -0.1, 0);
-    scene.add(botRoot);
-
-    // 1. Pedestal Base + Vent Ribs + Brushed Collar
-    const baseGrp = new THREE.Group();
-    baseGrp.position.y = -1.06;
-    const baseFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.82, 0.12, 48), matChest);
-    baseFoot.position.y = -0.14;
-    const baseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.26, 48), matDarkMetal);
-    baseBody.position.y = 0.04;
-    const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.71, 0.08, 48), matTitanium);
-    baseCollar.position.y = 0.20;
-    baseGrp.add(baseFoot, baseBody, baseCollar);
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.04), matLensInner);
-      vent.position.set(Math.sin(a) * 0.74, -0.02, Math.cos(a) * 0.74);
-      vent.rotation.y = a;
-      baseGrp.add(vent);
-    }
-    botRoot.add(baseGrp);
-
-    // 2. Sculpted Bust / Chest + Shoulder Pauldrons + Chest LED
-    const torsoGrp = new THREE.Group();
-    torsoGrp.position.y = -0.45;
-    const chestCore = new THREE.Mesh(new THREE.SphereGeometry(0.58, 40, 28), matChest);
-    chestCore.scale.set(1.16, 0.82, 0.84);
-    const chestPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.62, 0.36, 40), matDarkMetal);
-    chestPlate.position.y = -0.14;
-    chestPlate.scale.set(1.08, 1.0, 0.82);
-    const collarRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 16, 36), matTitanium);
-    collarRim.rotation.x = Math.PI / 2;
-    collarRim.position.y = 0.42;
-
-    const chestLed = new THREE.Mesh(new THREE.SphereGeometry(0.026, 16, 12), matChestLed);
-    chestLed.position.set(0, 0.09, 0.48);
-    const chestSeam = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.36, 0.03), matLensInner);
-    chestSeam.position.set(0, 0.10, 0.465);
-
-    const shoulderArms = [];
-    for (const side of [-1, 1]) {
-      const shGrp = new THREE.Group();
-      shGrp.position.set(side * 0.64, 0.08, 0);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 12, 28), matTitanium);
-      ring.rotation.y = Math.PI / 2;
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 28, 20), matDarkMetal);
-      cap.scale.set(0.85, 1.12, 0.95);
-      cap.position.set(side * 0.06, -0.05, 0);
-      shGrp.add(ring, cap);
-      torsoGrp.add(shGrp);
-      shoulderArms.push(shGrp);
-    }
-    torsoGrp.add(chestCore, chestPlate, collarRim, chestLed, chestSeam);
-    botRoot.add(torsoGrp);
-
-    // 3. Multi-Ring Brushed Titanium Neck Servo
-    const neckGrp = new THREE.Group();
-    neckGrp.position.y = 0.02;
-    for (let i = 0; i < 3; i++) {
-      const rMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24 - i * 0.01, 0.25 - i * 0.01, 0.055, 32), i % 2 === 0 ? matTitanium : matDarkMetal);
-      rMesh.position.y = i * 0.065;
-      neckGrp.add(rMesh);
-    }
-    botRoot.add(neckGrp);
-
-    // 4. Aero Servo Head (Helmet Hood, Ear Caps, Articulated Fins, Smoked Visor & Optical Lens Eyes)
-    const headGrp = new THREE.Group();
-    headGrp.position.y = 0.68;
-    botRoot.add(headGrp);
-
-    // Cranium + Upper Brow Hood (matches Image 1 #2 silhouette)
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.68, 48, 36), matDarkMetal);
-    cranium.scale.set(1.08, 0.96, 1.0);
-    const browHood = new THREE.Mesh(
-      new THREE.SphereGeometry(0.71, 48, 28, 0, Math.PI * 2, 0, Math.PI * 0.48),
-      matChest
-    );
-    browHood.scale.set(1.09, 0.98, 1.05);
-    browHood.rotation.x = 0.14;
-    browHood.position.set(0, 0.03, 0.03);
-
-    const helmCrest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.92), matDarkMetal);
-    helmCrest.position.set(0, 0.64, -0.02);
-
-    // Dark recessed interior bay behind visor
-    const innerBay = new THREE.Mesh(new THREE.SphereGeometry(0.61, 36, 28), matLensInner);
-    innerBay.scale.set(1.02, 0.85, 0.85);
-    innerBay.position.set(0, -0.04, 0.10);
-
-    // Curved Smoked-Glass Front Visor
-    const visorGlass = new THREE.Mesh(
-      new THREE.SphereGeometry(0.67, 44, 28, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.36, Math.PI * 0.44),
-      matVisorGlass
-    );
-    visorGlass.scale.set(1.07, 0.95, 1.03);
-    visorGlass.rotation.y = Math.PI / 2;
-    visorGlass.position.set(0, -0.02, 0.05);
-
-    // Twin Optical Camera Lens Eyes inside Visor + Animated Shutters
-    const eyes = [];
-    for (const side of [-1, 1]) {
-      const eyeSocket = new THREE.Group();
-      eyeSocket.position.set(side * 0.255, -0.03, 0.56);
-
-      const outerBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.185, 0.12, 32), matLensBody);
-      outerBarrel.rotation.x = Math.PI / 2;
-      const chromeTrim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.014, 12, 32), matTitanium);
-      chromeTrim.position.z = 0.055;
-      const lensBacking = new THREE.Mesh(new THREE.CircleGeometry(0.145, 32), matLensInner);
-      lensBacking.position.z = 0.052;
-
-      const pupilGrp = new THREE.Group();
-      pupilGrp.position.z = 0.062;
-      const irisRing = new THREE.Mesh(new THREE.RingGeometry(0.055, 0.082, 32), matIris);
-      const pupilDot = new THREE.Mesh(new THREE.CircleGeometry(0.032, 24), matPupilGlow);
-      pupilDot.position.z = 0.002;
-      pupilGrp.add(irisRing, pupilDot);
-
-      // Eyelid shutters for realistic blink & wake
-      const topLid = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.18), matChest);
-      topLid.position.set(0, 0.16, 0.072);
-      const botLid = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.18), matChest);
-      botLid.position.set(0, -0.16, 0.072);
-
-      eyeSocket.add(outerBarrel, chromeTrim, lensBacking, pupilGrp, topLid, botLid);
-      headGrp.add(eyeSocket);
-      eyes.push({ eyeSocket, pupilGrp, topLid, botLid });
-    }
-
-    // Brushed Titanium Ear Cups + Articulated Aero Antenna Fins
-    const fins = [];
-    for (const side of [-1, 1]) {
-      const earGrp = new THREE.Group();
-      earGrp.position.set(side * 0.72, 0.02, -0.02);
-
-      const earCup = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.10, 32), matTitanium);
-      earCup.rotation.z = Math.PI / 2;
-      const earInner = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.12, 28), matDarkMetal);
-      earInner.rotation.z = Math.PI / 2;
-
-      const finPivot = new THREE.Group();
-      finPivot.position.set(side * 0.03, 0.10, 0.0);
-      const finShape = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.42, 0.11), matTitanium);
-      finShape.position.y = 0.20;
-      const finTip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.07), matDarkMetal);
-      finTip.position.y = 0.36;
-      finPivot.add(finShape, finTip);
-      finPivot.rotation.z = side * -0.18;
-      finPivot.rotation.x = -0.18;
-
-      earGrp.add(earCup, earInner, finPivot);
-      headGrp.add(earGrp);
-      fins.push({ finPivot, side });
-    }
-
-    headGrp.add(cranium, browHood, helmCrest, innerBay, visorGlass);
-
-    // 3D Camera Orbit Drag Controls
-    let orbitYaw = 0.08, orbitPitch = 0.04;
-    let targetOrbitYaw = 0.08, targetOrbitPitch = 0.04;
-    let dragging = false, downX = 0, downY = 0, dragMoved = false, lastTapTs = 0;
-
-    wrap.addEventListener("pointerdown", (e) => {
-      dragging = true; dragMoved = false; downX = e.clientX; downY = e.clientY;
-      wrap.setPointerCapture(e.pointerId);
-    });
-    wrap.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - downX, dy = e.clientY - downY;
-      if (Math.hypot(dx, dy) > 4) dragMoved = true;
-      targetOrbitYaw += dx * 0.011;
-      targetOrbitPitch = Math.max(-0.42, Math.min(0.55, targetOrbitPitch + dy * 0.008));
-      downX = e.clientX; downY = e.clientY;
-    });
-    wrap.addEventListener("pointerup", () => {
-      if (!dragMoved) {
-        const now = performance.now();
-        if (now - lastTapTs < 320) {
-          happyUntil = now + 2200;
-          targetOrbitYaw = 0.08; targetOrbitPitch = 0.04;
-        } else if (appState === "sleeping") {
-          happyUntil = now + 1000;
-          triggerWakeAnimation(true);
-        }
-        lastTapTs = now;
-      }
-      dragging = false;
-    });
-    document.getElementById("resetCamBtn").onclick = () => { targetOrbitYaw = 0.08; targetOrbitPitch = 0.04; };
-
-    window.addEventListener("pointermove", (ev) => {
-      if (isMobileDevice || dragging) return;
-      const r = canvas.getBoundingClientRect();
-      if (!r.width) return;
-      pointerTargetX = Math.max(-1, Math.min(1, (ev.clientX - (r.left + r.width / 2)) / 260));
-      pointerTargetY = Math.max(-1, Math.min(1, (ev.clientY - (r.top + r.height / 2)) / 200));
-      pointerActiveTs = performance.now();
-    });
-
-    function resize3D() {
-      const r = wrap.getBoundingClientRect();
-      const w = Math.max(180, Math.round(r.width));
-      const h = Math.max(120, Math.round(r.height));
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-    }
-    window._aeroResize = resize3D;
-    window.addEventListener("resize", resize3D);
-    resize3D();
-
-    let t = 0, blinkCyc = 0;
-    function animate(now = 0) {
-      requestAnimationFrame(animate);
-      if (document.hidden) return;
-      t += (appState === "sleeping" ? 0.015 : 0.032);
-
-      // Orbit camera spring
-      orbitYaw += (targetOrbitYaw - orbitYaw) * 0.12;
-      orbitPitch += (targetOrbitPitch - orbitPitch) * 0.12;
-      botRoot.rotation.y = orbitYaw;
-      botRoot.rotation.x = orbitPitch * 0.45;
-
-      const isSleeping = appState === "sleeping";
-      const isWaking = appState === "waking";
-      const isHappy = now < happyUntil;
-
-      let tgtHeadRx = 0, tgtHeadRy = 0, tgtHeadRz = 0;
-      let lidClose = 0; // 0 = open, 1 = closed
-      let finAngle = -0.18;
-      let tgtCamZ = isDeskMode ? 4.35 : 4.9;
-      let px = 0, py = 0;
-
-      if (isWaking) {
-        wakeProgress = Math.min(1, (now - wakeAnimStart) / 1450);
-        if (wakeProgress < 0.25) {
-          const p = wakeProgress / 0.25;
-          tgtHeadRx = 0.36 * (1 - p);
-          lidClose = 1 - p * 0.4;
-          finAngle = -0.45 + p * 0.25;
-          setStatusText("Booting neck servos...");
-        } else if (wakeProgress < 0.78) {
-          const p = (wakeProgress - 0.25) / 0.53;
-          tgtHeadRy = Math.sin(p * Math.PI * 2) * 0.38;
-          tgtHeadRx = -0.05;
-          px = Math.sin(p * Math.PI * 2) * 0.035;
-          lidClose = 0;
-          finAngle = -0.08;
-          setStatusText("Calibrating optical sensors...");
-        } else {
-          const p = (wakeProgress - 0.78) / 0.22;
-          tgtHeadRx = Math.sin(p * Math.PI) * 0.12; // cheerful affirmative nod!
-          lidClose = Math.sin(p * Math.PI) > 0.6 ? 0.9 : 0; // crisp blink
-          finAngle = -0.18;
-        }
-        if (wakeProgress >= 1) {
+  import("./nova_bot3d.js").then(({ mountNovaBot3D }) => {
+    const stage = document.getElementById("orbTrigger");
+    bot3d = mountNovaBot3D(stage, {
+      onTap: () => startBrowserVoice(),
+      onWakeDone: () => {
+        if (appState === "waking") {
           appState = "idle";
           document.body.dataset.state = "idle";
           fpTag.textContent = "UNIT · ONLINE";
           setStatusText(wakeWordHint);
         }
-      } else if (isSleeping) {
-        tgtHeadRx = 0.34;
-        lidClose = 0.92;
-        finAngle = -0.45;
-        matIris.emissiveIntensity = 0.15;
-        matChestLed.emissiveIntensity = 0.15 + Math.max(0, Math.sin(t * 1.2)) * 0.35;
-      } else if (appState === "listening") {
-        tgtHeadRx = -0.08;
-        tgtHeadRz = 0.05;
-        finAngle = 0.05;
-        tgtCamZ = isDeskMode ? 4.0 : 4.45;
-        matIris.emissiveIntensity = 1.45;
-        matChestLed.emissiveIntensity = 2.0;
-      } else if (appState === "thinking") {
-        tgtHeadRx = -0.14;
-        tgtHeadRy = 0.22;
-        tgtHeadRz = -0.06;
-        px = 0.024; py = 0.022;
-        finAngle = -0.04;
-        matIris.emissiveIntensity = 1.1;
-      } else if (appState === "speaking") {
-        tgtHeadRx = Math.sin(t * 3.8) * 0.06;
-        tgtHeadRy = Math.sin(t * 1.9) * 0.08;
-        finAngle = -0.10 + Math.sin(t * 4.5) * 0.06;
-        matIris.emissiveIntensity = 1.25 + Math.abs(Math.sin(t * 5)) * 0.6;
-        matChestLed.emissiveIntensity = 1.5 + Math.abs(Math.sin(t * 5)) * 1.0;
-      } else {
-        // Idle awake: subtle cursor tracking + natural blink
-        if (now - pointerActiveTs < 2800) {
-          tgtHeadRy = pointerTargetX * 0.32;
-          tgtHeadRx = pointerTargetY * 0.18;
-          px = pointerTargetX * 0.032;
-          py = -pointerTargetY * 0.022;
-        } else {
-          tgtHeadRy = Math.sin(t * 0.45) * 0.08;
-          tgtHeadRx = Math.cos(t * 0.35) * 0.03;
-        }
-        blinkCyc = (blinkCyc + 1) % 175;
-        if (blinkCyc > 168) lidClose = 1.0;
-        if (isHappy) { lidClose = 0.42; tgtHeadRz = Math.sin(t * 2.5) * 0.08; }
-        matIris.emissiveIntensity = 0.85;
-        matChestLed.emissiveIntensity = 1.2;
-      }
-
-      // Smooth damped motor interpolation
-      headGrp.rotation.x += (tgtHeadRx - headGrp.rotation.x) * 0.14;
-      headGrp.rotation.y += (tgtHeadRy - headGrp.rotation.y) * 0.14;
-      headGrp.rotation.z += (tgtHeadRz - headGrp.rotation.z) * 0.14;
-      neckGrp.rotation.x = headGrp.rotation.x * 0.5;
-      neckGrp.rotation.y = headGrp.rotation.y * 0.4;
-
-      // Subtle breathing bob on torso & shoulders
-      const breath = isSleeping ? Math.sin(t * 0.9) * 0.014 : Math.sin(t * 1.4) * 0.018;
-      torsoGrp.position.y = -0.45 + breath;
-      headGrp.position.y = 0.68 + breath * 1.2;
-      shoulderArms.forEach((sh, idx) => { sh.rotation.z = (idx === 0 ? 1 : -1) * (0.04 + breath * 1.6); });
-      fins.forEach((f) => { f.finPivot.rotation.x += (finAngle - f.finPivot.rotation.x) * 0.15; });
-
-      eyes.forEach((ey) => {
-        ey.pupilGrp.position.x += (px - ey.pupilGrp.position.x) * 0.22;
-        ey.pupilGrp.position.y += (py - ey.pupilGrp.position.y) * 0.22;
-        const lidPos = 0.165 - lidClose * 0.092;
-        ey.topLid.position.y += (lidPos - ey.topLid.position.y) * 0.35;
-        ey.botLid.position.y += (-lidPos - ey.botLid.position.y) * 0.35;
-      });
-
-      camera.position.z += (tgtCamZ - camera.position.z) * 0.08;
-      renderer.render(scene, camera);
-    }
-    requestAnimationFrame(animate);
-  }
-  initAeroServo3D();
+      },
+    });
+    if (bot3d) bot3d.setState(appState);
+  }).catch((err) => {
+    console.warn("3D bot init error:", err);
+  });
 
   // ── Clock, Telemetry & Alerts ────────────────────────────
   function tickClock() {
-    const tStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    document.getElementById("hudClock").textContent = tStr;
-    const dBig = document.getElementById("deskClockBig");
-    if (dBig) dBig.textContent = tStr;
+    document.getElementById("hudClock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
   tickClock();
   setInterval(tickClock, 15000);
@@ -1329,8 +1148,6 @@
         document.getElementById("hudBat").textContent = "AC";
         document.getElementById("barBat").style.width = "100%";
       }
-      const dSub = document.getElementById("deskSubInfo");
-      if (dSub) dSub.textContent = `CPU ${h.cpu}% · RAM ${h.ram}% · BAT ${h.battery !== null ? h.battery + "%" : "AC"}`;
       if (Array.isArray(h.alerts) && h.alerts.length) showAlert(h.alerts[h.alerts.length - 1]);
     } catch (_) {}
   }
@@ -1365,66 +1182,108 @@
 
   function animateBubbleText(container, rawText) {
     const words = String(rawText || "").split(/(\s+)/);
-    if (words.length <= 2 || words.length > 140) { formatBubbleText(container, rawText); return; }
+    if (words.length <= 2 || words.length > 140) {
+      formatBubbleText(container, rawText);
+      return;
+    }
     let idx = 0;
     const stepMs = Math.max(10, Math.min(24, Math.floor(380 / words.length)));
     const timer = setInterval(() => {
       const chunk = words.slice(idx, idx + 2).join("");
       idx += 2;
-      if (chunk) { const sp = document.createElement("span"); sp.className = "k-word"; sp.textContent = chunk; container.appendChild(sp); }
+      if (chunk) {
+        const sp = document.createElement("span");
+        sp.className = "k-word";
+        sp.textContent = chunk;
+        container.appendChild(sp);
+      }
       chatEl.scrollTop = chatEl.scrollHeight;
-      if (idx >= words.length) { clearInterval(timer); formatBubbleText(container, rawText); }
+      if (idx >= words.length) {
+        clearInterval(timer);
+        formatBubbleText(container, rawText);
+      }
     }, stepMs);
   }
 
   function addMessage(role, text, id = null, kinetic = true) {
-    if (id !== null && id !== undefined) { if (seenMsgIds.has(id)) return; seenMsgIds.add(id); }
+    if (id !== null && id !== undefined) {
+      if (seenMsgIds.has(id)) return;
+      seenMsgIds.add(id);
+    }
     removeThinking();
     if (role === "user" && text) lastUserCmd = text;
     const prevCmdForReply = lastUserCmd;
-    const wrap = document.createElement("div"); wrap.className = `msg ${role}`;
-    const b = document.createElement("div"); b.className = "bubble";
-    if (role === "assistant") { if (kinetic) animateBubbleText(b, text); else formatBubbleText(b, text); }
-    else b.textContent = text;
-    const m = document.createElement("div"); m.className = "msg-meta";
+    const wrap = document.createElement("div");
+    wrap.className = `msg ${role}`;
+    const b = document.createElement("div");
+    b.className = "bubble";
+    if (role === "assistant") {
+      if (kinetic) animateBubbleText(b, text);
+      else formatBubbleText(b, text);
+    } else {
+      b.textContent = text;
+    }
+    const m = document.createElement("div");
+    m.className = "msg-meta";
     const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const metaLabel = document.createElement("span");
     metaLabel.textContent = `${role === "user" ? "YOU" : (assistantNameEl.textContent || "NOVA").toUpperCase()} · ${t}`;
     m.appendChild(metaLabel);
 
     if (role === "user" && text) {
-      const editBtn = document.createElement("button"); editBtn.type = "button"; editBtn.className = "msg-act"; editBtn.textContent = "Edit";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button"; editBtn.className = "msg-act"; editBtn.textContent = "Edit";
       editBtn.onclick = () => { cmdInput.value = text; cmdInput.focus(); };
-      const redoBtn = document.createElement("button"); redoBtn.type = "button"; redoBtn.className = "msg-act"; redoBtn.textContent = "Retry";
+      const redoBtn = document.createElement("button");
+      redoBtn.type = "button"; redoBtn.className = "msg-act"; redoBtn.textContent = "Retry";
       redoBtn.onclick = () => sendText(text);
       m.appendChild(editBtn); m.appendChild(redoBtn);
     } else if (role === "assistant" && !/^Hey! I'm /i.test(text || "")) {
-      const copyBtn = document.createElement("button"); copyBtn.type = "button"; copyBtn.className = "msg-act"; copyBtn.textContent = "Copy";
-      copyBtn.onclick = async () => { try { await navigator.clipboard.writeText(text || ""); copyBtn.textContent = "Copied"; setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200); } catch (_) {} };
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button"; copyBtn.className = "msg-act"; copyBtn.textContent = "Copy";
+      copyBtn.onclick = async () => {
+        try { await navigator.clipboard.writeText(text || ""); copyBtn.textContent = "Copied"; setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200); }
+        catch (_) {}
+      };
       m.appendChild(copyBtn);
-      const fixBtn = document.createElement("button"); fixBtn.type = "button"; fixBtn.className = "msg-act"; fixBtn.textContent = "Correct";
+      const fixBtn = document.createElement("button");
+      fixBtn.type = "button"; fixBtn.className = "msg-act"; fixBtn.textContent = "Correct";
       fixBtn.onclick = () => {
-        const existing = b.querySelector(".fix-bar"); if (existing) { existing.remove(); return; }
-        const bar = document.createElement("div"); bar.className = "fix-bar";
-        const fi = document.createElement("input"); fi.className = "fix-input"; fi.type = "text"; fi.placeholder = "What should happen instead?";
-        const go = document.createElement("button"); go.type = "button"; go.className = "action-btn-pill"; go.style.marginTop = "0"; go.textContent = "Fix";
-        const sendFix = () => { const v = fi.value.trim(); if (!v) return; bar.remove(); sendText(prevCmdForReply ? `Correction to my previous command "${prevCmdForReply}": ${v}` : `Correction: ${v}`); };
-        go.onclick = sendFix; fi.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); sendFix(); } });
+        const existing = b.querySelector(".fix-bar");
+        if (existing) { existing.remove(); return; }
+        const bar = document.createElement("div");
+        bar.className = "fix-bar";
+        const fi = document.createElement("input");
+        fi.className = "fix-input"; fi.type = "text"; fi.placeholder = "What should happen instead?";
+        const go = document.createElement("button");
+        go.type = "button"; go.className = "action-btn-pill"; go.style.marginTop = "0"; go.textContent = "Fix";
+        const sendFix = () => {
+          const v = fi.value.trim(); if (!v) return; bar.remove();
+          sendText(prevCmdForReply ? `Correction to my previous command "${prevCmdForReply}": ${v}` : `Correction: ${v}`);
+        };
+        go.onclick = sendFix;
+        fi.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); sendFix(); } });
         bar.appendChild(fi); bar.appendChild(go); b.appendChild(bar); fi.focus();
       };
-      const undoBtn = document.createElement("button"); undoBtn.type = "button"; undoBtn.className = "msg-act"; undoBtn.textContent = "Undo";
+      const undoBtn = document.createElement("button");
+      undoBtn.type = "button"; undoBtn.className = "msg-act"; undoBtn.textContent = "Undo";
       undoBtn.onclick = () => sendText("undo");
       m.appendChild(fixBtn); m.appendChild(undoBtn);
     }
-    wrap.appendChild(b); wrap.appendChild(m); chatEl.appendChild(wrap); chatEl.scrollTop = chatEl.scrollHeight;
+    wrap.appendChild(b); wrap.appendChild(m);
+    chatEl.appendChild(wrap);
+    chatEl.scrollTop = chatEl.scrollHeight;
     return wrap;
   }
 
   function showThinking() {
     if (thinkingBubble) return;
-    const wrap = document.createElement("div"); wrap.className = "msg assistant";
+    const wrap = document.createElement("div");
+    wrap.className = "msg assistant";
     wrap.innerHTML = `<div class="bubble"><span class="thinking-line"><span>PROCESSING</span><span class="thinking-cursor"></span></span></div>`;
-    chatEl.appendChild(wrap); thinkingBubble = wrap; chatEl.scrollTop = chatEl.scrollHeight;
+    chatEl.appendChild(wrap);
+    thinkingBubble = wrap;
+    chatEl.scrollTop = chatEl.scrollHeight;
   }
   function removeThinking() { if (thinkingBubble) { thinkingBubble.remove(); thinkingBubble = null; } }
 
@@ -1432,18 +1291,24 @@
     if (state === "idle" && !laptopActive) state = "sleeping";
     appState = state;
     document.body.dataset.state = state;
+    if (bot3d) bot3d.setState(state);
     const labels = {
-      sleeping: "UNIT · SLEEPING", waking: "UNIT · WAKING", idle: "UNIT · ONLINE",
-      listening: "UNIT · LISTENING", thinking: "UNIT · THINKING", speaking: "UNIT · SPEAKING", error: "UNIT · ATTENTION",
+      sleeping: "UNIT · SLEEPING",
+      waking: "UNIT · WAKING UP",
+      idle: "UNIT · ONLINE",
+      listening: "UNIT · LISTENING",
+      thinking: "UNIT · THINKING",
+      speaking: "UNIT · SPEAKING",
+      error: "UNIT · ATTENTION",
     };
     fpTag.textContent = labels[state] || "UNIT · ONLINE";
     if (state === "thinking") showThinking();
     if (message) setStatusText(message);
     else if (state === "idle") setStatusText(wakeWordHint);
-    else if (state === "sleeping") setStatusText("Sleeping · Tap AWAKE");
-    else if (state === "listening") setStatusText("Listening...");
-    else if (state === "thinking") setStatusText("Processing...");
-    else if (state === "speaking") setStatusText("Speaking...");
+    else if (state === "sleeping") setStatusText("Sleeping · Tap visor or AWAKE to wake");
+    else if (state === "listening") setStatusText("Listening... speak now");
+    else if (state === "thinking") setStatusText("Processing command...");
+    else if (state === "speaking") setStatusText("Speaking reply...");
   }
 
   function setConfirmation(prompt) {
@@ -1466,12 +1331,16 @@
     demoModeBtn.classList.toggle("warn", demoModeActive);
     laptopPowerBtn.textContent = laptopActive ? "AWAKE" : "SLEEP";
     laptopPowerBtn.classList.toggle("accent", laptopActive);
-    modeText.textContent = demoModeActive ? "// DEMO" : (!laptopActive ? "// STANDBY" : (data.gemini_ready ? "// AERO-2" : "// OFFLINE"));
+    modeText.textContent = demoModeActive
+      ? "Guest Demo"
+      : (!laptopActive ? "Standby" : (data.gemini_ready ? (voiceLockActive ? "Voice Locked" : "Online") : "Offline"));
     wakeBtn.classList.toggle("active", !!data.wake_word_enabled);
     if (ttsBtn) ttsBtn.classList.toggle("active", data.tts_enabled !== false);
     const wake0 = (data.wake_words && data.wake_words[0]) || "hello nova";
     const hk = (data.hotkey || "ctrl+space").toUpperCase();
-    wakeWordHint = !laptopActive ? "Sleeping · Tap AWAKE" : (data.wake_word_enabled ? `Say "${wake0}" or ${hk}` : `Press ${hk} or tap mic`);
+    wakeWordHint = !laptopActive
+      ? "Sleeping · Tap visor or AWAKE to wake"
+      : (data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap visor`);
     if (!laptopActive && appState !== "sleeping") setState("sleeping");
     else if (laptopActive && !wasActive) triggerWakeAnimation(true);
     else if (appState === "idle") setStatusText(wakeWordHint);
@@ -1533,8 +1402,10 @@
   async function probeEndpoint(baseUrl, pin) {
     if (!baseUrl) return null;
     const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), 6500);
-    try { const res = await fetch(`${baseUrl}/api/auth_check`, { headers: pin ? { "X-Nova-Pin": pin } : {}, signal: ctrl.signal }); clearTimeout(tid); return res.ok ? await res.json() : null; }
-    catch (_) { clearTimeout(tid); return null; }
+    try {
+      const res = await fetch(`${baseUrl}/api/auth_check`, { headers: pin ? { "X-Nova-Pin": pin } : {}, signal: ctrl.signal });
+      clearTimeout(tid); return res.ok ? await res.json() : null;
+    } catch (_) { clearTimeout(tid); return null; }
   }
 
   let connectingPromise = null;
@@ -1545,7 +1416,10 @@
     connectingPromise = (async () => {
       const fireActivate = (base) => {
         if (!activate || !base) return;
-        fetch(`${base}/api/laptop_power`, { method: "POST", headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin }, body: JSON.stringify({ active: true, open_ui: true }) }).catch(() => {});
+        fetch(`${base}/api/laptop_power`, {
+          method: "POST", headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
+          body: JSON.stringify({ active: true, open_ui: true }),
+        }).catch(() => {});
       };
       if (remoteBase) {
         const chk = await probeEndpoint(remoteBase, novaPin);
@@ -1575,7 +1449,12 @@
   modePhoneBtn.onclick = () => setTargetMode("phone");
   setTargetMode(targetMode);
 
-  function authHeaders(extra = {}) { const h = { ...extra }; if (novaPin) h["X-Nova-Pin"] = novaPin; return h; }
+  function authHeaders(extra = {}) {
+    const h = { ...extra };
+    if (novaPin) h["X-Nova-Pin"] = novaPin;
+    return h;
+  }
+
   async function fetchWithTimeout(url, opts = {}, timeoutMs = 12000) {
     const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), timeoutMs);
     try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(tid); }
@@ -1599,12 +1478,19 @@
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
     if (isRemotePwa && !remoteBase) throw new Error("Laptop unreachable");
     const timeoutMs = path === "/api/send" || path === "/api/speedtest" || path === "/api/speedup" ? 45000 : 12000;
-    const sendReq = () => fetchWithTimeout(apiUrl(path), { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body) }, timeoutMs);
+    const sendReq = () => fetchWithTimeout(apiUrl(path), {
+      method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body),
+    }, timeoutMs);
     let res;
-    try { res = await sendReq(); if (isRemotePwa && !res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`); }
-    catch (err) {
-      if (isRemotePwa) { remoteBase = ""; localStorage.removeItem("nova_remote_url"); if (await ensureRemoteConnection(false) && remoteBase) res = await sendReq(); else throw err; }
-      else throw err;
+    try {
+      res = await sendReq();
+      if (isRemotePwa && !res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      if (isRemotePwa) {
+        remoteBase = ""; localStorage.removeItem("nova_remote_url");
+        if (await ensureRemoteConnection(false) && remoteBase) res = await sendReq();
+        else throw err;
+      } else throw err;
     }
     if (res.status === 401) { document.getElementById("pinOverlay").classList.add("open"); throw new Error("PIN required"); }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1615,8 +1501,10 @@
     try {
       if (!window.speechSynthesis) return;
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text); u.rate = 1.05;
-      u.onstart = () => setState("speaking", "Speaking..."); u.onend = () => setState("idle");
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.05;
+      u.onstart = () => setState("speaking", "Speaking...");
+      u.onend = () => setState("idle");
       window.speechSynthesis.speak(u);
     } catch (_) {}
   }
@@ -1626,25 +1514,33 @@
     if (action && action.type === "open_url" && action.url) {
       const last = chatEl.lastElementChild?.querySelector(".bubble");
       if (last) {
-        const a = document.createElement("a"); a.className = "action-btn-pill"; a.href = action.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = action.label || "Open";
+        const a = document.createElement("a");
+        a.className = "action-btn-pill"; a.href = action.url; a.target = "_blank"; a.rel = "noopener";
+        a.textContent = action.label || "Open";
         last.appendChild(document.createElement("br")); last.appendChild(a);
       }
       try { window.location.href = action.url; } catch (_) {}
     } else if (action && action.type === "timer") {
-      setTimeout(() => { const msg = `Timer finished: ${action.label || "Timer"}!`; addMessage("assistant", msg, null, true); speakOnPhone(msg); }, (action.seconds || 60) * 1000);
+      setTimeout(() => {
+        const msg = `Timer finished: ${action.label || "Timer"}!`;
+        addMessage("assistant", msg, null, true); speakOnPhone(msg);
+      }, (action.seconds || 60) * 1000);
     }
   }
 
   async function sendText(text) {
     const clean = (text || "").trim();
     if (!clean) return;
-    cmdHistory.push(clean); if (cmdHistory.length > 30) cmdHistory = cmdHistory.slice(-30);
-    localStorage.setItem("nova_cmd_history", JSON.stringify(cmdHistory)); histIdx = cmdHistory.length;
+    cmdHistory.push(clean);
+    if (cmdHistory.length > 30) cmdHistory = cmdHistory.slice(-30);
+    localStorage.setItem("nova_cmd_history", JSON.stringify(cmdHistory));
+    histIdx = cmdHistory.length;
     cmdInput.value = "";
     if (/\b(thanks|thank you|awesome|great|nice|good job)\b/i.test(clean)) happyUntil = performance.now() + 2600;
 
     if (targetMode === "phone") {
-      addMessage("user", clean); setState("thinking");
+      addMessage("user", clean);
+      setState("thinking");
       try {
         let res = null;
         try { if (!isRemotePwa || remoteBase) res = await post("/api/mobile_command", { text: clean }); } catch (_) { res = null; }
@@ -1661,8 +1557,14 @@
     setState("thinking");
     try {
       const res = await post("/api/send", { text: clean });
-      if (res.user_id && localUserBubble) { if (seenMsgIds.has(res.user_id)) localUserBubble.remove(); else seenMsgIds.add(res.user_id); }
-      if (res.reply) { addMessage("assistant", res.reply, res.bot_id ?? null, true); if (isMobileDevice) speakOnPhone(res.reply); }
+      if (res.user_id && localUserBubble) {
+        if (seenMsgIds.has(res.user_id)) localUserBubble.remove();
+        else seenMsgIds.add(res.user_id);
+      }
+      if (res.reply) {
+        addMessage("assistant", res.reply, res.bot_id ?? null, true);
+        if (isMobileDevice) speakOnPhone(res.reply);
+      }
       setConfirmation(res.pending_prompt || null);
       setState("idle");
     } catch (_) {
@@ -1681,8 +1583,11 @@
 
   let hasLocalActivity = false, lastSubmitTs = 0;
   function submitComposer() {
-    const now = Date.now(); if (now - lastSubmitTs < 180) return;
-    lastSubmitTs = now; hasLocalActivity = true; sendText(cmdInput.value);
+    const now = Date.now();
+    if (now - lastSubmitTs < 180) return;
+    lastSubmitTs = now;
+    hasLocalActivity = true;
+    sendText(cmdInput.value);
   }
   document.getElementById("cmdForm").addEventListener("submit", (e) => { e.preventDefault(); submitComposer(); });
   document.getElementById("sendBtn").addEventListener("click", (e) => { e.preventDefault(); submitComposer(); });
@@ -1705,20 +1610,24 @@
   document.getElementById("clearBtn").onclick = async () => { chatEl.innerHTML = ""; setConfirmation(null); await post("/api/clear"); };
 
   async function handleConfirm(approved) {
-    setConfirmation(null); const res = await post("/api/confirm", { approved });
+    setConfirmation(null);
+    const res = await post("/api/confirm", { approved });
     if (res && res.reply) addMessage("assistant", res.reply, null, true);
   }
   document.getElementById("confirmYes").onclick = () => handleConfirm(true);
   document.getElementById("confirmNo").onclick = () => handleConfirm(false);
 
-  // ── Drawers, Tools & Live PC Lightbox ────────────────────
+  // ── Tools, Quick Dock & Live PC Lightbox ─────────────────
   const backdrop = document.getElementById("backdrop");
   function openDrawer(id) { backdrop.classList.add("open"); document.getElementById(id).classList.add("open"); }
   function closeDrawers() { backdrop.classList.remove("open"); document.querySelectorAll(".drawer").forEach((d) => d.classList.remove("open")); }
   backdrop.onclick = closeDrawers;
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeDrawers));
 
-  async function openToolsPanel(pullClip = false) { openDrawer("toolsDrawer"); if (pullClip) await pullClipboard(); }
+  async function openToolsPanel(pullClip = false) {
+    openDrawer("toolsDrawer");
+    if (pullClip) await pullClipboard();
+  }
   async function pullClipboard() {
     const out = document.getElementById("toolsResultBox");
     try {
@@ -1771,7 +1680,8 @@
     };
   });
 
-  const liveLightbox = document.getElementById("liveLightbox"), liveLightboxImg = document.getElementById("liveLightboxImg");
+  const liveLightbox = document.getElementById("liveLightbox");
+  const liveLightboxImg = document.getElementById("liveLightboxImg");
   async function fetchLiveScreenUrl() {
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
     const r = await fetch(apiUrl(`/api/live_screen?t=${Date.now()}`), { headers: authHeaders() });
@@ -1785,6 +1695,7 @@
   document.querySelectorAll(".dock-pill").forEach((pill) => {
     if (pill.id === "clipTile" || pill.id === "speedupTile") return;
     pill.onclick = async () => {
+      ripple = 1;
       if (pill.id === "liveViewTile") {
         const wrap = document.createElement("div"); wrap.className = "msg assistant";
         const b = document.createElement("div"); b.className = "bubble live-pc-wrap";
@@ -1810,7 +1721,8 @@
           else { autoTimer = setInterval(() => { if (!document.hidden) refreshImg(); }, 3000); aBtn.textContent = "Auto On"; aBtn.style.color = "var(--accent)"; }
         };
         b.querySelector('[data-act="expand"]').onclick = () => { if (imgEl) { liveLightboxImg.src = imgEl.src; liveLightbox.classList.add("open"); } };
-        await refreshImg(); chatEl.scrollTop = chatEl.scrollHeight;
+        await refreshImg();
+        chatEl.scrollTop = chatEl.scrollHeight;
         return;
       }
       if (pill.dataset.prompt) sendText(pill.dataset.prompt);
@@ -1819,7 +1731,8 @@
   });
 
   async function runStandalonePhoneCommand(text) {
-    const low = text.toLowerCase(), contacts = JSON.parse(localStorage.getItem("nova_mobile_contacts") || "[]");
+    const low = text.toLowerCase();
+    const contacts = JSON.parse(localStorage.getItem("nova_mobile_contacts") || "[]");
     const resolveC = (q) => {
       const ql = (q || "").trim().toLowerCase(), digits = ql.replace(/\D/g, "");
       if (digits.length >= 7 && !/[a-z]/.test(ql)) return { name: q, phone: q.startsWith("+") ? q : "+91" + digits };
@@ -1836,7 +1749,9 @@
       if (c) return { reply: `Calling ${c.name}.`, action: { type: "open_url", url: `tel:${c.phone}`, label: `Call ${c.name}` } };
       return { reply: `I couldn't find "${m[1]}" in contacts.` };
     }
-    if ((m = text.match(/^play\s+(.+)$/i))) return { reply: `Opening YouTube for ${m[1]}.`, action: { type: "open_url", url: `https://www.youtube.com/results?search_query=${encodeURIComponent(m[1])}`, label: "Open YouTube" } };
+    if ((m = text.match(/^play\s+(.+)$/i))) {
+      return { reply: `Opening YouTube for ${m[1]}.`, action: { type: "open_url", url: `https://www.youtube.com/results?search_query=${encodeURIComponent(m[1])}`, label: "Open YouTube" } };
+    }
     if (low.includes("weather")) {
       const city = (low.match(/weather\s+in\s+(.+)/) || [])[1] || "";
       try {
@@ -1854,12 +1769,18 @@
     return { reply: d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "Done." };
   }
 
-  // ── Browser Voice ────────────────────────────────────────
+  // ── Browser Voice + Wake Visor Click ─────────────────────
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let activeRec = null, recBusy = false;
 
   function startBrowserVoice() {
-    if (appState === "sleeping") { happyUntil = performance.now() + 900; triggerWakeAnimation(true); setTimeout(startBrowserVoice, 950); return; }
+    ripple = 1;
+    if (appState === "sleeping") {
+      happyUntil = performance.now() + 900;
+      triggerWakeAnimation(true);
+      setTimeout(() => startBrowserVoice(), 950);
+      return;
+    }
     if (!SpeechRec) {
       if (isRemotePwa || targetMode === "phone") { setState("error", "Type command below (voice unsupported here)"); cmdInput.focus(); }
       else post("/api/listen_py").catch(() => {});
@@ -1872,7 +1793,8 @@
     if (syncLocalWake) post("/api/voice_pause").catch(() => {});
     setState("listening", "Listening... speak now");
 
-    const rec = new SpeechRec(); activeRec = rec;
+    const rec = new SpeechRec();
+    activeRec = rec;
     rec.lang = "en-US"; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
     let finalText = "", lastTranscript = "", finished = false, voiceChunks = [];
     let voiceAc = null, voiceSrc = null, voiceProc = null, voiceStream = null, voiceSr = 16000;
@@ -1884,9 +1806,11 @@
     if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && navigator.mediaDevices?.getUserMedia) {
       navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
         if (finished) { stream.getTracks().forEach((t) => t.stop()); return; }
-        voiceStream = stream; const AC = window.AudioContext || window.webkitAudioContext;
+        voiceStream = stream;
+        const AC = window.AudioContext || window.webkitAudioContext;
         voiceAc = new AC({ sampleRate: 16000 }); voiceSr = voiceAc.sampleRate;
-        voiceSrc = voiceAc.createMediaStreamSource(stream); voiceProc = voiceAc.createScriptProcessor(4096, 1, 1);
+        voiceSrc = voiceAc.createMediaStreamSource(stream);
+        voiceProc = voiceAc.createScriptProcessor(4096, 1, 1);
         voiceProc.onaudioprocess = (ev) => voiceChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
         voiceSrc.connect(voiceProc); voiceProc.connect(voiceAc.destination);
       }).catch(() => {});
@@ -1902,25 +1826,46 @@
           const merged = new Float32Array(copy.reduce((a, c) => a + c.length, 0));
           let off = 0; for (const c of copy) { merged.set(c, off); off += c.length; }
           const v = await post("/api/voiceprint/verify", { samples: Array.from(merged), sample_rate: voiceSr }).catch(() => ({ ok: true }));
-          if (v.enabled && !v.ok) { setState("error", `Voice mismatch (${Math.round((v.similarity || 0) * 100)}%)`); if (syncLocalWake) post("/api/voice_done").catch(() => {}); return; }
+          if (v.enabled && !v.ok) {
+            setState("error", `Voice mismatch (${Math.round((v.similarity || 0) * 100)}%)`);
+            if (syncLocalWake) post("/api/voice_done").catch(() => {});
+            return;
+          }
         }
         sendText(cleaned);
-      } else { if (syncLocalWake) post("/api/voice_done").catch(() => {}); setState("idle"); }
+      } else {
+        if (syncLocalWake) post("/api/voice_done").catch(() => {});
+        setState("idle");
+      }
     }
     rec.onresult = (e) => {
       let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) { const piece = e.results[i][0].transcript; if (e.results[i].isFinal) finalText += " " + piece; else interim += piece; }
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const piece = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += " " + piece; else interim += piece;
+      }
       const preview = (finalText + " " + interim).trim();
       if (preview) { lastTranscript = preview; setStatusText(`"${preview}"`); }
     };
     rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") { finished = true; recBusy = false; activeRec = null; setState("error", "Allow Microphone in browser settings"); if (syncLocalWake) post("/api/voice_done").catch(() => {}); return; }
-      if (!(finalText.trim() || lastTranscript.trim()) && ["no-speech", "audio-capture", "network"].includes(e.error)) { finished = true; recBusy = false; activeRec = null; setState("idle", e.error === "network" ? "Voice offline — type below" : "Didn't catch that"); if (syncLocalWake) post("/api/voice_done").catch(() => {}); return; }
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        finished = true; recBusy = false; activeRec = null;
+        setState("error", "Allow Microphone in browser settings");
+        if (syncLocalWake) post("/api/voice_done").catch(() => {});
+        return;
+      }
+      if (!(finalText.trim() || lastTranscript.trim()) && ["no-speech", "audio-capture", "network"].includes(e.error)) {
+        finished = true; recBusy = false; activeRec = null;
+        setState("idle", e.error === "network" ? "Voice offline — type below" : "Didn't catch that");
+        if (syncLocalWake) post("/api/voice_done").catch(() => {});
+        return;
+      }
       finish(true);
     };
     rec.onend = () => finish(true);
     try { rec.start(); } catch (_) { finish(false); }
   }
+
   document.getElementById("micBtn").onclick = startBrowserVoice;
 
   // ── Contacts, Help & Settings ────────────────────────────
@@ -1928,7 +1873,8 @@
   document.querySelectorAll("[data-demo]").forEach((btn) => { btn.onclick = () => { closeDrawers(); sendText(btn.dataset.demo); }; });
 
   async function refreshContacts() {
-    const data = await apiGet("/api/contacts"), list = document.getElementById("contactsList"); list.innerHTML = "";
+    const data = await apiGet("/api/contacts");
+    const list = document.getElementById("contactsList"); list.innerHTML = "";
     if (!data.contacts.length) { list.innerHTML = '<div style="color:var(--muted);font-size:12px;text-align:center;padding:8px;">No contacts yet.</div>'; return; }
     data.contacts.forEach((c) => {
       const row = document.createElement("div"); row.className = "contact-row";
@@ -1949,7 +1895,8 @@
   };
 
   document.getElementById("settingsBtn").onclick = async () => {
-    let s = {}; try { if (!isRemotePwa || remoteBase) s = await apiGet("/api/settings"); } catch (_) {}
+    let s = {};
+    try { if (!isRemotePwa || remoteBase) s = await apiGet("/api/settings"); } catch (_) {}
     document.getElementById("sName").value = s.assistant_name || "Nova";
     document.getElementById("sAccent").value = s.accent_color || currentAccent || "emerald";
     document.getElementById("sKey").value = s.gemini_api_key || localStorage.getItem("nova_mobile_gemini_key") || "";
@@ -2007,8 +1954,14 @@
     } catch (_) { status.textContent = "Mic blocked."; }
     finally { btn.disabled = false; await post("/api/voice_done"); }
   };
-  document.getElementById("clearVoiceBtn").onclick = async () => { await post("/api/voiceprint/clear"); document.getElementById("sVoiceLock").checked = false; document.getElementById("vpStatus").textContent = "Voiceprint cleared."; };
-  document.getElementById("testVoiceBtn").onclick = () => { const name = document.getElementById("sName").value.trim() || "Nova"; post("/api/test_voice", { text: `Hi, I am ${name}. Ready whenever you are.` }); };
+
+  document.getElementById("clearVoiceBtn").onclick = async () => {
+    await post("/api/voiceprint/clear"); document.getElementById("sVoiceLock").checked = false; document.getElementById("vpStatus").textContent = "Voiceprint cleared.";
+  };
+  document.getElementById("testVoiceBtn").onclick = () => {
+    const name = document.getElementById("sName").value.trim() || "Nova";
+    post("/api/test_voice", { text: `Hi, I am ${name}. Ready whenever you are.` });
+  };
 
   document.getElementById("saveSettingsBtn").onclick = async () => {
     const newPin = document.getElementById("sPin").value.trim(), newKey = document.getElementById("sKey").value.trim(), newAccent = document.getElementById("sAccent").value;
@@ -2018,11 +1971,16 @@
     if (isRemotePwa && !remoteBase && novaPin) await ensureRemoteConnection(true);
     try {
       const d = await post("/api/settings", {
-        ASSISTANT_NAME: document.getElementById("sName").value.trim(), ACCENT_COLOR: newAccent,
-        GEMINI_API_KEY: newKey, GEMINI_MODEL: document.getElementById("sModel").value.trim(),
-        GROQ_API_KEY: document.getElementById("sGroqKey").value.trim(), TAVILY_API_KEY: document.getElementById("sTavilyKey").value.trim(),
-        WAKE_WORDS: document.getElementById("sWake").value.trim(), HOTKEY: document.getElementById("sHotkey").value.trim(),
-        TTS_VOICE: document.getElementById("sVoice").value, DEFAULT_COUNTRY_CODE: document.getElementById("sCC").value.trim(),
+        ASSISTANT_NAME: document.getElementById("sName").value.trim(),
+        ACCENT_COLOR: newAccent,
+        GEMINI_API_KEY: newKey,
+        GEMINI_MODEL: document.getElementById("sModel").value.trim(),
+        GROQ_API_KEY: document.getElementById("sGroqKey").value.trim(),
+        TAVILY_API_KEY: document.getElementById("sTavilyKey").value.trim(),
+        WAKE_WORDS: document.getElementById("sWake").value.trim(),
+        HOTKEY: document.getElementById("sHotkey").value.trim(),
+        TTS_VOICE: document.getElementById("sVoice").value,
+        DEFAULT_COUNTRY_CODE: document.getElementById("sCC").value.trim(),
         MIC_ENERGY_THRESHOLD: document.getElementById("sThresh").value.trim(),
         DEMO_MODE: document.getElementById("sDemoMode").checked ? "true" : "false",
         SECURITY_WATCH_ENABLED: document.getElementById("sSecWatch").checked ? "true" : "false",
@@ -2031,14 +1989,15 @@
         PHONE_LINK_AUTO_DIAL: document.getElementById("sPlAuto").checked ? "true" : "false",
         AUTO_CONFIRM_RISKY_ACTIONS: document.getElementById("sSkipConf").checked ? "true" : "false",
         VOICE_LOCK_ENABLED: document.getElementById("sVoiceLock").checked ? "true" : "false",
-        REMOTE_PIN: newPin, REMOTE_ENABLED: document.getElementById("sRemote").checked ? "true" : "false",
+        REMOTE_PIN: newPin,
+        REMOTE_ENABLED: document.getElementById("sRemote").checked ? "true" : "false",
       });
       applyHeader(d);
     } catch (_) {}
     closeDrawers();
   };
 
-  // ── Bootstrap & Live Events ──────────────────────────────
+  // ── Bootstrap, PIN & Events ──────────────────────────────
   let sseConn = null;
   async function connectApp() {
     const data = await apiGet("/api/state");
@@ -2068,7 +2027,8 @@
   }
 
   document.getElementById("pinSubmitBtn").onclick = async () => {
-    const val = document.getElementById("pinInput").value.trim(), err = document.getElementById("pinErr"); err.textContent = "";
+    const val = document.getElementById("pinInput").value.trim(), err = document.getElementById("pinErr");
+    err.textContent = "";
     if (!val) { err.textContent = "Enter your 6-digit PIN."; return; }
     novaPin = val; localStorage.setItem("nova_pin", val);
     if (isRemotePwa) {
@@ -2080,14 +2040,19 @@
     if (check.authorized) { document.getElementById("pinOverlay").classList.remove("open"); await connectApp(); }
     else err.textContent = "Wrong PIN — check Settings on your laptop.";
   };
-  document.getElementById("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("pinSubmitBtn").click(); } });
+  document.getElementById("pinInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); document.getElementById("pinSubmitBtn").click(); }
+  });
 
   async function init() {
     triggerWakeAnimation(true);
     if (isRemotePwa) {
       if (!novaPin) { document.getElementById("pinOverlay").classList.add("open"); return; }
       if (await ensureRemoteConnection(true)) await connectApp();
-      else { addMessage("assistant", "Could not reach your laptop right now. Tap AWAKE or switch to PHONE mode.", null, true); setState("sleeping"); }
+      else {
+        addMessage("assistant", "Could not reach your laptop right now. Tap AWAKE or switch to PHONE mode.", null, true);
+        setState("sleeping");
+      }
       return;
     }
     const check = await (await fetch("/api/auth_check", { headers: authHeaders() })).json();
