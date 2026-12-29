@@ -3,72 +3,57 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content, viewport-fit=cover" />
-<meta name="theme-color" content="#6366f1" />
+<meta name="theme-color" content="#050506" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" type="image/svg+xml" href="./icon.svg" />
 <link rel="apple-touch-icon" href="./icon.svg" />
-<title>Nova — AI Assistant</title>
+<title>Nova</title>
 <style>
-  /* ── Light Pearl (Default) + Accent Themes ──────────────── */
-  :root, body[data-theme="pearl"] {
-    --bg: #f6f8fc;
-    --panel: rgba(255, 255, 255, 0.82);
-    --panel-solid: #ffffff;
-    --border: rgba(15, 23, 42, 0.08);
-    --border-strong: rgba(15, 23, 42, 0.13);
-    --text: #0f172a;
-    --muted: #64748b;
-    --shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
-    --shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.06);
-    --accent-1: #0ea5e9;
-    --accent-2: #6366f1;
-    --accent-3: #ec4899;
-    --accent-4: #10b981;
-    --rgb-1: 14,165,233;
-    --rgb-2: 99,102,241;
-    --rgb-3: 236,72,153;
-    --rgb-4: 16,185,129;
-    --user-grad: linear-gradient(135deg, #2563eb, #7c3aed);
+  /* ── Pure OLED Matte Black Design System (Zero Gradients) ── */
+  :root,
+  body[data-accent="emerald"] {
+    --accent: #10b981;
+    --accent-rgb: 16, 185, 129;
+    --accent-fg: #03150e;
+  }
+  body[data-accent="zinc"] {
+    --accent: #f4f4f5;
+    --accent-rgb: 244, 244, 245;
+    --accent-fg: #09090b;
+  }
+  body[data-accent="blue"] {
+    --accent: #3b82f6;
+    --accent-rgb: 59, 130, 246;
+    --accent-fg: #ffffff;
+  }
+  body[data-accent="amber"] {
+    --accent: #f59e0b;
+    --accent-rgb: 245, 158, 11;
+    --accent-fg: #140d02;
   }
 
-  body[data-theme="sunset"] {
-    --bg: #fff8f5;
-    --accent-1: #f97316;
-    --accent-2: #ec4899;
-    --accent-3: #8b5cf6;
-    --accent-4: #fbbf24;
-    --rgb-1: 249,115,22;
-    --rgb-2: 236,72,153;
-    --rgb-3: 139,92,246;
-    --rgb-4: 251,191,36;
-    --user-grad: linear-gradient(135deg, #f97316, #ec4899);
+  body {
+    --bg: #050506;
+    --surface: #0d0d10;
+    --surface-2: #141418;
+    --surface-3: #1b1b21;
+    --border: #202027;
+    --border-strong: #2e2e38;
+    --text: #f4f4f5;
+    --muted: #8b8b97;
+    --danger: #ef4444;
+    --warn: #f59e0b;
   }
 
-  body[data-theme="mint"] {
-    --bg: #f3fcf9;
-    --accent-1: #10b981;
-    --accent-2: #06b6d4;
-    --accent-3: #3b82f6;
-    --accent-4: #34d399;
-    --rgb-1: 16,185,129;
-    --rgb-2: 6,182,212;
-    --rgb-3: 59,130,246;
-    --rgb-4: 52,211,153;
-    --user-grad: linear-gradient(135deg, #059669, #0ea5e9);
-  }
-
-  body[data-theme="obsidian"] {
-    --bg: #070b14;
-    --panel: rgba(18, 25, 44, 0.72);
-    --panel-solid: #111827;
-    --border: rgba(255, 255, 255, 0.1);
-    --border-strong: rgba(255, 255, 255, 0.18);
-    --text: #f8fafc;
-    --muted: #94a3b8;
-    --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-    --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.28);
+  body[data-surface="charcoal"] {
+    --bg: #111114;
+    --surface: #18181c;
+    --surface-2: #202026;
+    --surface-3: #282830;
+    --border: #2b2b34;
+    --border-strong: #3b3b47;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -79,71 +64,27 @@
     overflow: hidden;
     background: var(--bg);
     color: var(--text);
-    font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
     user-select: none;
     -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
   }
   input, textarea, .bubble { user-select: text; -webkit-user-select: text; }
-  button, input, .tile, .orb-stage { touch-action: manipulation; }
+  button, input, textarea, .tile, .orb-stage { touch-action: manipulation; }
 
-  /* ── Soft Pastel Aurora Backdrop on Crisp White ─────────── */
-  .aurora {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background:
-      radial-gradient(circle at 18% 12%, rgba(var(--rgb-1), 0.18), transparent 44%),
-      radial-gradient(circle at 86% 18%, rgba(var(--rgb-3), 0.15), transparent 42%),
-      radial-gradient(circle at 50% 92%, rgba(var(--rgb-2), 0.14), transparent 46%),
-      radial-gradient(circle at 12% 84%, rgba(var(--rgb-4), 0.11), transparent 42%);
-  }
-
-  body[data-theme="obsidian"] .aurora {
-    background:
-      radial-gradient(circle at 18% 12%, rgba(var(--rgb-1), 0.24), transparent 44%),
-      radial-gradient(circle at 86% 18%, rgba(var(--rgb-3), 0.20), transparent 42%),
-      radial-gradient(circle at 50% 92%, rgba(var(--rgb-2), 0.18), transparent 46%);
-  }
-
-  /* Subtle floating bokeh bubbles on white */
-  #bgCanvas {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 0;
-    pointer-events: none;
-  }
-
-  /* Apple Intelligence colorful border glow (animates only when active to keep idle CPU/GPU near 0%) */
+  /* Subtle active edge frame */
   .edge-frame {
     position: fixed;
     inset: 0;
     z-index: 25;
     pointer-events: none;
-    border: 2.5px solid transparent;
-    background:
-      linear-gradient(var(--bg), var(--bg)) padding-box,
-      conic-gradient(from var(--ang, 0deg), var(--accent-1), var(--accent-2), var(--accent-3), var(--accent-4), var(--accent-1)) border-box;
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    opacity: 0.28;
-    transition: opacity 0.35s ease;
+    border: 1.5px solid transparent;
+    transition: border-color 0.2s ease;
   }
-
-  body[data-state="listening"] .edge-frame { opacity: 0.95; animation: rot 1.7s linear infinite; }
-  body[data-state="thinking"]  .edge-frame { opacity: 0.9;  animation: rot 1.4s linear infinite; }
-  body[data-state="speaking"]  .edge-frame { opacity: 0.95; animation: rot 2.0s linear infinite; }
-  body[data-state="error"]     .edge-frame {
-    opacity: 0.9;
-    background: linear-gradient(var(--bg), var(--bg)) padding-box, linear-gradient(135deg,#ef4444,#f97316,#ef4444) border-box;
-  }
-
-  @property --ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-  @keyframes rot { to { --ang: 360deg; } }
+  body[data-state="listening"] .edge-frame { border-color: rgba(var(--accent-rgb), 0.75); }
+  body[data-state="thinking"]  .edge-frame { border-color: rgba(var(--accent-rgb), 0.45); }
+  body[data-state="speaking"]  .edge-frame { border-color: rgba(var(--accent-rgb), 0.65); }
+  body[data-state="error"]     .edge-frame { border-color: rgba(239, 68, 68, 0.7); }
 
   /* ── Layout ─────────────────────────────────────────────── */
   .shell {
@@ -153,87 +94,102 @@
     flex-direction: column;
     height: 100vh;
     height: 100dvh;
-    padding: 12px 13px calc(13px + env(safe-area-inset-bottom, 0px));
-    gap: 9px;
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
   }
 
-  /* ── Top White Glass Header ─────────────────────────────── */
+  /* ── Header ─────────────────────────────────────────────── */
   .topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 8px 10px 8px 12px;
-    border-radius: 18px;
-    background: var(--panel);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    border-radius: 14px;
+    background: var(--surface);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow);
+    flex-shrink: 0;
   }
 
-  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
 
   .brand-glyph {
-    width: 28px;
-    height: 28px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, var(--accent-1), var(--accent-2), var(--accent-3));
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
     display: grid;
     place-items: center;
-    color: #fff;
-    box-shadow: 0 4px 12px rgba(var(--rgb-2), 0.35);
+    flex-shrink: 0;
   }
-  .brand-glyph svg { width: 15px; height: 15px; }
+  .brand-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
 
-  .brand-title { display: flex; flex-direction: column; line-height: 1.08; }
+  .brand-title { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+  .brand-row { display: flex; align-items: center; gap: 6px; }
   .brand-name {
-    font-size: 15.5px;
-    font-weight: 800;
-    letter-spacing: 0.2px;
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     color: var(--text);
   }
+  .demo-badge {
+    display: none;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+  }
+  .demo-badge.on { display: inline-block; }
   .brand-sub {
-    font-size: 9.5px;
-    font-weight: 600;
-    letter-spacing: 0.4px;
+    font-size: 10px;
+    font-weight: 500;
     color: var(--muted);
-    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .top-btns { display: flex; gap: 4px; align-items: center; }
 
   .icon-btn {
-    width: 31px;
-    height: 31px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-    background: rgba(15, 23, 42, 0.04);
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
     color: var(--muted);
     display: grid;
     place-items: center;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
   }
-  body[data-theme="obsidian"] .icon-btn { background: rgba(255,255,255,0.06); }
-
   .icon-btn:hover {
-    background: var(--panel-solid);
     border-color: var(--border-strong);
     color: var(--text);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
+    background: var(--surface-3);
   }
   .icon-btn.active {
-    background: rgba(var(--rgb-1), 0.14);
-    border-color: rgba(var(--rgb-1), 0.4);
-    color: var(--accent-1);
+    border-color: rgba(var(--accent-rgb), 0.5);
+    color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.1);
   }
-  .icon-btn svg { width: 15px; height: 15px; }
+  .icon-btn svg { width: 14px; height: 14px; }
 
-  /* ── Clean Telemetry Row ────────────────────────────────── */
+  /* ── Telemetry Row ──────────────────────────────────────── */
   .hud-strip {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1.05fr;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
     gap: 6px;
     flex-shrink: 0;
   }
@@ -241,101 +197,169 @@
   .hud-card {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 6px 9px;
-    border-radius: 13px;
-    background: var(--panel);
-    backdrop-filter: blur(18px);
+    gap: 5px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    background: var(--surface);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
   }
 
   .hud-label {
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
     color: var(--muted);
     display: flex;
     justify-content: space-between;
   }
-  .hud-label span { color: var(--text); }
-
+  .hud-label span { color: var(--text); font-variant-numeric: tabular-nums; }
   .hud-val {
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 700;
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }
 
   .bar {
-    height: 4px;
-    border-radius: 4px;
-    background: rgba(15, 23, 42, 0.07);
+    height: 3px;
+    border-radius: 2px;
+    background: var(--surface-3);
     overflow: hidden;
   }
-  body[data-theme="obsidian"] .bar { background: rgba(255,255,255,0.1); }
   .bar > span {
     display: block;
     height: 100%;
-    border-radius: 4px;
-    background: linear-gradient(90deg, var(--accent-1), var(--accent-2), var(--accent-3));
-    transition: width 0.5s ease;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: width 0.4s ease;
     width: 0%;
   }
 
-  /* ── Hero Apple-Style Vibrant Orb on White ──────────────── */
+  /* ── Security & Power Watch Alert Banner ────────────────── */
+  .alert-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 11px;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fde68a;
+    font-size: 11.5px;
+    flex-shrink: 0;
+  }
+  .alert-banner.open { display: flex; }
+  .alert-close {
+    border: none;
+    background: transparent;
+    color: #fde68a;
+    font-size: 15px;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+
+  /* ── Mode Switch Strip ──────────────────────────────────── */
+  .mode-switch {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    align-self: center;
+    max-width: 100%;
+    flex-shrink: 0;
+  }
+  .mode-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mode-tab:hover { color: var(--text); }
+  .mode-tab.active {
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .mode-tab.power-on {
+    color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.1);
+    border-color: rgba(var(--accent-rgb), 0.25);
+  }
+  .mode-tab.power-off {
+    color: var(--accent-fg);
+    background: var(--accent);
+  }
+  .mode-tab.demo-on {
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+
+  /* ── Hero Bot Companion ─────────────────────────────────── */
   .hero {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    padding: 0;
+    padding: 2px 0;
   }
 
   .orb-stage {
     position: relative;
-    width: 168px;
-    height: 158px;
+    width: 150px;
+    height: 126px;
     cursor: pointer;
     display: grid;
     place-items: center;
-    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.18s ease;
   }
-  .orb-stage:hover { transform: scale(1.05); }
-  .orb-stage:active { transform: scale(0.95); }
+  .orb-stage:hover { transform: scale(1.03); }
+  .orb-stage:active { transform: scale(0.96); }
 
-  #orbCanvas { width: 168px; height: 158px; display: block; }
-  #waveCanvas { width: 230px; height: 22px; margin-top: -8px; display: block; }
+  #orbCanvas { width: 150px; height: 126px; display: block; }
+  #waveCanvas { width: 200px; height: 16px; margin-top: -4px; display: block; }
 
   .status-pill {
-    margin-top: 3px;
-    padding: 5px 15px;
+    margin-top: 2px;
+    padding: 4px 12px;
     border-radius: 999px;
-    background: var(--panel-solid);
+    background: var(--surface);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--text);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
     max-width: 96%;
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    transition: all 0.25s ease;
   }
-
   body[data-state="listening"] .status-pill {
-    border-color: rgba(var(--rgb-1), 0.6);
-    box-shadow: 0 6px 20px rgba(var(--rgb-1), 0.25);
+    color: var(--accent);
+    border-color: rgba(var(--accent-rgb), 0.55);
+  }
+  body[data-state="error"] .status-pill {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.5);
   }
 
-  /* ── Colorful Quick-Action Glass Cards ──────────────────── */
+  /* ── Quick Action Tiles (Monochrome Matte) ──────────────── */
   .tiles {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
+    gap: 5px;
     flex-shrink: 0;
   }
 
@@ -344,51 +368,39 @@
     align-items: center;
     gap: 6px;
     padding: 7px 8px;
-    border-radius: 13px;
-    background: var(--panel);
-    backdrop-filter: blur(16px);
+    border-radius: 10px;
+    background: var(--surface);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
     color: var(--text);
     font-size: 10.5px;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: border-color 0.15s ease, background 0.15s ease;
     overflow: hidden;
+    white-space: nowrap;
   }
-
   .tile:hover {
-    background: var(--panel-solid);
-    border-color: rgba(var(--rgb-2), 0.4);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1);
+    background: var(--surface-2);
+    border-color: var(--border-strong);
   }
-
   .tile-dot {
-    width: 20px;
-    height: 20px;
-    border-radius: 7px;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    color: #fff;
+    color: var(--text);
   }
   .tile-dot svg { width: 11px; height: 11px; }
-
-  .t-wa   { background: linear-gradient(135deg, #22c55e, #16a34a); }
-  .t-call { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
-  .t-wthr { background: linear-gradient(135deg, #f59e0b, #f97316); }
-  .t-note { background: linear-gradient(135deg, #a855f7, #7c3aed); }
-  .t-yt   { background: linear-gradient(135deg, #ef4444, #dc2626); }
-  .t-file { background: linear-gradient(135deg, #14b8a6, #0d9488); }
-  .t-desk { background: linear-gradient(135deg, #6366f1, #4f46e5); }
-  .t-shot { background: linear-gradient(135deg, #ec4899, #db2777); }
 
   /* ── Chat Stream ────────────────────────────────────────── */
   .chat {
     flex: 1;
     overflow-y: auto;
-    padding: 4px 3px 6px;
+    padding: 4px 2px 6px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -396,83 +408,66 @@
     scroll-behavior: smooth;
   }
   .chat::-webkit-scrollbar { width: 4px; }
-  .chat::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.16); border-radius: 4px; }
+  .chat::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
 
   .msg {
     display: flex;
     flex-direction: column;
     max-width: 86%;
-    animation: pop 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  @keyframes pop {
-    from { opacity: 0; transform: translateY(8px) scale(0.97); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
-  }
-
   .msg.user { align-self: flex-end; align-items: flex-end; }
   .msg.assistant { align-self: flex-start; align-items: flex-start; }
 
   .bubble {
-    padding: 10px 14px;
-    border-radius: 18px;
-    font-size: 12.8px;
+    padding: 9px 13px;
+    border-radius: 14px;
+    font-size: 13px;
     line-height: 1.45;
     word-wrap: break-word;
   }
-
   .msg.user .bubble {
-    background: var(--user-grad);
-    color: #fff;
-    border-bottom-right-radius: 5px;
-    box-shadow: 0 6px 18px rgba(var(--rgb-2), 0.28);
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-bottom-right-radius: 4px;
   }
-
   .msg.assistant .bubble {
-    background: var(--panel-solid);
+    background: var(--surface);
     border: 1px solid var(--border);
     color: var(--text);
-    border-bottom-left-radius: 5px;
-    box-shadow: var(--shadow-sm);
+    border-bottom-left-radius: 4px;
   }
 
   .msg-meta {
     font-size: 9px;
     font-weight: 600;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--muted);
     margin-top: 3px;
-    padding: 0 4px;
+    padding: 0 3px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex-wrap: wrap;
   }
   .msg-act {
-    border: none;
-    background: rgba(15, 23, 42, 0.06);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
     color: var(--muted);
-    font-size: 9px;
-    font-weight: 700;
+    font-size: 9.5px;
+    font-weight: 600;
     padding: 2px 7px;
-    border-radius: 999px;
+    border-radius: 6px;
     cursor: pointer;
-    text-transform: none;
-    letter-spacing: 0.1px;
   }
-  body[data-theme="obsidian"] .msg-act { background: rgba(255,255,255,0.1); color: #cbd5e1; }
-  .msg-act:hover { color: var(--accent-2); background: rgba(var(--rgb-2), 0.14); }
-  .fix-bar {
-    display: flex;
-    gap: 5px;
-    margin-top: 6px;
-    align-items: center;
-  }
+  .msg-act:hover { color: var(--text); border-color: var(--border-strong); }
+
+  .fix-bar { display: flex; gap: 5px; margin-top: 6px; align-items: center; }
   .fix-input {
     flex: 1;
     min-width: 140px;
     padding: 6px 10px;
-    border-radius: 999px;
+    border-radius: 8px;
     border: 1px solid var(--border-strong);
     background: var(--bg);
     color: var(--text);
@@ -480,63 +475,61 @@
     outline: none;
     font-family: inherit;
   }
-  .fix-input:focus { border-color: var(--accent-2); }
+  .fix-input:focus { border-color: var(--accent); }
 
-  .thinking-dots { display: inline-flex; gap: 5px; padding: 2px; }
+  .thinking-dots { display: inline-flex; gap: 4px; padding: 2px; }
   .thinking-dots span {
-    width: 6px; height: 6px; border-radius: 50%;
-    background: var(--accent-1);
-    animation: bounce 1.05s infinite ease-in-out;
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--muted);
+    animation: bounce 1.0s infinite ease-in-out;
   }
-  .thinking-dots span:nth-child(2) { animation-delay: 0.15s; background: var(--accent-2); }
-  .thinking-dots span:nth-child(3) { animation-delay: 0.3s; background: var(--accent-3); }
-  @keyframes bounce { 0%,80%,100% { transform: scale(0.65); opacity: 0.4; } 40% { transform: scale(1.2); opacity: 1; } }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes bounce { 0%,80%,100% { opacity: 0.25; } 40% { opacity: 1; } }
 
   /* ── Confirmation Sheet ─────────────────────────────────── */
   .confirm-card {
     display: none;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 14px;
-    border-radius: 16px;
-    background: var(--panel-solid);
-    border: 1.5px solid #f59e0b;
-    box-shadow: 0 10px 28px rgba(245, 158, 11, 0.18);
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid rgba(245, 158, 11, 0.6);
     flex-shrink: 0;
   }
   .confirm-card.visible { display: flex; }
-  .confirm-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.9px; color: #d97706; font-weight: 800; }
+  .confirm-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #fbbf24; font-weight: 700; }
   .confirm-text { font-size: 12.8px; color: var(--text); line-height: 1.4; }
   .confirm-btns { display: flex; gap: 8px; }
 
   .btn {
-    flex: 1; border: none; border-radius: 12px; padding: 9px 12px;
-    font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s ease;
+    flex: 1;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s ease, background 0.15s ease;
   }
-  .btn:hover { transform: translateY(-1px); filter: brightness(1.04); }
-  .btn-confirm { background: linear-gradient(135deg, #10b981, #0ea5e9); color: #fff; }
-  .btn-cancel  { background: #fee2e2; color: #dc2626; }
-  .btn-primary { background: linear-gradient(135deg, var(--accent-1), var(--accent-2)); color: #fff; }
-  .btn-ghost   { background: rgba(15, 23, 42, 0.06); color: var(--text); }
-  body[data-theme="obsidian"] .btn-ghost { background: rgba(255,255,255,0.08); }
+  .btn:hover { opacity: 0.92; }
+  .btn-primary, .btn-confirm { background: var(--accent); color: var(--accent-fg); }
+  .btn-cancel  { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+  .btn-ghost   { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
 
-  /* ── White Pill Command Composer ────────────────────────── */
+  /* ── Composer ───────────────────────────────────────────── */
   .composer {
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 6px 6px 6px 15px;
-    border-radius: 28px;
-    background: var(--panel-solid);
+    gap: 6px;
+    padding: 5px 5px 5px 14px;
+    border-radius: 14px;
+    background: var(--surface);
     border: 1px solid var(--border-strong);
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
     flex-shrink: 0;
   }
-
-  .composer:focus-within {
-    border-color: var(--accent-1);
-    box-shadow: 0 0 0 3px rgba(var(--rgb-1), 0.18), 0 10px 30px rgba(15, 23, 42, 0.1);
-  }
+  .composer:focus-within { border-color: var(--accent); }
 
   #cmdInput {
     flex: 1;
@@ -544,279 +537,184 @@
     border: none;
     outline: none;
     color: var(--text);
-    font-size: 13.2px;
+    font-size: 13.5px;
     font-family: inherit;
     padding: 6px 0;
   }
-  #cmdInput::placeholder { color: #94a3b8; }
+  #cmdInput::placeholder { color: var(--muted); }
 
   .send-btn, .mic-btn {
-    width: 38px; height: 38px; border-radius: 50%; border: none;
-    display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: all 0.2s ease;
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border-strong);
+    display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: all 0.15s ease;
   }
-  .send-btn { background: rgba(15, 23, 42, 0.06); color: var(--text); }
-  body[data-theme="obsidian"] .send-btn { background: rgba(255,255,255,0.1); color: #fff; }
-  .send-btn:hover { background: rgba(15, 23, 42, 0.12); transform: scale(1.05); }
+  .send-btn { background: var(--surface-2); color: var(--text); }
+  .send-btn:hover { background: var(--surface-3); }
+  .mic-btn { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  body[data-state="listening"] .mic-btn { box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.25); }
+  .send-btn svg, .mic-btn svg { width: 16px; height: 16px; }
 
-  .mic-btn {
-    background: linear-gradient(135deg, var(--accent-1), var(--accent-2), var(--accent-3));
-    color: #fff;
-    box-shadow: 0 6px 18px rgba(var(--rgb-2), 0.38);
-  }
-  .mic-btn:hover { transform: scale(1.07); }
-  body[data-state="listening"] .mic-btn { animation: pulse-ring 1.1s ease-in-out infinite; }
-  @keyframes pulse-ring {
-    0%,100% { box-shadow: 0 0 0 0 rgba(var(--rgb-1), 0.65); }
-    50%     { box-shadow: 0 0 0 11px rgba(var(--rgb-1), 0); }
-  }
-  .send-btn svg, .mic-btn svg { width: 17px; height: 17px; }
-
-  /* ── Crisp White Slide-up Drawers ───────────────────────── */
+  /* ── Drawers ────────────────────────────────────────────── */
   .backdrop {
     position: fixed; inset: 0; z-index: 30;
-    background: rgba(15, 23, 42, 0.35); backdrop-filter: blur(6px);
-    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+    background: rgba(0, 0, 0, 0.72);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
   }
   .backdrop.open { opacity: 1; pointer-events: auto; }
 
   .drawer {
-    position: fixed; left: 10px; right: 10px; bottom: 10px; max-height: 83vh; z-index: 40;
-    border-radius: 22px; background: var(--panel-solid);
-    border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+    position: fixed; left: 10px; right: 10px; bottom: 10px; max-width: 760px; margin: 0 auto;
+    max-height: 84vh; z-index: 40;
+    border-radius: 16px; background: var(--surface);
+    border: 1px solid var(--border-strong);
     display: flex; flex-direction: column;
-    transform: translateY(112%); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    transform: translateY(112%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     overflow: hidden;
   }
   .drawer.open { transform: translateY(0); }
 
   .drawer-head {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 13px 16px; border-bottom: 1px solid var(--border);
+    padding: 12px 15px; border-bottom: 1px solid var(--border);
   }
-  .drawer-head h2 { font-size: 14.5px; font-weight: 800; color: var(--text); }
+  .drawer-head h2 { font-size: 14px; font-weight: 700; color: var(--text); }
 
   .drawer-body {
-    padding: 12px 16px 14px; overflow-y: auto;
-    display: flex; flex-direction: column; gap: 9px;
+    padding: 12px 15px 14px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 10px;
   }
-  .field label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
-  .field input, .field select {
-    width: 100%; padding: 9px 11px; border-radius: 11px;
+  .field label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 8px 10px; border-radius: 9px;
     background: var(--bg); border: 1px solid var(--border-strong);
     color: var(--text); font-size: 12.2px; outline: none; font-family: inherit;
   }
-  .field input:focus, .field select:focus { border-color: var(--accent-1); background: var(--panel-solid); }
-  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text); padding: 3px 0; font-weight: 500; }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text); padding: 3px 0; }
+  .section-title { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 
   .contact-row {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 9px 11px; border-radius: 12px;
+    padding: 8px 10px; border-radius: 10px;
     background: var(--bg); border: 1px solid var(--border);
   }
-  .contact-info strong { font-size: 12.8px; display: block; color: var(--text); }
+  .contact-info strong { font-size: 12.5px; display: block; color: var(--text); }
   .contact-info span { font-size: 11px; color: var(--muted); }
   .del-btn {
-    border: none; background: #fee2e2; color: #dc2626;
-    padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.14); color: #fca5a5;
+    padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer;
   }
   .drawer-foot {
-    display: flex; gap: 8px; padding: 10px 16px 13px; border-top: 1px solid var(--border);
+    display: flex; gap: 8px; padding: 10px 15px 12px; border-top: 1px solid var(--border);
   }
 
-  /* ── Laptop / Phone Mode Switch & Mobile PIN Overlay ───── */
-  .mode-switch {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: 100%;
-    padding: 3px;
-    border-radius: 999px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
-    align-self: center;
-    gap: 2px;
-    flex-shrink: 0;
-  }
-  .mode-tab {
-    border: none;
-    background: transparent;
-    color: var(--muted);
-    font-size: 10.5px;
-    font-weight: 700;
-    padding: 4px 12px;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-  .mode-tab.active {
-    background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
-    color: #fff;
-    box-shadow: 0 3px 10px rgba(var(--rgb-2), 0.3);
-  }
-  .mode-tab.power-on {
-    background: rgba(16, 185, 129, 0.14);
-    color: #047857;
-  }
-  .mode-tab.power-off {
-    background: linear-gradient(135deg, #10b981, #059669);
-    color: #fff;
-  }
-
+  /* ── PIN Overlay (Pure Matte Black) ─────────────────────── */
   .pin-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 90;
-    background: rgba(246, 248, 252, 0.96);
-    backdrop-filter: blur(20px);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
+    position: fixed; inset: 0; z-index: 90;
+    background: var(--bg);
+    display: none; align-items: center; justify-content: center; padding: 20px;
   }
   .pin-overlay.open { display: flex; }
   .pin-card {
-    width: 100%;
-    max-width: 310px;
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: 24px;
-    padding: 22px 20px;
-    box-shadow: 0 18px 46px rgba(15,23,42,0.14);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    text-align: center;
+    width: 100%; max-width: 310px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 16px; padding: 22px 20px;
+    display: flex; flex-direction: column; gap: 12px; text-align: center;
   }
-  .pin-card h2 { font-size: 18px; color: #0f172a; }
-  .pin-card p { font-size: 12px; color: #64748b; }
+  .pin-card h2 { font-size: 17px; color: var(--text); }
+  .pin-card p { font-size: 12px; color: var(--muted); }
   .pin-input {
-    width: 100%;
-    padding: 12px;
-    font-size: 20px;
-    letter-spacing: 6px;
-    text-align: center;
-    border-radius: 14px;
-    border: 1.5px solid rgba(15,23,42,0.15);
-    outline: none;
+    width: 100%; padding: 11px; font-size: 20px; letter-spacing: 6px; text-align: center;
+    border-radius: 10px; border: 1px solid var(--border-strong);
+    background: var(--bg); color: var(--text); outline: none;
   }
-  .pin-input:focus { border-color: #6366f1; }
+  .pin-input:focus { border-color: var(--accent); }
+
   .action-btn-pill {
-    display: inline-block;
-    margin-top: 6px;
-    padding: 7px 14px;
-    border-radius: 999px;
-    background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
-    color: #fff;
-    font-size: 11.5px;
-    font-weight: 700;
-    text-decoration: none;
-    border: none;
-    cursor: pointer;
+    display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 8px;
+    background: var(--accent); color: var(--accent-fg); font-size: 11.5px; font-weight: 600;
+    text-decoration: none; border: none; cursor: pointer;
   }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
-    padding: 6px 11px;
-    border-radius: 999px;
-    border: 1px solid var(--border-strong);
-    background: var(--bg);
-    color: var(--text);
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.16s ease;
+    padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--text); font-size: 11.2px; font-weight: 600; cursor: pointer;
   }
-  .chip:hover {
-    background: rgba(var(--rgb-2), 0.14);
-    border-color: var(--accent-2);
-    transform: translateY(-1px);
-  }
-  /* ── Zero-lag Mobile Optimizations ──────────────────────── */
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+
   @media (max-width: 640px), (pointer: coarse) {
-    .aurora { animation: none; filter: none; inset: 0; }
-    .edge-frame { animation: none; opacity: 0.25; }
-    body[data-state="listening"] .edge-frame { opacity: 0.9; }
-    .topbar, .hud-card, .status-pill, .tile, .bubble, .composer, .backdrop {
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-    }
-    .topbar, .hud-card, .tile { background: rgba(255, 255, 255, 0.93); }
-    body[data-theme="obsidian"] .topbar,
-    body[data-theme="obsidian"] .hud-card,
-    body[data-theme="obsidian"] .tile { background: rgba(18, 25, 44, 0.93); }
-    #bgCanvas { display: none; }
     #cmdInput { font-size: 16px; }
   }
   @media (max-width: 420px) {
     .topbar { padding: 6px 8px 6px 10px; }
-    .brand-name { font-size: 14px; }
-    .brand-sub { font-size: 8.5px; }
-    .top-btns { gap: 2px; }
-    .icon-btn { width: 27px; height: 27px; border-radius: 8px; }
+    .brand-name { font-size: 13.5px; }
+    .brand-sub { font-size: 9px; }
+    .top-btns { gap: 3px; }
+    .icon-btn { width: 27px; height: 27px; border-radius: 7px; }
     .icon-btn svg { width: 13px; height: 13px; }
-    .mode-tab { font-size: 10px; padding: 4px 9px; }
+    .mode-tab { font-size: 10px; padding: 4px 8px; }
   }
   @media (max-height: 700px) {
     .shell { padding: 8px 10px calc(9px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
-    .hud-card { padding: 4px 8px; }
-    .orb-stage { width: 118px; height: 110px; }
-    #orbCanvas { width: 118px; height: 110px; }
-    #waveCanvas { width: 170px; height: 14px; margin-top: -5px; }
-    .status-pill { font-size: 10.5px; padding: 3px 11px; }
-    .tiles { gap: 5px; }
-    .tile { padding: 6px 5px; font-size: 9.5px; border-radius: 11px; }
-    .composer { padding: 4px 5px 4px 13px; }
-    .send-btn, .mic-btn { width: 35px; height: 35px; }
+    .hud-card { padding: 5px 8px; }
+    .orb-stage { width: 116px; height: 98px; }
+    #orbCanvas { width: 116px; height: 98px; }
+    #waveCanvas { width: 160px; height: 12px; }
+    .tile { padding: 6px 6px; font-size: 9.8px; }
+    .composer { padding: 4px 5px 4px 12px; }
+    .send-btn, .mic-btn { width: 34px; height: 34px; }
   }
   @media (max-height: 540px) {
     .hud-strip, .hero, .tiles { display: none; }
-    .shell { gap: 6px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
+    .shell { gap: 6px; padding: 6px 9px calc(6px + env(safe-area-inset-bottom, 0px)); }
     .chat { min-height: 60px; }
   }
   body.kbd-open .hud-strip, body.kbd-open .hero, body.kbd-open .tiles { display: none; }
-  body.kbd-open .shell { gap: 6px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
+  body.kbd-open .shell { gap: 6px; padding: 6px 9px calc(6px + env(safe-area-inset-bottom, 0px)); }
   body.kbd-open .chat { min-height: 60px; }
 </style>
 </head>
-<body data-state="idle" data-theme="pearl">
-  <div class="aurora"></div>
-  <canvas id="bgCanvas"></canvas>
+<body data-state="idle" data-accent="emerald">
   <div class="edge-frame"></div>
 
   <div class="shell">
-    <!-- Top Header -->
+    <!-- Minimal Matte Header -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-glyph">
-          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        </div>
+        <div class="brand-glyph"><span class="brand-dot"></span></div>
         <div class="brand-title">
-          <span class="brand-name" id="assistantName">Nova</span>
-          <span class="brand-sub" id="modeText">Gemini v2 • Full Access</span>
+          <div class="brand-row">
+            <span class="brand-name" id="assistantName">Nova</span>
+            <span class="demo-badge" id="demoBadge">DEMO</span>
+          </div>
+          <span class="brand-sub" id="modeText">Connected</span>
         </div>
       </div>
       <div class="top-btns">
-        <button class="icon-btn" id="helpBtn" title="Demo Commands & Guide">
+        <button class="icon-btn" id="toolsBtn" title="Clipboard Sync, Speedup & Quick Toggles">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="icon-btn" id="helpBtn" title="Commands Guide">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         </button>
-        <button class="icon-btn" id="objBtn" title="Switch Centerpiece (AI Bot / Globe / Tesseract / Ribbons)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        <button class="icon-btn" id="objBtn" title="Switch Visual (Bot / Wireframe Globe / Cube / Wave)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="14.5" cy="11.5" r="1.2" fill="currentColor"/></svg>
         </button>
-        <button class="icon-btn" id="themeBtn" title="Switch Theme (Pearl / Sunset / Mint / Dark)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+        <button class="icon-btn" id="themeBtn" title="Toggle OLED Black / Charcoal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
-        <button class="icon-btn active" id="ttsBtn" title="Toggle Voice Reply (Mute/Unmute)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <button class="icon-btn active" id="ttsBtn" title="Toggle Voice Reply">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
         </button>
         <button class="icon-btn active" id="wakeBtn" title="Toggle Wake Word">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
         </button>
         <button class="icon-btn" id="contactsBtn" title="Contacts">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
         </button>
         <button class="icon-btn" id="clearBtn" title="Clear Chat">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
         </button>
-        <button class="icon-btn" id="settingsBtn" title="Settings & Voice Lock">
+        <button class="icon-btn" id="settingsBtn" title="Settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
       </div>
@@ -841,32 +739,39 @@
       </div>
     </div>
 
-    <!-- Laptop vs Phone Mode Switch -->
+    <!-- Security / Power Watch Alert Banner -->
+    <div class="alert-banner" id="alertBanner">
+      <span id="alertBannerText"></span>
+      <button class="alert-close" id="alertCloseBtn" title="Dismiss">&times;</button>
+    </div>
+
+    <!-- Mode, Laptop Power & Demo Switch -->
     <div class="mode-switch">
       <button class="mode-tab active" id="modeLaptopBtn" data-mode="laptop">Laptop</button>
       <button class="mode-tab" id="modePhoneBtn" data-mode="phone">Phone</button>
-      <button class="mode-tab power-on" id="laptopPowerBtn" title="Start or standby Nova on your laptop">● Laptop On</button>
+      <button class="mode-tab power-on" id="laptopPowerBtn" title="Start or standby Nova on laptop">Laptop On</button>
+      <button class="mode-tab" id="demoModeBtn" title="Toggle safe Guest Demo Mode">Demo Off</button>
     </div>
 
-    <!-- Vibrant Apple-Style Orb -->
+    <!-- Minimal Bot Companion -->
     <section class="hero">
       <div class="orb-stage" id="orbTrigger" title="Tap to speak (Ctrl+Space)">
-        <canvas id="orbCanvas" width="336" height="316"></canvas>
+        <canvas id="orbCanvas" width="300" height="252"></canvas>
       </div>
-      <canvas id="waveCanvas" width="460" height="44"></canvas>
-      <div class="status-pill" id="statusText">Say "hello nova" or tap the orb</div>
+      <canvas id="waveCanvas" width="400" height="32"></canvas>
+      <div class="status-pill" id="statusText">Say "hello nova" or tap to speak</div>
     </section>
 
-    <!-- Colorful Quick Action Tiles -->
+    <!-- Monochrome Quick Action Tiles -->
     <div class="tiles">
-      <button class="tile" data-fill="Text "><span class="tile-dot t-wa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>WhatsApp</button>
-      <button class="tile" data-fill="Call "><span class="tile-dot t-call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>Call</button>
-      <button class="tile" data-prompt="What is the weather?"><span class="tile-dot t-wthr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg></span>Weather</button>
-      <button class="tile" data-prompt="Read my notes"><span class="tile-dot t-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>Notes</button>
-      <button class="tile" data-fill="Play "><span class="tile-dot t-yt"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>YouTube</button>
-      <button class="tile" data-prompt="Open Downloads folder"><span class="tile-dot t-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>Files</button>
-      <button class="tile" id="liveViewTile"><span class="tile-dot t-desk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>Live PC</button>
-      <button class="tile" data-prompt="Look at my screen and describe it"><span class="tile-dot t-shot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>Screen AI</button>
+      <button class="tile" data-fill="Text "><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>WhatsApp</button>
+      <button class="tile" data-prompt="Check unread emails"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg></span>Gmail</button>
+      <button class="tile" id="clipTile"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>Clipboard</button>
+      <button class="tile" id="speedupTile"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>Speedup</button>
+      <button class="tile" data-fill="Play "><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>YouTube</button>
+      <button class="tile" data-prompt="Open Downloads folder"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>Files</button>
+      <button class="tile" id="liveViewTile"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>Live PC</button>
+      <button class="tile" data-prompt="Look at my screen and describe it"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>Screen AI</button>
     </div>
 
     <!-- Chat Stream -->
@@ -884,12 +789,12 @@
 
     <!-- Composer -->
     <form class="composer" id="cmdForm" autocomplete="off">
-      <input id="cmdInput" type="text" placeholder="Ask Nova anything..." autocomplete="off" enterkeyhint="send" />
+      <input id="cmdInput" type="text" placeholder="Command Nova..." autocomplete="off" enterkeyhint="send" />
       <button class="send-btn" id="sendBtn" type="button" title="Send">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       </button>
       <button class="mic-btn" id="micBtn" type="button" title="Speak (Ctrl+Space)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
       </button>
     </form>
   </div>
@@ -899,43 +804,79 @@
   <!-- Mobile Remote PIN Screen -->
   <div class="pin-overlay" id="pinOverlay">
     <div class="pin-card">
-      <img src="./icon.svg" alt="Nova" style="width:62px;height:62px;margin:0 auto;border-radius:16px;" />
+      <div style="width:44px;height:44px;margin:0 auto;border-radius:11px;background:var(--surface-2);border:1px solid var(--border-strong);display:grid;place-items:center;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
       <h2>Unlock Nova</h2>
-      <p>Enter the 6-digit Mobile PIN shown in Nova Settings on your laptop.</p>
+      <p>Enter the 6-digit Mobile PIN from Nova Settings on your laptop.</p>
       <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="10" placeholder="••••••" />
-      <div id="pinErr" style="font-size:11.5px;color:#dc2626;min-height:15px;"></div>
+      <div id="pinErr" style="font-size:11.5px;color:#f87171;min-height:15px;"></div>
       <button class="btn btn-primary" id="pinSubmitBtn">Unlock</button>
     </div>
   </div>
 
-  <!-- Commands Showcase / Demo Guide Drawer -->
-  <div class="drawer" id="helpDrawer">
-    <div class="drawer-head"><h2>Try Saying or Tapping</h2><button class="icon-btn" data-close>&times;</button></div>
-    <div class="drawer-body" id="helpBody" style="gap:12px;">
-      <div>
-        <label style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:6px;">Quick Demo Commands</label>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;" id="demoChips">
-          <button class="chip" data-demo="Look at my screen and explain what's on it">Look at my screen</button>
-          <button class="chip" data-demo="Good morning">Good morning routine</button>
-          <button class="chip" data-demo="Latest news">Top news</button>
-          <button class="chip" data-demo="What's the weather?">Weather</button>
-          <button class="chip" data-demo="Check my internet">Internet speed</button>
-          <button class="chip" data-demo="What's using the most RAM?">Top RAM apps</button>
-          <button class="chip" data-demo="Open Photoshop">Open Photoshop</button>
-          <button class="chip" data-demo="Open Instagram and search cristiano">Open CR7 Insta</button>
-          <button class="chip" data-demo="Play believer on YouTube">Play YouTube</button>
-          <button class="chip" data-demo="Create a new folder on Desktop called Demo">Create folder</button>
-          <button class="chip" data-demo="Ring my laptop">Ring laptop</button>
-          <button class="chip" data-demo="Check battery">Battery</button>
-        </div>
+  <!-- Clipboard Sync, Laptop Speedup & Quick Toggles Drawer -->
+  <div class="drawer" id="toolsDrawer">
+    <div class="drawer-head"><h2>Clipboard Sync &amp; Quick Controls</h2><button class="icon-btn" data-close>&times;</button></div>
+    <div class="drawer-body" style="gap:12px;">
+      <div class="section-title">Instant Clipboard Sync (Phone &lt;-&gt; Laptop)</div>
+      <div class="field">
+        <textarea id="clipSyncText" rows="3" placeholder="Pull laptop clipboard or paste text here to send to laptop..."></textarea>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);line-height:1.55;background:var(--bg);padding:10px 12px;border-radius:12px;border:1px solid var(--border);">
-        <strong style="color:var(--text);">Voice tips for friends:</strong><br>
-        • Wake word: <b>"Hello Nova"</b> or <b>"Hi Nova"</b><br>
-        • Hotkey: <b>Ctrl + Space</b> or tap the bot face<br>
-        • WhatsApp: <b>"Text [name] on WhatsApp [message]"</b><br>
-        • Calls: <b>"Call [name]"</b> or <b>"WhatsApp call [name]"</b><br>
-        • Files: <b>"Summarize resume.pdf in Downloads"</b>
+      <div class="chip-row">
+        <button type="button" class="chip" id="clipPullBtn">Pull from Laptop</button>
+        <button type="button" class="chip" id="clipCopyPhoneBtn">Copy to Phone</button>
+        <button type="button" class="chip" id="clipPushBtn">Push to Laptop</button>
+        <button type="button" class="chip" id="clipPasteBtn">Paste Live on Laptop</button>
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);">
+      <div class="section-title">Laptop Speedup &amp; Network</div>
+      <div class="chip-row">
+        <button type="button" class="chip" id="optTempBtn">Clean Temp Files</button>
+        <button type="button" class="chip" id="optHogsBtn">Clean + Close RAM Hogs</button>
+        <button type="button" class="chip" id="netSpeedBtn">Internet Speed Test</button>
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);">
+      <div class="section-title">Windows Quick Toggles</div>
+      <div class="chip-row">
+        <button type="button" class="chip" data-qtoggle="dnd">Do Not Disturb</button>
+        <button type="button" class="chip" data-qtoggle="bluetooth">Bluetooth</button>
+        <button type="button" class="chip" data-qtoggle="night_light">Night Light</button>
+        <button type="button" class="chip" data-qtoggle="hotspot">Mobile Hotspot</button>
+        <button type="button" class="chip" data-qtoggle="wifi">Wi-Fi</button>
+        <button type="button" class="chip" data-qtoggle="dark_mode">Windows Dark Mode</button>
+      </div>
+      <div id="toolsResultBox" style="font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:8px 10px;min-height:34px;">Ready.</div>
+    </div>
+  </div>
+
+  <!-- Commands Guide Drawer -->
+  <div class="drawer" id="helpDrawer">
+    <div class="drawer-head"><h2>Commands &amp; Features</h2><button class="icon-btn" data-close>&times;</button></div>
+    <div class="drawer-body" style="gap:12px;">
+      <div class="section-title">One-Tap Commands</div>
+      <div class="chip-row">
+        <button class="chip" data-demo="Look at my screen and explain what's on it">Screen AI</button>
+        <button class="chip" data-demo="Check unread emails">Unread Gmail</button>
+        <button class="chip" data-demo="Check unread WhatsApp messages">Unread WhatsApp</button>
+        <button class="chip" data-demo="Internet speed test">Speed Test</button>
+        <button class="chip" data-demo="Speed up laptop">Speedup Laptop</button>
+        <button class="chip" data-demo="Toggle night light">Night Light</button>
+        <button class="chip" data-demo="What's using the most RAM?">Top RAM Apps</button>
+        <button class="chip" data-demo="Create a presentation called Demo">Create Slides</button>
+        <button class="chip" data-demo="Good morning">Good Morning</button>
+        <button class="chip" data-demo="Latest news">Top News</button>
+        <button class="chip" data-demo="Ring my laptop">Ring Laptop</button>
+        <button class="chip" data-demo="Check battery">Battery</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.55;background:var(--bg);padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
+        <strong style="color:var(--text);">Supported examples:</strong><br>
+        • WhatsApp: <b>"Send hi to Sabith B13 on WhatsApp"</b> / <b>"WhatsApp call Umma"</b><br>
+        • Gmail: <b>"Open Gmail"</b> / <b>"Search gmail for invoice"</b> / <b>"Reply saying thanks"</b><br>
+        • Controls: <b>"Toggle Bluetooth"</b> / <b>"Turn on Do Not Disturb"</b> / <b>"Read clipboard"</b><br>
+        • Demo Mode: Turn on <b>Demo</b> when letting friends try Nova safely.
       </div>
     </div>
   </div>
@@ -953,15 +894,24 @@
     <div class="drawer-foot"><button class="btn btn-primary" id="addContactBtn">Add / Update Contact</button></div>
   </div>
 
-  <!-- Settings & Voice Lock Drawer -->
+  <!-- Settings & Security Drawer -->
   <div class="drawer" id="settingsDrawer">
-    <div class="drawer-head"><h2>Settings &amp; Voice Lock</h2><button class="icon-btn" data-close>&times;</button></div>
+    <div class="drawer-head"><h2>Settings, Security &amp; Appearance</h2><button class="icon-btn" data-close>&times;</button></div>
     <div class="drawer-body">
+      <div class="field"><label>Assistant Name</label><input id="sName" /></div>
+      <div class="field">
+        <label>Accent Color</label>
+        <select id="sAccent">
+          <option value="emerald">Emerald (Default Matte)</option>
+          <option value="zinc">Pure Monochrome White</option>
+          <option value="blue">Steel Blue</option>
+          <option value="amber">Amber</option>
+        </select>
+      </div>
       <div class="field"><label>Gemini API Key</label><input id="sKey" type="password" placeholder="Paste Gemini key" /></div>
       <div class="field"><label>Gemini Model</label><input id="sModel" /></div>
-      <div class="field"><label>Backup Groq API Key (Free Fallback)</label><input id="sGroqKey" type="password" placeholder="Optional: console.groq.com/keys" /></div>
-      <div class="field"><label>Tavily Web Search Key (Optional 1k/mo Free)</label><input id="sTavilyKey" type="password" placeholder="Optional: tavily.com" /></div>
-      <div class="field"><label>Assistant Name</label><input id="sName" /></div>
+      <div class="field"><label>Backup Groq API Key</label><input id="sGroqKey" type="password" placeholder="Optional: console.groq.com/keys" /></div>
+      <div class="field"><label>Tavily Web Search Key</label><input id="sTavilyKey" type="password" placeholder="Optional: tavily.com" /></div>
       <div class="field"><label>Wake Words (comma-separated)</label><input id="sWake" /></div>
       <div class="field"><label>Global Hotkey</label><input id="sHotkey" /></div>
       <div class="field">
@@ -976,9 +926,12 @@
       </div>
       <div class="field"><label>Default Country Code</label><input id="sCC" /></div>
       <div class="field"><label>Mic Sensitivity Threshold</label><input id="sThresh" /></div>
-      <div class="toggle-row"><span>Auto-send WhatsApp (press Enter)</span><input type="checkbox" id="sWaAuto" /></div>
+      <div class="toggle-row"><span>Demo Mode (protect WhatsApp, Gmail &amp; power)</span><input type="checkbox" id="sDemoMode" /></div>
+      <div class="toggle-row"><span>Security Watch &amp; Charger/Battery Alerts</span><input type="checkbox" id="sSecWatch" /></div>
+      <div class="field"><label>Low Battery Alert Threshold (%)</label><input id="sBatThresh" type="number" min="5" max="80" /></div>
+      <div class="toggle-row"><span>Auto-send WhatsApp</span><input type="checkbox" id="sWaAuto" /></div>
       <div class="toggle-row"><span>Auto-click Call in Phone Link</span><input type="checkbox" id="sPlAuto" /></div>
-      <div class="toggle-row"><span>Skip confirmation prompt (full access)</span><input type="checkbox" id="sSkipConf" /></div>
+      <div class="toggle-row"><span>Skip confirmation prompt</span><input type="checkbox" id="sSkipConf" /></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
       <div class="field">
         <label>Voice Lock (Only My Voice)</label>
@@ -991,12 +944,12 @@
       <div class="toggle-row"><span>Enable Voice Lock on commands</span><input type="checkbox" id="sVoiceLock" /></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
       <div class="field">
-        <label>Mobile Access (Anywhere 4G/5G &amp; Same Wi-Fi)</label>
-        <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
-        <img id="mobileQrImg" alt="Scan to open Nova on phone" style="display:none;margin:8px auto 0;width:132px;height:132px;border-radius:12px;border:1px solid var(--border);background:#fff;padding:6px;" />
+        <label>Mobile Access (Anywhere &amp; Same Wi-Fi)</label>
+        <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
+        <img id="mobileQrImg" alt="QR" style="display:none;margin:8px auto 0;width:128px;height:128px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:6px;" />
       </div>
       <div class="field"><label>Mobile Remote PIN (6 digits)</label><input id="sPin" /></div>
-      <div class="toggle-row"><span>Allow Phone Remote Access (Wi-Fi)</span><input type="checkbox" id="sRemote" /></div>
+      <div class="toggle-row"><span>Allow Phone Remote Access</span><input type="checkbox" id="sRemote" /></div>
     </div>
     <div class="drawer-foot">
       <button class="btn btn-ghost" id="testVoiceBtn" style="flex:0.6;">Test Voice</button>
@@ -1005,60 +958,36 @@
   </div>
 
 <script>
-  // ── Themes (White Pearl Default!) ────────────────────────
-  const themes = ["pearl", "sunset", "mint", "obsidian"];
-  let currentTheme = localStorage.getItem("nova_light_theme") || "pearl";
-  if (!themes.includes(currentTheme)) currentTheme = "pearl";
-  document.body.dataset.theme = currentTheme;
+  // ── Pure OLED Matte Surface & Accent ─────────────────────
+  const surfaces = ["oled", "charcoal"];
+  let currentSurface = localStorage.getItem("nova_surface") || "oled";
+  if (!surfaces.includes(currentSurface)) currentSurface = "oled";
+  document.body.dataset.surface = currentSurface;
 
-  function themeRGB() {
-    const cs = getComputedStyle(document.body);
-    return [1, 2, 3, 4].map((i) => cs.getPropertyValue(`--rgb-${i}`).trim().split(",").map(Number));
+  const accents = ["emerald", "zinc", "blue", "amber"];
+  let currentAccent = localStorage.getItem("nova_accent") || "emerald";
+  if (!accents.includes(currentAccent)) currentAccent = "emerald";
+  document.body.dataset.accent = currentAccent;
+
+  function applyAccent(name) {
+    if (!accents.includes(name)) name = "emerald";
+    currentAccent = name;
+    document.body.dataset.accent = name;
+    localStorage.setItem("nova_accent", name);
   }
 
   document.getElementById("themeBtn").onclick = () => {
-    currentTheme = themes[(themes.indexOf(currentTheme) + 1) % themes.length];
-    document.body.dataset.theme = currentTheme;
-    localStorage.setItem("nova_light_theme", currentTheme);
-    if (typeof drawStaticBg === "function") drawStaticBg();
+    currentSurface = surfaces[(surfaces.indexOf(currentSurface) + 1) % surfaces.length];
+    document.body.dataset.surface = currentSurface;
+    localStorage.setItem("nova_surface", currentSurface);
   };
 
-  // ── Soft Pastel Floating Bokeh on White ──────────────────
-  const bgCanvas = document.getElementById("bgCanvas");
-  const bgCtx = bgCanvas.getContext("2d");
-  const dots = Array.from({ length: 24 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: 10 + Math.random() * 24,
-    vy: -0.00018 - Math.random() * 0.00025,
-    vx: (Math.random() - 0.5) * 0.00015,
-    a: 0.045 + Math.random() * 0.06,
-    c: Math.floor(Math.random() * 4),
-  }));
-
-  function resizeBg() { bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight; }
-  resizeBg();
-  window.addEventListener("resize", resizeBg);
-
-  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const lowPower = isMobileDevice || window.innerWidth <= 640;
-
-  function drawStaticBg() {
-    if (lowPower) return;
-    const W = bgCanvas.width, H = bgCanvas.height;
-    bgCtx.clearRect(0, 0, W, H);
-    const cols = themeRGB();
-    for (const d of dots) {
-      const col = cols[d.c];
-      const g = bgCtx.createRadialGradient(d.x * W, d.y * H, 1, d.x * W, d.y * H, d.r);
-      g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${d.a})`);
-      g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
-      bgCtx.fillStyle = g;
-      bgCtx.beginPath(); bgCtx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2); bgCtx.fill();
-    }
+  function accentHex() {
+    return getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#10b981";
   }
-  window.addEventListener("resize", () => { resizeBg(); drawStaticBg(); });
-  drawStaticBg();
+  function accentRGB() {
+    return getComputedStyle(document.body).getPropertyValue("--accent-rgb").trim() || "16, 185, 129";
+  }
 
   // ── Elements & State ─────────────────────────────────────
   const chatEl = document.getElementById("chat");
@@ -1070,407 +999,223 @@
   const ttsBtn = document.getElementById("ttsBtn");
   const modeText = document.getElementById("modeText");
   const assistantNameEl = document.getElementById("assistantName");
-  let botMood = "normal"; // normal | happy | sleepy
+  const demoBadge = document.getElementById("demoBadge");
+  const demoModeBtn = document.getElementById("demoModeBtn");
+  const alertBanner = document.getElementById("alertBanner");
+  const alertBannerText = document.getElementById("alertBannerText");
+  const seenAlertIds = new Set();
+
   let cmdHistory = JSON.parse(localStorage.getItem("nova_cmd_history") || "[]");
   let histIdx = cmdHistory.length;
-
   let appState = "idle";
   let voiceLockActive = false;
-  let wakeWordHint = 'Say "hello nova" or tap the orb';
+  let demoModeActive = false;
+  let wakeWordHint = 'Say "hello nova" or tap to speak';
   let thinkingBubble = null;
   let ripple = 0;
 
-  // ── 4 Distinct Animated Centerpieces (Default: Simple AI Bot) ─
-  const orbModes = ["bot", "globe", "cube", "ribbons"];
-  let orbMode = localStorage.getItem("nova_obj_mode_v2") || "bot";
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const lowPower = isMobileDevice || window.innerWidth <= 640;
+
+  // ── Minimal Geometric Centerpiece (No Glow Slop) ──────────
+  const orbModes = ["bot", "globe", "cube", "wave"];
+  let orbMode = localStorage.getItem("nova_obj_mode_v3") || "bot";
   if (!orbModes.includes(orbMode)) orbMode = "bot";
 
-  const objBtn = document.getElementById("objBtn");
-  objBtn.onclick = () => {
+  document.getElementById("objBtn").onclick = () => {
     orbMode = orbModes[(orbModes.indexOf(orbMode) + 1) % orbModes.length];
-    localStorage.setItem("nova_obj_mode_v2", orbMode);
+    localStorage.setItem("nova_obj_mode_v3", orbMode);
     ripple = 1;
-    const labels = { globe: "3D Quantum Globe", bot: "AI Bot Companion", cube: "3D Tesseract Cube", ribbons: "Silk Ribbons" };
-    statusEl.textContent = labels[orbMode];
-    setTimeout(() => { if (appState === "idle") statusEl.textContent = wakeWordHint; }, 1400);
   };
 
   const canvas = document.getElementById("orbCanvas");
   const ctx = canvas.getContext("2d");
   const OW = canvas.width, OH = canvas.height;
   const CX = OW / 2, CY = OH / 2;
-  let phase = 0;
+  let phase = 0, blinkTimer = 0, gazeX = 0, gazeY = 0, targetGazeX = 0, targetGazeY = 0;
 
-  // Precompute 150 Fibonacci sphere points for 3D Quantum Globe
   const fibPoints = [];
-  const N_PTS = 150;
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < N_PTS; i++) {
-    const y = 1 - (i / (N_PTS - 1)) * 2;
+  for (let i = 0; i < 110; i++) {
+    const y = 1 - (i / 109) * 2;
     const r = Math.sqrt(1 - y * y);
     const theta = goldenAngle * i;
-    fibPoints.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r, c: i % 4 });
+    fibPoints.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
   }
-
-  // Bot face blink & gaze state
-  let blinkTimer = 0;
-  let gazeX = 0, gazeY = 0, targetGazeX = 0, targetGazeY = 0;
-
-  // Cube / Tesseract vertices (outer + inner)
   const cubeVerts = [];
-  for (let x of [-1, 1]) for (let y of [-1, 1]) for (let z of [-1, 1]) cubeVerts.push([x, y, z]);
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) cubeVerts.push([x, y, z]);
   const cubeEdges = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
 
   function rot3D(x, y, z, ax, ay) {
     const cy = Math.cos(ay), sy = Math.sin(ay);
-    let nx = x * cy + z * sy;
+    const nx = x * cy + z * sy;
     let nz = -x * sy + z * cy;
     const cx = Math.cos(ax), sx = Math.sin(ax);
-    let ny = y * cx - nz * sx;
+    const ny = y * cx - nz * sx;
     nz = y * sx + nz * cx;
     return [nx, ny, nz];
   }
 
-  function renderGlobe(cols, amp) {
-    // Soft floating ground shadow
-    const sh = ctx.createRadialGradient(CX, CY + 108, 6, CX, CY + 108, 86);
-    sh.addColorStop(0, `rgba(${cols[1][0]},${cols[1][1]},${cols[1][2]},0.22)`);
-    sh.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.ellipse(CX, CY + 108, 86, 16, 0, 0, Math.PI * 2); ctx.fill();
-
-    // Inner glowing nucleus
-    const nuc = ctx.createRadialGradient(CX - 10, CY - 12, 4, CX, CY, 52 + Math.sin(phase * 2) * 5 * amp);
-    nuc.addColorStop(0, "rgba(255,255,255,0.95)");
-    nuc.addColorStop(0.45, `rgba(${cols[0][0]},${cols[0][1]},${cols[0][2]},0.38)`);
-    nuc.addColorStop(1, `rgba(${cols[2][0]},${cols[2][1]},${cols[2][2]},0)`);
-    ctx.fillStyle = nuc;
-    ctx.beginPath(); ctx.arc(CX, CY, 60, 0, Math.PI * 2); ctx.fill();
-
-    const radius = 92 + Math.sin(phase * 1.7) * 5 * amp;
-    const ax = phase * 0.28;
-    const ay = phase * 0.55;
-
-    const proj = fibPoints.map((p, idx) => {
-      const wobble = appState === "idle" ? 1 : 1 + Math.sin(phase * 4.5 + idx * 0.4) * 0.08 * amp;
-      const [rx, ry, rz] = rot3D(p.x * wobble, p.y * wobble, p.z * wobble, ax, ay);
-      const scale = 320 / (320 - rz * radius);
-      return {
-        x: CX + rx * radius * scale,
-        y: CY + ry * radius * scale,
-        z: rz,
-        r: (2.2 + (rz + 1) * 1.9) * (appState === "idle" ? 1 : 1.12),
-        c: cols[p.c],
-      };
-    });
-
-    // Subtle constellation links between nearby front points
-    ctx.lineWidth = 1.05;
-    for (let i = 0; i < proj.length; i += 2) {
-      if (proj[i].z < -0.25) continue;
-      for (let j = i + 1; j < Math.min(proj.length, i + 10); j++) {
-        const dx = proj[i].x - proj[j].x, dy = proj[i].y - proj[j].y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 1050) {
-          const alpha = (1 - d2 / 1050) * (proj[i].z + 1) * 0.16;
-          ctx.strokeStyle = `rgba(${proj[i].c[0]},${proj[i].c[1]},${proj[i].c[2]},${alpha})`;
-          ctx.beginPath(); ctx.moveTo(proj[i].x, proj[i].y); ctx.lineTo(proj[j].x, proj[j].y); ctx.stroke();
-        }
-      }
-    }
-
-    // Depth-sorted luminous dots
-    proj.sort((a, b) => a.z - b.z);
-    for (const p of proj) {
-      const alpha = 0.22 + (p.z + 1) * 0.39;
-      ctx.fillStyle = `rgba(${p.c[0]},${p.c[1]},${p.c[2]},${alpha})`;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Tilted glass equator ring
-    ctx.save();
-    ctx.translate(CX, CY);
-    ctx.rotate(phase * 0.2);
-    ctx.scale(1, 0.32);
-    ctx.strokeStyle = `rgba(${cols[1][0]},${cols[1][1]},${cols[1][2]},0.35)`;
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(0, 0, 122, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-  }
-
-  function renderBot(cols, amp) {
-    const bob = Math.sin(phase * (appState === "speaking" ? 3.2 : 1.3)) * (appState === "speaking" ? 8 : 5);
-    blinkTimer += 1;
-    if (blinkTimer > 155) blinkTimer = 0;
-    const isBlink = blinkTimer > 147 && appState === "idle";
-
+  function renderBot(rgb, activeCol) {
+    const bob = Math.sin(phase * (appState === "speaking" ? 3.0 : 1.1)) * (appState === "speaking" ? 5 : 3);
+    blinkTimer = (blinkTimer + 1) % 150;
+    const isBlink = blinkTimer > 143 && appState === "idle";
     if (Math.random() < 0.012 && appState === "idle") {
-      targetGazeX = (Math.random() - 0.5) * 14;
-      targetGazeY = (Math.random() - 0.5) * 8;
+      targetGazeX = (Math.random() - 0.5) * 12;
+      targetGazeY = (Math.random() - 0.5) * 6;
     } else if (appState !== "idle") {
-      targetGazeX = 0; targetGazeY = -2;
+      targetGazeX = 0; targetGazeY = -1;
     }
-    gazeX += (targetGazeX - gazeX) * 0.08;
-    gazeY += (targetGazeY - gazeY) * 0.08;
-
+    gazeX += (targetGazeX - gazeX) * 0.1;
+    gazeY += (targetGazeY - gazeY) * 0.1;
     const by = CY + bob;
 
-    // Ground shadow
-    const sh = ctx.createRadialGradient(CX, CY + 106, 8, CX, CY + 106, 78);
-    sh.addColorStop(0, `rgba(${cols[1][0]},${cols[1][1]},${cols[1][2]},0.22)`);
-    sh.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.ellipse(CX, CY + 106, 76 - bob * 1.4, 14, 0, 0, Math.PI * 2); ctx.fill();
-
-    // Glowing antenna
-    ctx.strokeStyle = `rgb(${cols[1][0]},${cols[1][1]},${cols[1][2]})`;
-    ctx.lineWidth = 5; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(CX, by - 76); ctx.lineTo(CX, by - 106); ctx.stroke();
-    const ag = ctx.createRadialGradient(CX, by - 114, 2, CX, by - 114, 16);
-    ag.addColorStop(0, "#fff");
-    ag.addColorStop(0.5, `rgb(${cols[2][0]},${cols[2][1]},${cols[2][2]})`);
-    ag.addColorStop(1, `rgba(${cols[2][0]},${cols[2][1]},${cols[2][2]},0)`);
-    ctx.fillStyle = ag;
-    ctx.beginPath(); ctx.arc(CX, by - 114, 14 + Math.sin(phase * 3) * 2.5 * amp, 0, Math.PI * 2); ctx.fill();
-
-    // Side ear pods
-    const earGrad = ctx.createLinearGradient(CX - 110, by, CX + 110, by);
-    earGrad.addColorStop(0, `rgb(${cols[0][0]},${cols[0][1]},${cols[0][2]})`);
-    earGrad.addColorStop(1, `rgb(${cols[2][0]},${cols[2][1]},${cols[2][2]})`);
-    ctx.fillStyle = earGrad;
-    ctx.beginPath(); ctx.roundRect(CX - 112, by - 26, 22, 52, 11); ctx.fill();
-    ctx.beginPath(); ctx.roundRect(CX + 90, by - 26, 22, 52, 11); ctx.fill();
-
-    // Glossy ceramic white/pearl rounded head shell
-    const shellGrad = ctx.createLinearGradient(CX - 80, by - 82, CX + 80, by + 82);
-    shellGrad.addColorStop(0, "#ffffff");
-    shellGrad.addColorStop(0.65, "#eef2ff");
-    shellGrad.addColorStop(1, "#dbeafe");
-    ctx.fillStyle = shellGrad;
-    ctx.strokeStyle = `rgba(${cols[1][0]},${cols[1][1]},${cols[1][2]},0.35)`;
+    // Minimalist matte shell & visor
+    ctx.fillStyle = "#121216";
+    ctx.strokeStyle = appState === "idle" ? "#292932" : activeCol;
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(CX - 94, by - 76, 188, 152, 56); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(CX - 82, by - 64, 164, 128, 36); ctx.fill(); ctx.stroke();
 
-    // Dark glossy visor screen
-    const visorGrad = ctx.createLinearGradient(CX - 70, by - 50, CX + 70, by + 50);
-    visorGrad.addColorStop(0, "#0f172a");
-    visorGrad.addColorStop(1, "#1e293b");
-    ctx.fillStyle = visorGrad;
-    ctx.beginPath(); ctx.roundRect(CX - 72, by - 48, 144, 96, 36); ctx.fill();
+    // Ear tabs
+    ctx.fillStyle = "#1e1e26";
+    ctx.beginPath(); ctx.roundRect(CX - 94, by - 20, 12, 40, 5); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(CX + 82, by - 20, 12, 40, 5); ctx.fill();
 
-    // Expressive glowing eyes inside visor (fast soft halo + moods: normal, happy, sleepy)
-    const hr = new Date().getHours();
-    const isSleepy = appState === "idle" && (botMood === "sleepy" || hr >= 23 || hr < 6);
-    const eyeCol = appState === "error"
-      ? "rgb(248,113,113)"
-      : botMood === "happy"
-        ? "rgb(236,72,153)"
-        : `rgb(${cols[0][0]},${cols[0][1]},${cols[0][2]})`;
-    const eyeHalo = appState === "error"
-      ? "rgba(248,113,113,0.28)"
-      : `rgba(${cols[0][0]},${cols[0][1]},${cols[0][2]},${appState === "idle" ? 0.22 : 0.38})`;
+    // Pure black inner screen
+    ctx.fillStyle = "#050506";
+    ctx.beginPath(); ctx.roundRect(CX - 66, by - 46, 132, 92, 24); ctx.fill();
+
+    const eyeCol = appState === "error" ? "#ef4444" : (appState === "idle" ? "#f4f4f5" : activeCol);
     ctx.fillStyle = eyeCol;
 
     for (const side of [-1, 1]) {
-      const ex = CX + side * 30 + gazeX;
+      const ex = CX + side * 26 + gazeX;
       const ey = by - 4 + gazeY;
-      if (isBlink || isSleepy) {
-        ctx.beginPath(); ctx.roundRect(ex - 14, ey - 2, 28, isSleepy ? 7 : 5, 3); ctx.fill();
-      } else if (botMood === "happy" && appState === "idle") {
-        ctx.strokeStyle = eyeCol;
-        ctx.lineWidth = 6;
-        ctx.lineCap = "round";
-        ctx.beginPath(); ctx.arc(ex, ey + 6, 13, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      if (isBlink) {
+        ctx.beginPath(); ctx.roundRect(ex - 12, ey - 2, 24, 4, 2); ctx.fill();
+      } else if (appState === "listening") {
+        ctx.beginPath(); ctx.roundRect(ex - 11, ey - 15, 22, 30, 11); ctx.fill();
+      } else if (appState === "thinking") {
+        const sy = Math.sin(phase * 4 + side) * 5;
+        ctx.beginPath(); ctx.arc(ex, ey + sy, 10, 0, Math.PI * 2); ctx.fill();
       } else {
-        ctx.fillStyle = eyeHalo;
-        ctx.beginPath(); ctx.arc(ex, ey, appState === "idle" ? 21 : 25, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = eyeCol;
-        if (appState === "listening") {
-          ctx.beginPath(); ctx.roundRect(ex - 14, ey - 18, 28, 36, 14); ctx.fill();
-        } else if (appState === "thinking") {
-          const sy = Math.sin(phase * 4 + side) * 6;
-          ctx.beginPath(); ctx.arc(ex, ey + sy, 13, 0, Math.PI * 2); ctx.fill();
-        } else {
-          ctx.beginPath(); ctx.roundRect(ex - 13, ey - 16, 26, 32, 13); ctx.fill();
-        }
-        ctx.fillStyle = "rgba(255,255,255,0.88)";
-        ctx.beginPath(); ctx.arc(ex - 4, ey - 6, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = eyeCol;
+        ctx.beginPath(); ctx.roundRect(ex - 10, ey - 13, 20, 26, 9); ctx.fill();
       }
     }
 
-    // Animated mouth bar when speaking
+    // Minimalist audio level inside visor when speaking
     if (appState === "speaking") {
-      ctx.fillStyle = `rgb(${cols[3][0]},${cols[3][1]},${cols[3][2]})`;
+      ctx.fillStyle = activeCol;
       for (let i = -2; i <= 2; i++) {
-        const h = 5 + Math.abs(Math.sin(phase * 5.2 + i * 0.9)) * 12;
-        ctx.beginPath(); ctx.roundRect(CX + i * 11 - 3, by + 26 - h / 2, 6, h, 3); ctx.fill();
+        const h = 4 + Math.abs(Math.sin(phase * 5 + i * 0.9)) * 10;
+        ctx.beginPath(); ctx.roundRect(CX + i * 10 - 2.5, by + 25 - h / 2, 5, h, 2.5); ctx.fill();
       }
-    } else if (appState === "listening") {
-      ctx.strokeStyle = `rgb(${cols[0][0]},${cols[0][1]},${cols[0][2]})`;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(CX, by + 20, 12, 0.2, Math.PI - 0.2); ctx.stroke();
-    } else {
-      ctx.strokeStyle = "rgba(148,163,184,0.7)";
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(CX, by + 18, 10, 0.35, Math.PI - 0.35); ctx.stroke();
     }
-
-    // Glossy reflection arc on visor
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(CX - 60, by - 40, 54, 16, 8); ctx.stroke();
   }
 
-  function renderCube(cols, amp) {
-    const sh = ctx.createRadialGradient(CX, CY + 108, 8, CX, CY + 108, 82);
-    sh.addColorStop(0, `rgba(${cols[1][0]},${cols[1][1]},${cols[1][2]},0.22)`);
-    sh.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.ellipse(CX, CY + 108, 82, 14, 0, 0, Math.PI * 2); ctx.fill();
-
-    function drawBox(scaleSize, ax, ay, col, lw, glow) {
-      const pts = cubeVerts.map(([x, y, z]) => {
-        const [rx, ry, rz] = rot3D(x, y, z, ax, ay);
-        const s = 340 / (340 - rz * scaleSize);
-        return { x: CX + rx * scaleSize * s, y: CY + ry * scaleSize * s, z: rz };
-      });
-      ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${glow})`;
-      ctx.lineWidth = lw;
-      ctx.lineCap = "round";
-      for (const [a, b] of cubeEdges) {
-        ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); ctx.stroke();
-      }
-      for (const p of pts) {
-        ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},0.95)`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, lw + 2, 0, Math.PI * 2); ctx.fill();
-      }
-      return pts;
+  function renderGlobe(rgb) {
+    const r0 = 76;
+    const pts = fibPoints.map((p) => {
+      const [rx, ry, rz] = rot3D(p.x, p.y, p.z, phase * 0.25, phase * 0.5);
+      const s = 260 / (260 - rz * r0);
+      return { x: CX + rx * r0 * s, y: CY + ry * r0 * s, z: rz };
+    }).sort((a, b) => a.z - b.z);
+    for (const p of pts) {
+      const a = 0.2 + (p.z + 1) * 0.4;
+      ctx.fillStyle = p.z > 0.35 && appState !== "idle" ? `rgba(${rgb},${a})` : `rgba(244,244,245,${a * 0.85})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 1.8 + (p.z + 1) * 1.1, 0, Math.PI * 2); ctx.fill();
     }
-
-    const outer = drawBox(58 + Math.sin(phase * 1.6) * 4 * amp, phase * 0.55, phase * 0.72, cols[0], 3.2, 0.85);
-    const inner = drawBox(30 + Math.cos(phase * 2.1) * 3 * amp, -phase * 0.9, phase * 1.1, cols[2], 2.5, 0.9);
-    // Connect outer & inner vertices (tesseract hyper-edges!)
-    ctx.strokeStyle = `rgba(${cols[1][0]},${cols[1][1]},${cols[1][2]},0.38)`;
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 8; i++) {
-      ctx.beginPath(); ctx.moveTo(outer[i].x, outer[i].y); ctx.lineTo(inner[i].x, inner[i].y); ctx.stroke();
-    }
-    // Core crystal
-    const c = ctx.createRadialGradient(CX, CY, 2, CX, CY, 20 + Math.sin(phase * 3) * 4 * amp);
-    c.addColorStop(0, "#fff");
-    c.addColorStop(0.5, `rgba(${cols[3][0]},${cols[3][1]},${cols[3][2]},0.9)`);
-    c.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = c;
-    ctx.beginPath(); ctx.arc(CX, CY, 24, 0, Math.PI * 2); ctx.fill();
   }
 
-  function renderRibbons(cols, amp) {
-    const sh = ctx.createRadialGradient(CX, CY + 104, 6, CX, CY + 104, 88);
-    sh.addColorStop(0, `rgba(${cols[2][0]},${cols[2][1]},${cols[2][2]},0.18)`);
-    sh.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.ellipse(CX, CY + 104, 88, 15, 0, 0, Math.PI * 2); ctx.fill();
-
-    // Flowing layered 3D infinity silk ribbons
-    for (let l = 0; l < 6; l++) {
-      const col = cols[l % 4];
-      ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${0.72 - l * 0.08})`;
-      ctx.lineWidth = 16 - l * 1.8;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      const steps = 110;
-      for (let i = 0; i <= steps; i++) {
-        const t = (i / steps) * Math.PI * 2;
-        const x = CX + Math.sin(t + phase * 0.45 + l * 0.25) * (108 - l * 4);
-        const y = CY + Math.sin(2 * t + phase * 0.8 + l * 0.38) * (46 + 14 * amp - l * 2.5);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.stroke();
+  function renderCube(rgb) {
+    const sz = 52;
+    const pts = cubeVerts.map(([x, y, z]) => {
+      const [rx, ry, rz] = rot3D(x, y, z, phase * 0.45, phase * 0.65);
+      const s = 260 / (260 - rz * sz);
+      return { x: CX + rx * sz * s, y: CY + ry * sz * s };
+    });
+    ctx.strokeStyle = appState === "idle" ? "#d4d4d8" : `rgb(${rgb})`;
+    ctx.lineWidth = 2.4;
+    for (const [a, b] of cubeEdges) {
+      ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); ctx.stroke();
     }
-    // Center bright sparkle
-    const core = ctx.createRadialGradient(CX, CY, 2, CX, CY, 28);
-    core.addColorStop(0, "rgba(255,255,255,0.95)");
-    core.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = core;
-    ctx.beginPath(); ctx.arc(CX, CY, 28, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function renderWaveCenter(rgb, amp) {
+    ctx.strokeStyle = appState === "idle" ? "#a1a1aa" : `rgb(${rgb})`;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    for (let x = 20; x <= OW - 20; x += 6) {
+      const norm = (x - 20) / (OW - 40);
+      const env = Math.sin(norm * Math.PI);
+      const y = CY + Math.sin(norm * 10 + phase * 2.2) * (16 * amp) * env;
+      if (x === 20) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
 
   let lastFrame = 0;
   function renderOrb(ts = 0) {
-    if (document.hidden) {
-      setTimeout(() => requestAnimationFrame(renderOrb), 250);
-      return;
-    }
-    // Smooth 25fps idle cap on desktop & mobile so animations stay silky without burning CPU/GPU
-    const minInterval = appState === "idle" ? 40 : 16;
-    if (ts - lastFrame < minInterval) {
-      requestAnimationFrame(renderOrb);
-      return;
-    }
+    if (document.hidden) { setTimeout(() => requestAnimationFrame(renderOrb), 300); return; }
+    const minInterval = appState === "idle" ? 45 : 20;
+    if (ts - lastFrame < minInterval) { requestAnimationFrame(renderOrb); return; }
     lastFrame = ts;
     ctx.clearRect(0, 0, OW, OH);
-    const cols = themeRGB();
-    const spd = appState === "idle" ? 0.028 : appState === "listening" ? 0.075 : appState === "speaking" ? 0.085 : 0.065;
-    const amp = appState === "idle" ? 1 : appState === "listening" ? 1.8 : appState === "speaking" ? 2.1 : 1.4;
+    const rgb = accentRGB(), col = accentHex();
+    const spd = appState === "idle" ? 0.025 : 0.07;
+    const amp = appState === "idle" ? 1 : 1.7;
     phase += spd;
-
     if (ripple > 0) {
-      ripple = Math.max(0, ripple - 0.028);
-      const rr = 58 + (1 - ripple) * 95;
-      ctx.strokeStyle = `rgba(${cols[0][0]},${cols[0][1]},${cols[0][2]},${ripple * 0.7})`;
-      ctx.lineWidth = 3.5 * ripple;
-      ctx.beginPath(); ctx.arc(CX, CY, rr, 0, Math.PI * 2); ctx.stroke();
+      ripple = Math.max(0, ripple - 0.04);
+      ctx.strokeStyle = `rgba(${rgb},${ripple * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(CX, CY, 54 + (1 - ripple) * 55, 0, Math.PI * 2); ctx.stroke();
     }
-
-    if (orbMode === "globe") renderGlobe(cols, amp);
-    else if (orbMode === "bot") renderBot(cols, amp);
-    else if (orbMode === "cube") renderCube(cols, amp);
-    else renderRibbons(cols, amp);
-
+    if (orbMode === "bot") renderBot(rgb, col);
+    else if (orbMode === "globe") renderGlobe(rgb);
+    else if (orbMode === "cube") renderCube(rgb);
+    else renderWaveCenter(rgb, amp);
     requestAnimationFrame(renderOrb);
   }
   renderOrb();
 
-  // ── Smooth Colorful Sine Wave Ribbon ─────────────────────
   const waveCanvas = document.getElementById("waveCanvas");
   const wCtx = waveCanvas.getContext("2d");
   function renderWave() {
     const W = waveCanvas.width, H = waveCanvas.height;
-    const cols = themeRGB();
     const active = appState === "listening" || appState === "speaking" || appState === "thinking";
-    if (lowPower && !active) {
-      wCtx.clearRect(0, 0, W, H);
-      requestAnimationFrame(renderWave);
-      return;
-    }
     wCtx.clearRect(0, 0, W, H);
-    const ampBase = active ? (appState === "thinking" ? 7 : 15) : 3.5;
-
-    for (let l = 0; l < 3; l++) {
-      const c = cols[l];
-      wCtx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${active ? 0.9 : 0.45})`;
-      wCtx.lineWidth = l === 0 ? 2.6 : 1.8;
-      wCtx.beginPath();
-      for (let x = 0; x <= W; x += 6) {
-        const norm = x / W;
-        const env = Math.sin(norm * Math.PI);
-        const y = H / 2 + Math.sin(norm * 14 + phase * (2.6 + l * 0.7) + l * 1.4) * ampBase * env;
-        if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
-      }
-      wCtx.stroke();
+    if (!active) { requestAnimationFrame(renderWave); return; }
+    wCtx.strokeStyle = accentHex();
+    wCtx.lineWidth = 2;
+    wCtx.beginPath();
+    for (let x = 0; x <= W; x += 6) {
+      const norm = x / W;
+      const y = H / 2 + Math.sin(norm * 14 + phase * 3.2) * 10 * Math.sin(norm * Math.PI);
+      if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
     }
+    wCtx.stroke();
     requestAnimationFrame(renderWave);
   }
   renderWave();
 
-  // ── Live HUD Clock & Telemetry ───────────────────────────
+  // ── Clock & HUD + Alerts ─────────────────────────────────
   function tickClock() {
     document.getElementById("hudClock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
   tickClock();
   setInterval(tickClock, 15000);
+
+  function showAlert(alertObj) {
+    if (!alertObj || !alertObj.id || seenAlertIds.has(alertObj.id)) return;
+    seenAlertIds.add(alertObj.id);
+    alertBannerText.textContent = `${alertObj.title}: ${alertObj.message} (${alertObj.ts || ""})`;
+    alertBanner.classList.add("open");
+  }
+  document.getElementById("alertCloseBtn").onclick = () => {
+    alertBanner.classList.remove("open");
+    post("/api/alerts/clear").catch(() => {});
+  };
 
   const isRemotePwa = location.hostname.endsWith("github.io") || location.protocol === "file:";
   const TUNNEL_SOURCES = [
@@ -1496,18 +1241,19 @@
       document.getElementById("hudRam").textContent = `${h.ram}%`;
       document.getElementById("barRam").style.width = `${Math.min(100, h.ram)}%`;
       if (h.battery !== null) {
-        document.getElementById("hudBat").textContent = `${h.battery}%${h.charging ? "⚡" : ""}`;
+        document.getElementById("hudBat").textContent = `${h.battery}%${h.charging ? "+" : ""}`;
         document.getElementById("barBat").style.width = `${Math.min(100, h.battery)}%`;
       } else {
         document.getElementById("hudBat").textContent = "AC";
         document.getElementById("barBat").style.width = "100%";
       }
+      if (Array.isArray(h.alerts) && h.alerts.length) showAlert(h.alerts[h.alerts.length - 1]);
     } catch (_) {}
   }
   if (!isRemotePwa) pollHud();
   setInterval(pollHud, lowPower ? 12000 : 6000);
 
-  // ── Chat & Actions ───────────────────────────────────────
+  // ── Chat Messages & Correction Actions ───────────────────
   const seenMsgIds = new Set();
   let lastUserCmd = "";
 
@@ -1528,68 +1274,44 @@
     m.className = "msg-meta";
     const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const metaLabel = document.createElement("span");
-    metaLabel.textContent = `${role === "user" ? "YOU" : assistantNameEl.textContent.toUpperCase()} • ${t}`;
+    metaLabel.textContent = `${role === "user" ? "YOU" : assistantNameEl.textContent.toUpperCase()} · ${t}`;
     m.appendChild(metaLabel);
 
     if (role === "user" && text) {
       const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "msg-act";
-      editBtn.textContent = "Edit";
-      editBtn.onclick = () => {
-        cmdInput.value = text;
-        cmdInput.focus();
-        if (cmdInput.setSelectionRange) cmdInput.setSelectionRange(text.length, text.length);
-      };
+      editBtn.type = "button"; editBtn.className = "msg-act"; editBtn.textContent = "Edit";
+      editBtn.onclick = () => { cmdInput.value = text; cmdInput.focus(); };
       const redoBtn = document.createElement("button");
-      redoBtn.type = "button";
-      redoBtn.className = "msg-act";
-      redoBtn.textContent = "Retry";
+      redoBtn.type = "button"; redoBtn.className = "msg-act"; redoBtn.textContent = "Retry";
       redoBtn.onclick = () => sendText(text);
-      m.appendChild(editBtn);
-      m.appendChild(redoBtn);
+      m.appendChild(editBtn); m.appendChild(redoBtn);
     } else if (role === "assistant" && !/^Hey! I'm /i.test(text || "")) {
       const fixBtn = document.createElement("button");
-      fixBtn.type = "button";
-      fixBtn.className = "msg-act";
-      fixBtn.textContent = "Correct";
+      fixBtn.type = "button"; fixBtn.className = "msg-act"; fixBtn.textContent = "Correct";
       fixBtn.onclick = () => {
         const existing = b.querySelector(".fix-bar");
         if (existing) { existing.remove(); return; }
         const bar = document.createElement("div");
         bar.className = "fix-bar";
         const fi = document.createElement("input");
-        fi.className = "fix-input";
-        fi.type = "text";
-        fi.placeholder = "What should Nova do instead?";
+        fi.className = "fix-input"; fi.type = "text"; fi.placeholder = "What should happen instead?";
         const go = document.createElement("button");
-        go.type = "button";
-        go.className = "action-btn-pill";
-        go.style.marginTop = "0";
-        go.textContent = "Fix";
+        go.type = "button"; go.className = "action-btn-pill"; go.style.marginTop = "0"; go.textContent = "Fix";
         const sendFix = () => {
           const v = fi.value.trim();
           if (!v) return;
           bar.remove();
-          const ctxCmd = prevCmdForReply ? `Correction to my previous command "${prevCmdForReply}": ${v}` : `Correction: ${v}`;
-          sendText(ctxCmd);
+          sendText(prevCmdForReply ? `Correction to my previous command "${prevCmdForReply}": ${v}` : `Correction: ${v}`);
         };
         go.onclick = sendFix;
         fi.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); sendFix(); } });
-        bar.appendChild(fi);
-        bar.appendChild(go);
-        b.appendChild(bar);
-        fi.focus();
+        bar.appendChild(fi); bar.appendChild(go); b.appendChild(bar); fi.focus();
       };
       const undoBtn = document.createElement("button");
-      undoBtn.type = "button";
-      undoBtn.className = "msg-act";
-      undoBtn.textContent = "Undo";
+      undoBtn.type = "button"; undoBtn.className = "msg-act"; undoBtn.textContent = "Undo";
       undoBtn.onclick = () => sendText("undo");
-      m.appendChild(fixBtn);
-      m.appendChild(undoBtn);
+      m.appendChild(fixBtn); m.appendChild(undoBtn);
     }
-
     wrap.appendChild(b); wrap.appendChild(m);
     chatEl.appendChild(wrap);
     chatEl.scrollTop = chatEl.scrollHeight;
@@ -1627,64 +1349,62 @@
   let laptopActive = true;
 
   function applyHeader(data) {
-    assistantNameEl.textContent = data.assistant_name || "Nova";
-    document.title = `${data.assistant_name || "Nova"} — AI Assistant`;
+    const name = data.assistant_name || "Nova";
+    assistantNameEl.textContent = name;
+    document.title = name;
+    if (data.accent_color) applyAccent(data.accent_color);
     voiceLockActive = !!data.voice_lock_enabled;
     laptopActive = data.laptop_active !== false;
+    demoModeActive = !!data.demo_mode;
+    demoBadge.classList.toggle("on", demoModeActive);
+    demoModeBtn.textContent = demoModeActive ? "Demo On" : "Demo Off";
+    demoModeBtn.classList.toggle("demo-on", demoModeActive);
     if (laptopPowerBtn) {
-      laptopPowerBtn.textContent = laptopActive ? "● Laptop On" : "▶ Start Laptop";
+      laptopPowerBtn.textContent = laptopActive ? "Laptop On" : "Start Laptop";
       laptopPowerBtn.classList.toggle("power-on", laptopActive);
       laptopPowerBtn.classList.toggle("power-off", !laptopActive);
     }
-    modeText.textContent = data.gemini_ready
-      ? (voiceLockActive ? "Gemini v2 • Voice Locked" : "Gemini v2 • Full Access")
-      : "Offline Mode";
+    modeText.textContent = demoModeActive
+      ? "Guest Demo Mode"
+      : (data.gemini_ready ? (voiceLockActive ? "Voice Locked" : "Full Access") : "Offline Mode");
     wakeBtn.classList.toggle("active", !!data.wake_word_enabled);
     if (ttsBtn) ttsBtn.classList.toggle("active", data.tts_enabled !== false);
     const wake0 = (data.wake_words && data.wake_words[0]) || "hello nova";
     const hk = (data.hotkey || "ctrl+space").toUpperCase();
     wakeWordHint = !laptopActive
-      ? "Standby • Tap Start Laptop to wake"
-      : (data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap the orb`);
+      ? "Standby · Tap Start Laptop to wake"
+      : (data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap to speak`);
     if (appState === "idle") statusEl.textContent = wakeWordHint;
   }
 
-  if (laptopPowerBtn) {
-    laptopPowerBtn.onclick = async () => {
-      if (isRemotePwa && !remoteBase) {
-        const ok = await ensureRemoteConnection(true);
-        if (!ok) return;
-      }
-      const nextActive = !laptopActive;
-      const res = await post("/api/laptop_power", { active: nextActive, open_ui: nextActive });
-      laptopActive = !!res.active;
-      const stateData = await apiGet("/api/state").catch(() => ({}));
-      applyHeader({ ...stateData, laptop_active: laptopActive });
-      setState("idle", laptopActive ? "Laptop Nova started!" : "Laptop Nova in Standby");
-    };
-  }
+  laptopPowerBtn.onclick = async () => {
+    if (isRemotePwa && !remoteBase) { if (!(await ensureRemoteConnection(true))) return; }
+    const nextActive = !laptopActive;
+    const res = await post("/api/laptop_power", { active: nextActive, open_ui: nextActive });
+    laptopActive = !!res.active;
+    const stateData = await apiGet("/api/state").catch(() => ({}));
+    applyHeader({ ...stateData, laptop_active: laptopActive });
+    setState("idle", laptopActive ? "Laptop active" : "Laptop in standby");
+  };
 
-  // ── Remote PIN, Tunnel Auto-Discovery & Laptop/Phone Mode ──
+  demoModeBtn.onclick = async () => {
+    const res = await post("/api/demo_mode", { enabled: !demoModeActive }).catch(() => null);
+    if (res) applyHeader(res);
+  };
+
+  // ── Remote Auth, Tunnel & Networking ─────────────────────
   let targetMode = localStorage.getItem("nova_target_mode_v2") || "laptop";
   const modeLaptopBtn = document.getElementById("modeLaptopBtn");
   const modePhoneBtn = document.getElementById("modePhoneBtn");
-
   const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
   async function decryptTunnelPayload(payload, pin) {
     const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey(
       { name: "PBKDF2", salt: b64ToBytes(payload.salt), iterations: 50000, hash: "SHA-256" },
-      km,
-      { name: "AES-GCM", length: 256 },
-      false,
-      ["decrypt"]
+      km, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
     );
-    const plain = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: b64ToBytes(payload.iv) },
-      key,
-      b64ToBytes(payload.ct)
-    );
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(payload.iv) }, key, b64ToBytes(payload.ct));
     return new TextDecoder().decode(plain).replace(/\/+$/, "");
   }
 
@@ -1702,29 +1422,15 @@
           if (!res.ok) return null;
           const payload = await res.json();
           if (payload && payload.ct && payload.iv && payload.salt) {
-            const url = await decryptTunnelPayload(payload, pin);
-            return { url, ts: Number(payload.updated_at || 0) };
+            return { url: await decryptTunnelPayload(payload, pin), ts: Number(payload.updated_at || 0) };
           }
           return null;
-        } catch (_) {
-          clearTimeout(tid);
-          return null;
-        }
+        } catch (_) { clearTimeout(tid); return null; }
       })
     );
-    const items = settled
-      .map((r) => (r.status === "fulfilled" ? r.value : null))
-      .filter((x) => x && x.url)
-      .sort((a, b) => b.ts - a.ts);
     const seen = new Set();
-    const out = [];
-    for (const item of items) {
-      if (!seen.has(item.url)) {
-        seen.add(item.url);
-        out.push(item.url);
-      }
-    }
-    return out;
+    return settled.map((r) => (r.status === "fulfilled" ? r.value : null)).filter((x) => x && x.url)
+      .sort((a, b) => b.ts - a.ts).filter((x) => !seen.has(x.url) && seen.add(x.url)).map((x) => x.url);
   }
 
   async function probeEndpoint(baseUrl, pin) {
@@ -1734,81 +1440,46 @@
     try {
       const res = await fetch(`${baseUrl}/api/auth_check`, { headers: pin ? { "X-Nova-Pin": pin } : {}, signal: ctrl.signal });
       clearTimeout(tid);
-      if (!res.ok) return null;
-      return await res.json();
-    } catch (_) {
-      clearTimeout(tid);
-      return null;
-    }
+      return res.ok ? await res.json() : null;
+    } catch (_) { clearTimeout(tid); return null; }
   }
 
   let connectingPromise = null;
   async function ensureRemoteConnection(activate = false) {
     if (!isRemotePwa) return true;
-    if (!novaPin) {
-      document.getElementById("pinOverlay").classList.add("open");
-      return false;
-    }
+    if (!novaPin) { document.getElementById("pinOverlay").classList.add("open"); return false; }
     if (connectingPromise) return connectingPromise;
     connectingPromise = (async () => {
       const fireActivate = (base) => {
         if (!activate || !base) return;
         fetch(`${base}/api/laptop_power`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
+          method: "POST", headers: { "Content-Type": "application/json", "X-Nova-Pin": novaPin },
           body: JSON.stringify({ active: true, open_ui: true }),
         }).catch(() => {});
       };
       if (remoteBase) {
         const chk = await probeEndpoint(remoteBase, novaPin);
-        if (chk && chk.authorized) {
-          fireActivate(remoteBase);
-          return true;
-        }
-        if (chk && !chk.authorized) {
-          document.getElementById("pinOverlay").classList.add("open");
-          return false;
-        }
-        remoteBase = "";
-        localStorage.removeItem("nova_remote_url");
+        if (chk && chk.authorized) { fireActivate(remoteBase); return true; }
+        if (chk && !chk.authorized) { document.getElementById("pinOverlay").classList.add("open"); return false; }
+        remoteBase = ""; localStorage.removeItem("nova_remote_url");
       }
-      const candidates = await discoverTunnelUrls(novaPin);
-      for (const cand of candidates) {
+      for (const cand of await discoverTunnelUrls(novaPin)) {
         const chk = await probeEndpoint(cand, novaPin);
-        if (chk && chk.authorized) {
-          remoteBase = cand;
-          localStorage.setItem("nova_remote_url", cand);
-          fireActivate(remoteBase);
-          return true;
-        }
-        if (chk && !chk.authorized) {
-          document.getElementById("pinOverlay").classList.add("open");
-          return false;
-        }
-        remoteBase = "";
-        localStorage.removeItem("nova_remote_url");
+        if (chk && chk.authorized) { remoteBase = cand; localStorage.setItem("nova_remote_url", cand); fireActivate(cand); return true; }
+        if (chk && !chk.authorized) { document.getElementById("pinOverlay").classList.add("open"); return false; }
       }
       return false;
     })();
-    try {
-      return await connectingPromise;
-    } finally {
-      connectingPromise = null;
-    }
+    try { return await connectingPromise; } finally { connectingPromise = null; }
   }
 
-  function apiUrl(path) {
-    return isRemotePwa && remoteBase ? `${remoteBase}${path}` : path;
-  }
-
+  const apiUrl = (path) => (isRemotePwa && remoteBase ? `${remoteBase}${path}` : path);
   function setTargetMode(mode) {
     targetMode = mode === "phone" ? "phone" : "laptop";
     localStorage.setItem("nova_target_mode_v2", targetMode);
     modeLaptopBtn.classList.toggle("active", targetMode === "laptop");
     modePhoneBtn.classList.toggle("active", targetMode === "phone");
-    if (appState === "idle") {
-      statusEl.textContent = targetMode === "phone" ? "Phone Mode • acts on this mobile" : wakeWordHint;
-    }
+    if (appState === "idle") statusEl.textContent = targetMode === "phone" ? "Phone Mode" : wakeWordHint;
   }
   modeLaptopBtn.onclick = () => setTargetMode("laptop");
   modePhoneBtn.onclick = () => setTargetMode("phone");
@@ -1823,11 +1494,7 @@
   async function fetchWithTimeout(url, opts = {}, timeoutMs = 12000) {
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-      return await fetch(url, { ...opts, signal: ctrl.signal });
-    } finally {
-      clearTimeout(tid);
-    }
+    try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(tid); }
   }
 
   async function apiGet(path) {
@@ -1835,18 +1502,11 @@
     if (isRemotePwa && !remoteBase) throw new Error("Laptop unreachable");
     let res = await fetchWithTimeout(apiUrl(path), { headers: authHeaders() }, 12000);
     if (isRemotePwa && !res.ok && res.status !== 401) {
-      remoteBase = "";
-      localStorage.removeItem("nova_remote_url");
-      if (await ensureRemoteConnection(false) && remoteBase) {
-        res = await fetchWithTimeout(apiUrl(path), { headers: authHeaders() }, 12000);
-      } else {
-        throw new Error("Laptop unreachable");
-      }
+      remoteBase = ""; localStorage.removeItem("nova_remote_url");
+      if (await ensureRemoteConnection(false) && remoteBase) res = await fetchWithTimeout(apiUrl(path), { headers: authHeaders() }, 12000);
+      else throw new Error("Laptop unreachable");
     }
-    if (res.status === 401) {
-      document.getElementById("pinOverlay").classList.add("open");
-      throw new Error("PIN required");
-    }
+    if (res.status === 401) { document.getElementById("pinOverlay").classList.add("open"); throw new Error("PIN required"); }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
@@ -1854,11 +1514,9 @@
   async function post(path, body = {}) {
     if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
     if (isRemotePwa && !remoteBase) throw new Error("Laptop unreachable");
-    const timeoutMs = path === "/api/send" ? 45000 : 12000;
+    const timeoutMs = path === "/api/send" || path === "/api/speedtest" || path === "/api/speedup" ? 45000 : 12000;
     const sendReq = () => fetchWithTimeout(apiUrl(path), {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(body),
+      method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body),
     }, timeoutMs);
     let res;
     try {
@@ -1866,21 +1524,12 @@
       if (isRemotePwa && !res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`);
     } catch (err) {
       if (isRemotePwa) {
-        remoteBase = "";
-        localStorage.removeItem("nova_remote_url");
-        if (await ensureRemoteConnection(false) && remoteBase) {
-          res = await sendReq();
-        } else {
-          throw err;
-        }
-      } else {
-        throw err;
-      }
+        remoteBase = ""; localStorage.removeItem("nova_remote_url");
+        if (await ensureRemoteConnection(false) && remoteBase) res = await sendReq();
+        else throw err;
+      } else throw err;
     }
-    if (res.status === 401) {
-      document.getElementById("pinOverlay").classList.add("open");
-      throw new Error("PIN required");
-    }
+    if (res.status === 401) { document.getElementById("pinOverlay").classList.add("open"); throw new Error("PIN required"); }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
@@ -1903,24 +1552,16 @@
       const last = chatEl.lastElementChild?.querySelector(".bubble");
       if (last) {
         const a = document.createElement("a");
-        a.className = "action-btn-pill";
-        a.href = action.url;
-        a.target = "_blank";
-        a.rel = "noopener";
+        a.className = "action-btn-pill"; a.href = action.url; a.target = "_blank"; a.rel = "noopener";
         a.textContent = action.label || "Open";
-        last.appendChild(document.createElement("br"));
-        last.appendChild(a);
+        last.appendChild(document.createElement("br")); last.appendChild(a);
       }
-      // Attempt direct launch immediately on mobile
       try { window.location.href = action.url; } catch (_) {}
     } else if (action && action.type === "timer") {
-      const ms = (action.seconds || 60) * 1000;
       setTimeout(() => {
         const msg = `Timer finished: ${action.label || "Timer"}!`;
-        addMessage("assistant", msg);
-        speakOnPhone(msg);
-        if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
-      }, ms);
+        addMessage("assistant", msg); speakOnPhone(msg);
+      }, (action.seconds || 60) * 1000);
     }
   }
 
@@ -1931,19 +1572,14 @@
     if (cmdHistory.length > 30) cmdHistory = cmdHistory.slice(-30);
     localStorage.setItem("nova_cmd_history", JSON.stringify(cmdHistory));
     histIdx = cmdHistory.length;
-    if (/\b(thanks|thank you|love|awesome|good job|great|nice)\b/i.test(clean)) {
-      botMood = "happy";
-      setTimeout(() => { botMood = "normal"; }, 3500);
-    }
     cmdInput.value = "";
+
     if (targetMode === "phone") {
       addMessage("user", clean);
       setState("thinking");
       try {
         let res = null;
-        try {
-          if (!isRemotePwa || remoteBase) res = await post("/api/mobile_command", { text: clean });
-        } catch (_) { res = null; }
+        try { if (!isRemotePwa || remoteBase) res = await post("/api/mobile_command", { text: clean }); } catch (_) { res = null; }
         if (!res) res = await runStandalonePhoneCommand(clean);
         addPhoneActionMessage(res.reply || "Done.", res.action || null);
         speakOnPhone(res.reply || "Done.");
@@ -1955,8 +1591,6 @@
       return;
     }
 
-    // Laptop Mode: render user message immediately + render direct HTTP reply
-    // (guarantees commands & replies are ALWAYS visible on mobile even if SSE is buffered!)
     try { window.speechSynthesis?.cancel(); } catch (_) {}
     const localUserBubble = addMessage("user", clean);
     setState("thinking");
@@ -1972,31 +1606,24 @@
       }
       setConfirmation(res.pending_prompt || null);
       setState("idle");
-    } catch (err) {
+    } catch (_) {
       removeThinking();
-      const wrap = addMessage("assistant", "Could not reach Nova on your laptop. Make sure Nova is running on your laptop, or switch to Phone mode.");
+      const wrap = addMessage("assistant", "Could not reach your laptop. Check Nova is running on PC or switch to Phone mode.");
       const b = wrap && wrap.querySelector(".bubble");
       if (b && isRemotePwa) {
         const row = document.createElement("div");
         row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;";
-        const retryBtn = document.createElement("button");
-        retryBtn.className = "action-btn-pill";
-        retryBtn.textContent = "Retry Laptop";
-        retryBtn.onclick = () => sendText(clean);
-        const phoneBtn = document.createElement("button");
-        phoneBtn.className = "action-btn-pill";
-        phoneBtn.textContent = "Use Phone Mode";
-        phoneBtn.onclick = () => { setTargetMode("phone"); sendText(clean); };
-        row.appendChild(retryBtn);
-        row.appendChild(phoneBtn);
-        b.appendChild(row);
+        const rBtn = document.createElement("button");
+        rBtn.className = "action-btn-pill"; rBtn.textContent = "Retry Laptop"; rBtn.onclick = () => sendText(clean);
+        const pBtn = document.createElement("button");
+        pBtn.className = "action-btn-pill"; pBtn.textContent = "Phone Mode"; pBtn.onclick = () => { setTargetMode("phone"); sendText(clean); };
+        row.appendChild(rBtn); row.appendChild(pBtn); b.appendChild(row);
       }
       setState("error", "Connection error");
     }
   }
 
-  let hasLocalActivity = false;
-  let lastSubmitTs = 0;
+  let hasLocalActivity = false, lastSubmitTs = 0;
   function submitComposer() {
     const now = Date.now();
     if (now - lastSubmitTs < 180) return;
@@ -2004,35 +1631,26 @@
     hasLocalActivity = true;
     sendText(cmdInput.value);
   }
-  document.getElementById("cmdForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    submitComposer();
-  });
-  document.getElementById("sendBtn").addEventListener("click", (e) => {
-    e.preventDefault();
-    submitComposer();
-  });
+  document.getElementById("cmdForm").addEventListener("submit", (e) => { e.preventDefault(); submitComposer(); });
+  document.getElementById("sendBtn").addEventListener("click", (e) => { e.preventDefault(); submitComposer(); });
+
   if (window.visualViewport) {
-    const updateKbd = () => {
+    window.visualViewport.addEventListener("resize", () => {
       const vv = window.visualViewport;
       const open = isMobileDevice && vv.height < window.screen.height * 0.72 && vv.height < 620;
       document.body.classList.toggle("kbd-open", open);
       if (open) chatEl.scrollTop = chatEl.scrollHeight;
-    };
-    window.visualViewport.addEventListener("resize", updateKbd);
+    });
   }
   cmdInput.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowUp" && cmdHistory.length) {
-      e.preventDefault();
-      histIdx = Math.max(0, histIdx - 1);
-      cmdInput.value = cmdHistory[histIdx] || "";
-    } else if (e.key === "ArrowDown" && cmdHistory.length) {
-      e.preventDefault();
-      histIdx = Math.min(cmdHistory.length, histIdx + 1);
-      cmdInput.value = cmdHistory[histIdx] || "";
-    }
+    if (e.key === "ArrowUp" && cmdHistory.length) { e.preventDefault(); histIdx = Math.max(0, histIdx - 1); cmdInput.value = cmdHistory[histIdx] || ""; }
+    else if (e.key === "ArrowDown" && cmdHistory.length) { e.preventDefault(); histIdx = Math.min(cmdHistory.length, histIdx + 1); cmdInput.value = cmdHistory[histIdx] || ""; }
   });
-  if (ttsBtn) ttsBtn.onclick = async () => applyHeader(await post("/api/toggle_tts", { enabled: !ttsBtn.classList.contains("active") }));
+
+  ttsBtn.onclick = async () => applyHeader(await post("/api/toggle_tts", { enabled: !ttsBtn.classList.contains("active") }));
+  wakeBtn.onclick = async () => applyHeader(await post("/api/toggle_wake", { enabled: !wakeBtn.classList.contains("active") }));
+  document.getElementById("clearBtn").onclick = async () => { chatEl.innerHTML = ""; setConfirmation(null); await post("/api/clear"); };
+
   async function handleConfirm(approved) {
     setConfirmation(null);
     const res = await post("/api/confirm", { approved });
@@ -2040,30 +1658,97 @@
   }
   document.getElementById("confirmYes").onclick = () => handleConfirm(true);
   document.getElementById("confirmNo").onclick = () => handleConfirm(false);
-  wakeBtn.onclick = async () => applyHeader(await post("/api/toggle_wake", { enabled: !wakeBtn.classList.contains("active") }));
-  document.getElementById("clearBtn").onclick = async () => { chatEl.innerHTML = ""; setConfirmation(null); await post("/api/clear"); };
+
+  // ── Quick Tiles & Tools Drawer Actions ───────────────────
+  const backdrop = document.getElementById("backdrop");
+  function openDrawer(id) { backdrop.classList.add("open"); document.getElementById(id).classList.add("open"); }
+  function closeDrawers() { backdrop.classList.remove("open"); document.querySelectorAll(".drawer").forEach((d) => d.classList.remove("open")); }
+  backdrop.onclick = closeDrawers;
+  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeDrawers));
+
+  async function openToolsPanel(pullClip = false) {
+    openDrawer("toolsDrawer");
+    if (pullClip) await pullClipboard();
+  }
+  async function pullClipboard() {
+    const out = document.getElementById("toolsResultBox");
+    try {
+      const r = await apiGet("/api/clipboard");
+      if (!r.ok) { out.textContent = r.error || "Unavailable"; return; }
+      document.getElementById("clipSyncText").value = r.text || "";
+      out.textContent = r.text ? `Pulled ${r.text.length} chars from laptop.` : "Laptop clipboard is empty.";
+    } catch (_) { out.textContent = "Could not reach laptop clipboard."; }
+  }
+  document.getElementById("toolsBtn").onclick = () => openToolsPanel(true);
+  document.getElementById("clipTile").onclick = () => openToolsPanel(true);
+  document.getElementById("speedupTile").onclick = () => openToolsPanel(false);
+  document.getElementById("clipPullBtn").onclick = pullClipboard;
+  document.getElementById("clipCopyPhoneBtn").onclick = async () => {
+    const txt = document.getElementById("clipSyncText").value;
+    const out = document.getElementById("toolsResultBox");
+    if (!txt) { out.textContent = "Nothing to copy."; return; }
+    try { await navigator.clipboard.writeText(txt); out.textContent = "Copied to this device's clipboard."; }
+    catch (_) { out.textContent = "Select the box and copy manually."; }
+  };
+  document.getElementById("clipPushBtn").onclick = async () => {
+    const txt = document.getElementById("clipSyncText").value;
+    const out = document.getElementById("toolsResultBox");
+    try {
+      const r = await post("/api/clipboard", { text: txt, paste: false });
+      out.textContent = r.message || r.error || "Synced.";
+    } catch (_) { out.textContent = "Failed to sync clipboard."; }
+  };
+  document.getElementById("clipPasteBtn").onclick = async () => {
+    const txt = document.getElementById("clipSyncText").value;
+    const out = document.getElementById("toolsResultBox");
+    try {
+      const r = await post("/api/clipboard", { text: txt, paste: true });
+      out.textContent = r.message || r.error || "Pasted.";
+    } catch (_) { out.textContent = "Failed to paste on laptop."; }
+  };
+  document.getElementById("optTempBtn").onclick = async () => {
+    const out = document.getElementById("toolsResultBox");
+    out.textContent = "Cleaning temp files...";
+    try { const r = await post("/api/speedup", { kill_hogs: false }); out.textContent = r.message || r.error || "Done."; }
+    catch (_) { out.textContent = "Speedup failed."; }
+  };
+  document.getElementById("optHogsBtn").onclick = async () => {
+    const out = document.getElementById("toolsResultBox");
+    out.textContent = "Optimizing laptop & closing heavy apps...";
+    try { const r = await post("/api/speedup", { kill_hogs: true }); out.textContent = r.message || r.error || "Done."; }
+    catch (_) { out.textContent = "Speedup failed."; }
+  };
+  document.getElementById("netSpeedBtn").onclick = async () => {
+    const out = document.getElementById("toolsResultBox");
+    out.textContent = "Running internet speed test...";
+    try { const r = await post("/api/speedtest"); out.textContent = r.message || r.error || "Done."; }
+    catch (_) { out.textContent = "Speed test failed."; }
+  };
+  document.querySelectorAll("[data-qtoggle]").forEach((btn) => {
+    btn.onclick = async () => {
+      const out = document.getElementById("toolsResultBox");
+      out.textContent = `Toggling ${btn.textContent}...`;
+      try { const r = await post("/api/quick_toggle", { setting: btn.dataset.qtoggle }); out.textContent = r.message || r.error || "Done."; }
+      catch (_) { out.textContent = "Toggle failed."; }
+    };
+  });
 
   document.querySelectorAll(".tile").forEach((tile) => {
+    if (tile.id === "clipTile" || tile.id === "speedupTile") return;
     tile.onclick = async () => {
       ripple = 1;
       if (tile.id === "liveViewTile") {
-        const wrap = document.createElement("div");
-        wrap.className = "msg assistant";
-        const b = document.createElement("div");
-        b.className = "bubble";
-        b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><div style="font-size:11px;color:var(--muted);">Loading screenshot...</div>`;
-        wrap.appendChild(b);
-        chatEl.appendChild(wrap);
-        chatEl.scrollTop = chatEl.scrollHeight;
+        const wrap = document.createElement("div"); wrap.className = "msg assistant";
+        const b = document.createElement("div"); b.className = "bubble";
+        b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><div style="font-size:11px;color:var(--muted);">Loading...</div>`;
+        wrap.appendChild(b); chatEl.appendChild(wrap); chatEl.scrollTop = chatEl.scrollHeight;
         try {
           if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
           const r = await fetch(apiUrl(`/api/live_screen?t=${Date.now()}`), { headers: authHeaders() });
-          if (!r.ok) throw new Error("screen failed");
+          if (!r.ok) throw new Error();
           const blobUrl = URL.createObjectURL(await r.blob());
-          b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><img src="${blobUrl}" alt="Laptop screen" style="width:100%;max-width:290px;border-radius:10px;border:1px solid var(--border);display:block;" />`;
-        } catch (_) {
-          b.textContent = "Could not load live laptop screen.";
-        }
+          b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><img src="${blobUrl}" alt="Laptop screen" style="width:100%;max-width:300px;border-radius:8px;border:1px solid var(--border);display:block;" />`;
+        } catch (_) { b.textContent = "Could not load live laptop screen."; }
         chatEl.scrollTop = chatEl.scrollHeight;
         return;
       }
@@ -2110,51 +1795,28 @@
       } catch (_) { return { reply: "Couldn't fetch weather right now." }; }
     }
     const key = localStorage.getItem("nova_mobile_gemini_key") || "";
-    if (!key) return { reply: "Connect to your laptop (tap Start Laptop) or add a Gemini key in Settings for offline Phone AI." };
+    if (!key) return { reply: "Connect to your laptop (Start Laptop) or add a Gemini key in Settings for Phone AI." };
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text }] }] }),
     });
     const d = await r.json();
     return { reply: d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "Done." };
   }
 
-  // ── Live Browser Voice + Voice Lock ──────────────────────
+  // ── Browser Voice + Voice Lock ───────────────────────────
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let activeRec = null, recBusy = false;
 
-  function playChime() {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      const ac = new AC(), now = ac.currentTime;
-      [659.25, 987.77].forEach((freq, i) => {
-        const osc = ac.createOscillator(), gain = ac.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + i * 0.075);
-        gain.gain.setValueAtTime(0.001, now + i * 0.075);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.075 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.075 + 0.16);
-        osc.connect(gain); gain.connect(ac.destination);
-        osc.start(now + i * 0.075); osc.stop(now + i * 0.075 + 0.18);
-      });
-    } catch (_) {}
-  }
-
-  function startBrowserVoice(greet = false) {
+  function startBrowserVoice() {
     ripple = 1;
     if (!SpeechRec) {
-      if (isRemotePwa || targetMode === "phone") {
-        setState("error", "Type your command below (voice unsupported here)");
-        cmdInput.focus();
-      } else {
-        post("/api/listen_py").catch(() => {});
-      }
+      if (isRemotePwa || targetMode === "phone") { setState("error", "Type command below (voice unsupported here)"); cmdInput.focus(); }
+      else post("/api/listen_py").catch(() => {});
       return;
     }
     if (recBusy && activeRec) { try { activeRec.stop(); } catch (_) {} return; }
     try { window.speechSynthesis?.cancel(); } catch (_) {}
-    if (greet && !isMobileDevice && !isRemotePwa) playChime();
     recBusy = true;
     const syncLocalWake = !isRemotePwa && targetMode === "laptop";
     if (syncLocalWake) post("/api/voice_pause").catch(() => {});
@@ -2163,7 +1825,6 @@
     const rec = new SpeechRec();
     activeRec = rec;
     rec.lang = "en-US"; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
-
     let finalText = "", lastTranscript = "", finished = false, voiceChunks = [];
     let voiceAc = null, voiceSrc = null, voiceProc = null, voiceStream = null, voiceSr = 16000;
 
@@ -2176,14 +1837,12 @@
       } catch (_) {}
       voiceProc = voiceSrc = voiceStream = voiceAc = null;
     }
-
-    if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && navigator.mediaDevices?.getUserMedia) {
       navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
         if (finished) { stream.getTracks().forEach((t) => t.stop()); return; }
         voiceStream = stream;
         const AC = window.AudioContext || window.webkitAudioContext;
-        voiceAc = new AC({ sampleRate: 16000 });
-        voiceSr = voiceAc.sampleRate;
+        voiceAc = new AC({ sampleRate: 16000 }); voiceSr = voiceAc.sampleRate;
         voiceSrc = voiceAc.createMediaStreamSource(stream);
         voiceProc = voiceAc.createScriptProcessor(4096, 1, 1);
         voiceProc.onaudioprocess = (ev) => voiceChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
@@ -2199,13 +1858,11 @@
       const cleaned = (finalText.trim() || lastTranscript.trim());
       if (shouldSend && cleaned) {
         if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && copy.length > 0) {
-          const total = copy.reduce((a, c) => a + c.length, 0);
-          const merged = new Float32Array(total);
-          let off = 0;
-          for (const c of copy) { merged.set(c, off); off += c.length; }
+          const merged = new Float32Array(copy.reduce((a, c) => a + c.length, 0));
+          let off = 0; for (const c of copy) { merged.set(c, off); off += c.length; }
           const v = await post("/api/voiceprint/verify", { samples: Array.from(merged), sample_rate: voiceSr }).catch(() => ({ ok: true }));
           if (v.enabled && !v.ok) {
-            setState("error", `Voice mismatch (${Math.round((v.similarity || 0) * 100)}%) — ignored`);
+            setState("error", `Voice mismatch (${Math.round((v.similarity || 0) * 100)}%)`);
             if (syncLocalWake) post("/api/voice_done").catch(() => {});
             return;
           }
@@ -2216,31 +1873,25 @@
         setState("idle");
       }
     }
-
     rec.onresult = (e) => {
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const piece = e.results[i][0].transcript;
-        if (e.results[i].isFinal) finalText += " " + piece;
-        else interim += piece;
+        if (e.results[i].isFinal) finalText += " " + piece; else interim += piece;
       }
       const preview = (finalText + " " + interim).trim();
-      if (preview) {
-        lastTranscript = preview;
-        statusEl.textContent = `"${preview}"`;
-      }
+      if (preview) { lastTranscript = preview; statusEl.textContent = `"${preview}"`; }
     };
     rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         finished = true; recBusy = false; activeRec = null;
-        setState("error", "Allow Microphone permission in browser settings");
+        setState("error", "Allow Microphone in browser settings");
         if (syncLocalWake) post("/api/voice_done").catch(() => {});
         return;
       }
-      const hadSpeech = !!(finalText.trim() || lastTranscript.trim());
-      if (!hadSpeech && (e.error === "no-speech" || e.error === "audio-capture" || e.error === "network")) {
+      if (!(finalText.trim() || lastTranscript.trim()) && ["no-speech", "audio-capture", "network"].includes(e.error)) {
         finished = true; recBusy = false; activeRec = null;
-        setState("idle", e.error === "network" ? "Voice offline — type command below" : "Didn't catch that — tap mic or type");
+        setState("idle", e.error === "network" ? "Voice offline — type below" : "Didn't catch that");
         if (syncLocalWake) post("/api/voice_done").catch(() => {});
         return;
       }
@@ -2250,15 +1901,12 @@
     try { rec.start(); } catch (_) { finish(false); }
   }
 
-  document.getElementById("micBtn").onclick = () => startBrowserVoice(false);
-  document.getElementById("orbTrigger").onclick = () => startBrowserVoice(false);
+  document.getElementById("micBtn").onclick = startBrowserVoice;
+  document.getElementById("orbTrigger").onclick = startBrowserVoice;
 
-  // ── Drawers ──────────────────────────────────────────────
-  const backdrop = document.getElementById("backdrop");
-  function openDrawer(id) { backdrop.classList.add("open"); document.getElementById(id).classList.add("open"); }
-  function closeDrawers() { backdrop.classList.remove("open"); document.querySelectorAll(".drawer").forEach((d) => d.classList.remove("open")); }
-  backdrop.onclick = closeDrawers;
-  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeDrawers));
+  // ── Contacts, Help & Settings Drawers ────────────────────
+  document.getElementById("helpBtn").onclick = () => openDrawer("helpDrawer");
+  document.querySelectorAll("[data-demo]").forEach((btn) => { btn.onclick = () => { closeDrawers(); sendText(btn.dataset.demo); }; });
 
   async function refreshContacts() {
     const data = await apiGet("/api/contacts");
@@ -2269,27 +1917,17 @@
       return;
     }
     data.contacts.forEach((c) => {
-      const row = document.createElement("div");
-      row.className = "contact-row";
-      const alias = c.aliases && c.aliases.length ? ` (${c.aliases.join(", ")})` : "";
+      const row = document.createElement("div"); row.className = "contact-row";
+      const alias = c.aliases?.length ? ` (${c.aliases.join(", ")})` : "";
       row.innerHTML = `<div class="contact-info"><strong>${c.name}${alias}</strong><span>${c.phone}</span></div>`;
-      const del = document.createElement("button");
-      del.className = "del-btn"; del.textContent = "Delete";
+      const del = document.createElement("button"); del.className = "del-btn"; del.textContent = "Delete";
       del.onclick = async () => { await post("/api/contacts/delete", { name: c.name }); refreshContacts(); };
       row.appendChild(del); list.appendChild(row);
     });
   }
-
-  document.getElementById("helpBtn").onclick = () => openDrawer("helpDrawer");
-  document.querySelectorAll("[data-demo]").forEach((btn) => {
-    btn.onclick = () => { closeDrawers(); sendText(btn.dataset.demo); };
-  });
-
   document.getElementById("contactsBtn").onclick = () => { refreshContacts(); openDrawer("contactsDrawer"); };
   document.getElementById("addContactBtn").onclick = async () => {
-    const name = document.getElementById("cName").value.trim();
-    const phone = document.getElementById("cPhone").value.trim();
-    const aliases = document.getElementById("cAliases").value.trim();
+    const name = document.getElementById("cName").value.trim(), phone = document.getElementById("cPhone").value.trim(), aliases = document.getElementById("cAliases").value.trim();
     if (!name || !phone) return;
     await post("/api/contacts/add", { name, phone, aliases });
     document.getElementById("cName").value = ""; document.getElementById("cPhone").value = ""; document.getElementById("cAliases").value = "";
@@ -2298,87 +1936,67 @@
 
   document.getElementById("settingsBtn").onclick = async () => {
     let s = {};
-    try {
-      if (!isRemotePwa || remoteBase) s = await apiGet("/api/settings");
-    } catch (_) {}
+    try { if (!isRemotePwa || remoteBase) s = await apiGet("/api/settings"); } catch (_) {}
+    document.getElementById("sName").value = s.assistant_name || "Nova";
+    document.getElementById("sAccent").value = s.accent_color || currentAccent || "emerald";
     document.getElementById("sKey").value = s.gemini_api_key || localStorage.getItem("nova_mobile_gemini_key") || "";
     document.getElementById("sModel").value = s.gemini_model || "gemini-3.5-flash-lite";
     document.getElementById("sGroqKey").value = s.groq_api_key || "";
     document.getElementById("sTavilyKey").value = s.tavily_api_key || "";
-    document.getElementById("sName").value = s.assistant_name || "Nova";
     document.getElementById("sWake").value = (s.wake_words || ["hello nova"]).join(", ");
     document.getElementById("sHotkey").value = s.hotkey || "ctrl+space";
     document.getElementById("sVoice").value = s.tts_voice || "en-US-AriaNeural";
     document.getElementById("sCC").value = s.default_country_code || "91";
     document.getElementById("sThresh").value = s.mic_energy_threshold ?? 0.015;
+    document.getElementById("sDemoMode").checked = !!s.demo_mode;
+    document.getElementById("sSecWatch").checked = s.security_watch_enabled !== false;
+    document.getElementById("sBatThresh").value = s.battery_alert_threshold ?? 20;
     document.getElementById("sWaAuto").checked = s.whatsapp_auto_send !== false;
     document.getElementById("sPlAuto").checked = s.phone_link_auto_dial !== false;
     document.getElementById("sSkipConf").checked = !!s.auto_confirm_risky_actions;
     document.getElementById("sVoiceLock").checked = !!s.voice_lock_enabled;
-    document.getElementById("vpStatus").textContent = s.voice_enrolled
-      ? `Enrolled (${s.voice_samples} samples) — local speaker lock ready`
-      : "Not enrolled yet — record 3 quick samples";
+    document.getElementById("vpStatus").textContent = s.voice_enrolled ? `Enrolled (${s.voice_samples} samples)` : "Not enrolled yet";
     document.getElementById("sPin").value = s.remote_pin || novaPin || "";
     document.getElementById("sRemote").checked = s.remote_enabled !== false;
-    const lanUrl = s.lan_url || "http://PC-IP:47831";
-    const tunnelUrl = s.tunnel_url || remoteBase || "";
     const pwaUrl = "https://abddeveloper-hub.github.io/nova-assistance/";
     document.getElementById("mobileInfoBox").innerHTML =
-      `<b>Permanent Mobile Link (Anywhere):</b><br><strong>${pwaUrl}</strong><br>` +
-      (tunnelUrl ? `<b>Direct Tunnel:</b> ${tunnelUrl}<br>` : "") +
-      `<b>Same Wi-Fi:</b> ${lanUrl}<br>PIN: <strong>${s.remote_pin || novaPin || "------"}</strong><br><span style="color:var(--muted);">Open permanent link on any phone &amp; enter PIN once!</span>`;
+      `<b>Mobile URL:</b> <strong>${pwaUrl}</strong><br>` +
+      (s.tunnel_url || remoteBase ? `<b>Tunnel:</b> ${s.tunnel_url || remoteBase}<br>` : "") +
+      `<b>LAN:</b> ${s.lan_url || "http://PC-IP:47831"}<br>PIN: <strong>${s.remote_pin || novaPin || "------"}</strong>`;
     const qrImg = document.getElementById("mobileQrImg");
-    if (qrImg) {
-      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(pwaUrl)}`;
-      qrImg.style.display = "block";
-    }
+    if (qrImg) { qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(pwaUrl)}`; qrImg.style.display = "block"; }
     openDrawer("settingsDrawer");
   };
 
   async function recordPCM(seconds = 2.0) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const AC = window.AudioContext || window.webkitAudioContext;
-    const ac = new AC({ sampleRate: 16000 });
-    const src = ac.createMediaStreamSource(stream);
-    const proc = ac.createScriptProcessor(4096, 1, 1);
-    const chunks = [];
+    const ac = new AC({ sampleRate: 16000 }), src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(4096, 1, 1), chunks = [];
     proc.onaudioprocess = (ev) => chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
     src.connect(proc); proc.connect(ac.destination);
     await new Promise((r) => setTimeout(r, seconds * 1000));
-    proc.disconnect(); src.disconnect();
-    stream.getTracks().forEach((t) => t.stop());
-    const sr = ac.sampleRate;
-    await ac.close();
-    const total = chunks.reduce((a, c) => a + c.length, 0);
-    const merged = new Float32Array(total);
-    let offset = 0;
-    for (const c of chunks) { merged.set(c, offset); offset += c.length; }
+    proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop());
+    const sr = ac.sampleRate; await ac.close();
+    const merged = new Float32Array(chunks.reduce((a, c) => a + c.length, 0));
+    let off = 0; for (const c of chunks) { merged.set(c, off); off += c.length; }
     return { samples: Array.from(merged), sample_rate: sr };
   }
 
   document.getElementById("enrollVoiceBtn").onclick = async () => {
     const status = document.getElementById("vpStatus"), btn = document.getElementById("enrollVoiceBtn");
-    btn.disabled = true;
-    await post("/api/voice_pause");
+    btn.disabled = true; await post("/api/voice_pause");
     try {
       const recorded = []; let sr = 16000;
       for (let i = 1; i <= 3; i++) {
-        status.textContent = `Sample ${i}/3: Say "Hello Nova" now...`;
-        const clip = await recordPCM(2.2);
-        recorded.push(clip.samples); sr = clip.sample_rate;
-        status.textContent = `Sample ${i}/3 captured!`;
+        status.textContent = `Sample ${i}/3: Say "Hello Nova"...`;
+        const clip = await recordPCM(2.2); recorded.push(clip.samples); sr = clip.sample_rate;
         if (i < 3) await new Promise((r) => setTimeout(r, 450));
       }
-      status.textContent = "Saving voiceprint...";
       const res = await post("/api/voiceprint/enroll", { samples: recorded, sample_rate: sr });
-      status.textContent = res.message || (res.ok ? "Saved!" : "Failed.");
+      status.textContent = res.message || "Saved.";
       if (res.ok) document.getElementById("sVoiceLock").checked = true;
-    } catch (_) {
-      status.textContent = "Mic blocked — allow Microphone and try again.";
-    } finally {
-      btn.disabled = false;
-      await post("/api/voice_done");
-    }
+    } catch (_) { status.textContent = "Mic blocked."; }
+    finally { btn.disabled = false; await post("/api/voice_done"); }
   };
 
   document.getElementById("clearVoiceBtn").onclick = async () => {
@@ -2386,30 +2004,35 @@
     document.getElementById("sVoiceLock").checked = false;
     document.getElementById("vpStatus").textContent = "Voiceprint cleared.";
   };
-
   document.getElementById("testVoiceBtn").onclick = () => {
     const name = document.getElementById("sName").value.trim() || "Nova";
-    post("/api/test_voice", { text: `Hi! I am ${name}, ready to help.` });
+    post("/api/test_voice", { text: `Hi, I am ${name}. Ready whenever you are.` });
   };
 
   document.getElementById("saveSettingsBtn").onclick = async () => {
     const newPin = document.getElementById("sPin").value.trim();
     const newKey = document.getElementById("sKey").value.trim();
+    const newAccent = document.getElementById("sAccent").value;
+    applyAccent(newAccent);
     if (newPin) { novaPin = newPin; localStorage.setItem("nova_pin", newPin); }
     if (newKey) localStorage.setItem("nova_mobile_gemini_key", newKey);
     if (isRemotePwa && !remoteBase && novaPin) await ensureRemoteConnection(true);
     try {
       const d = await post("/api/settings", {
+        ASSISTANT_NAME: document.getElementById("sName").value.trim(),
+        ACCENT_COLOR: newAccent,
         GEMINI_API_KEY: newKey,
         GEMINI_MODEL: document.getElementById("sModel").value.trim(),
         GROQ_API_KEY: document.getElementById("sGroqKey").value.trim(),
         TAVILY_API_KEY: document.getElementById("sTavilyKey").value.trim(),
-        ASSISTANT_NAME: document.getElementById("sName").value.trim(),
         WAKE_WORDS: document.getElementById("sWake").value.trim(),
         HOTKEY: document.getElementById("sHotkey").value.trim(),
         TTS_VOICE: document.getElementById("sVoice").value,
         DEFAULT_COUNTRY_CODE: document.getElementById("sCC").value.trim(),
         MIC_ENERGY_THRESHOLD: document.getElementById("sThresh").value.trim(),
+        DEMO_MODE: document.getElementById("sDemoMode").checked ? "true" : "false",
+        SECURITY_WATCH_ENABLED: document.getElementById("sSecWatch").checked ? "true" : "false",
+        BATTERY_ALERT_THRESHOLD: document.getElementById("sBatThresh").value.trim() || "20",
         WHATSAPP_AUTO_SEND: document.getElementById("sWaAuto").checked ? "true" : "false",
         PHONE_LINK_AUTO_DIAL: document.getElementById("sPlAuto").checked ? "true" : "false",
         AUTO_CONFIRM_RISKY_ACTIONS: document.getElementById("sSkipConf").checked ? "true" : "false",
@@ -2428,56 +2051,42 @@
     const data = await apiGet("/api/state");
     applyHeader(data);
     if (!hasLocalActivity || chatEl.children.length === 0) {
-      seenMsgIds.clear();
-      chatEl.innerHTML = "";
+      seenMsgIds.clear(); chatEl.innerHTML = "";
       (data.messages || []).forEach((m) => addMessage(m.role, m.text, m.id ?? null));
     } else {
       (data.messages || []).forEach((m) => { if (m.id !== undefined && m.id !== null) seenMsgIds.add(m.id); });
     }
     setConfirmation(data.pending_prompt || null);
 
-    if (isRemotePwa) {
-      pollHud();
-      return; // Remote PWA uses reliable direct HTTP replies instead of buffered tunnel SSE
-    }
+    if (isRemotePwa) { pollHud(); return; }
     if (sseConn) sseConn.close();
     const sseUrl = novaPin ? `/api/events?pin=${encodeURIComponent(novaPin)}` : "/api/events";
     sseConn = new EventSource(sseUrl);
     sseConn.onmessage = (ev) => {
-      if (targetMode === "phone") return; // Phone mode uses its own local replies
+      if (targetMode === "phone") return;
       const msg = JSON.parse(ev.data);
       if (msg.type === "message") addMessage(msg.role, msg.text, msg.id ?? null);
       else if (msg.type === "state") { if (!recBusy) setState(msg.state, msg.text); }
-      else if (msg.type === "start_voice") startBrowserVoice(!!msg.greet);
+      else if (msg.type === "start_voice") startBrowserVoice();
       else if (msg.type === "confirm") setConfirmation(msg.prompt);
       else if (msg.type === "header") applyHeader(msg.data);
+      else if (msg.type === "alert") showAlert(msg.alert);
     };
   }
 
   document.getElementById("pinSubmitBtn").onclick = async () => {
-    const val = document.getElementById("pinInput").value.trim();
-    const err = document.getElementById("pinErr");
+    const val = document.getElementById("pinInput").value.trim(), err = document.getElementById("pinErr");
     err.textContent = "";
     if (!val) { err.textContent = "Enter your 6-digit PIN."; return; }
-    novaPin = val;
-    localStorage.setItem("nova_pin", val);
+    novaPin = val; localStorage.setItem("nova_pin", val);
     if (isRemotePwa) {
-      const ok = await ensureRemoteConnection(true);
-      if (ok) {
-        document.getElementById("pinOverlay").classList.remove("open");
-        await connectApp();
-      } else {
-        err.textContent = "Wrong PIN or laptop is offline.";
-      }
+      if (await ensureRemoteConnection(true)) { document.getElementById("pinOverlay").classList.remove("open"); await connectApp(); }
+      else err.textContent = "Wrong PIN or laptop is offline.";
       return;
     }
     const check = await (await fetch("/api/auth_check", { headers: { "X-Nova-Pin": val } })).json();
-    if (check.authorized) {
-      document.getElementById("pinOverlay").classList.remove("open");
-      await connectApp();
-    } else {
-      err.textContent = "Wrong PIN — check Nova Settings on your laptop.";
-    }
+    if (check.authorized) { document.getElementById("pinOverlay").classList.remove("open"); await connectApp(); }
+    else err.textContent = "Wrong PIN — check Settings on your laptop.";
   };
   document.getElementById("pinInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); document.getElementById("pinSubmitBtn").click(); }
@@ -2485,33 +2094,22 @@
 
   async function init() {
     if (isRemotePwa) {
-      if (!novaPin) {
-        document.getElementById("pinOverlay").classList.add("open");
-        return;
-      }
-      const ok = await ensureRemoteConnection(true);
-      if (ok) {
-        await connectApp();
-      } else {
-        addMessage("assistant", "Could not reach your laptop right now. Tap Start Laptop when your PC is on, or switch to Phone mode.");
-        setState("idle", "Tap Start Laptop or switch to Phone");
+      if (!novaPin) { document.getElementById("pinOverlay").classList.add("open"); return; }
+      if (await ensureRemoteConnection(true)) await connectApp();
+      else {
+        addMessage("assistant", "Could not reach your laptop right now. Tap Start Laptop or switch to Phone mode.");
+        setState("idle", "Tap Start Laptop or Phone");
       }
       return;
     }
     const check = await (await fetch("/api/auth_check", { headers: authHeaders() })).json();
-    if (!check.is_local && !check.authorized) {
-      document.getElementById("pinOverlay").classList.add("open");
-      return;
-    }
+    if (!check.is_local && !check.authorized) { document.getElementById("pinOverlay").classList.add("open"); return; }
     await connectApp();
   }
   init();
 
-  // Clear any older cached service worker/PWA shell so mobile loads live changes immediately
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.getRegistrations()
-      .then((regs) => regs.forEach((r) => r.unregister()))
-      .catch(() => {});
+    navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
   }
   if ("caches" in window) {
     caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});

@@ -68,6 +68,10 @@ class Settings:
     whatsapp_auto_send: bool = True
     whatsapp_load_wait: float = 2.5
     phone_link_auto_dial: bool = True
+    demo_mode: bool = False
+    security_watch_enabled: bool = True
+    battery_alert_threshold: int = 20
+    accent_color: str = "emerald"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -100,6 +104,10 @@ class Settings:
             whatsapp_auto_send=_as_bool(os.getenv("WHATSAPP_AUTO_SEND"), True),
             whatsapp_load_wait=_as_float(os.getenv("WHATSAPP_LOAD_WAIT"), 2.5),
             phone_link_auto_dial=_as_bool(os.getenv("PHONE_LINK_AUTO_DIAL"), True),
+            demo_mode=_as_bool(os.getenv("DEMO_MODE"), False),
+            security_watch_enabled=_as_bool(os.getenv("SECURITY_WATCH_ENABLED"), True),
+            battery_alert_threshold=_as_int(os.getenv("BATTERY_ALERT_THRESHOLD"), 20),
+            accent_color=os.getenv("ACCENT_COLOR", "emerald").strip().lower() or "emerald",
         )
 
     def save_key(self, env_key: str, value: str) -> None:

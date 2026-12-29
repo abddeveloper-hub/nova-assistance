@@ -668,6 +668,52 @@ def _build_gemini_tools():
                 required=["action"],
             ),
         ),
+        types.FunctionDeclaration(
+            name="gmail_action",
+            description=(
+                "Open and manage Gmail inside the user's signed-in Chrome/Edge browser: "
+                "open/inbox, unread/important (opens & reads visible subjects), search, compose/draft/send, or reply/send_reply."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "action": types.Schema(type=types.Type.STRING, description="open, unread, important, search, compose, send, reply, send_reply."),
+                    "query": types.Schema(type=types.Type.STRING, description="Search query or quick message body."),
+                    "to": types.Schema(type=types.Type.STRING, description="Recipient email address."),
+                    "subject": types.Schema(type=types.Type.STRING, description="Email subject."),
+                    "body": types.Schema(type=types.Type.STRING, description="Email body text."),
+                },
+                required=["action"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="speed_test",
+            description="Run a live internet ping and download speed test (returns Mbps and latency ms).",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="optimize_laptop",
+            description="Speed up laptop by cleaning safe temp files, checking top RAM usage, and optionally closing heavy non-essential memory hogs.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "clean_temp": types.Schema(type=types.Type.BOOLEAN),
+                    "kill_hogs": types.Schema(type=types.Type.BOOLEAN, description="Set true only if user wants heavy non-essential apps closed."),
+                },
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="quick_toggle",
+            description="Toggle Windows quick settings: dnd (do not disturb), bluetooth, night_light, hotspot, wifi, or dark_mode.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "setting": types.Schema(type=types.Type.STRING, description="dnd, bluetooth, night_light, hotspot, wifi, or dark_mode."),
+                    "state": types.Schema(type=types.Type.STRING, description="toggle, on, off, dark, or light."),
+                },
+                required=["setting"],
+            ),
+        ),
     ]
     return types.Tool(function_declarations=decls)
 
@@ -852,7 +898,10 @@ class AssistantBrain:
             "Never refuse a WhatsApp request because a name isn't saved; directly call send_whatsapp_message, "
             "make_whatsapp_call, or open_whatsapp_chat with the contact or group name the user said. "
             "If the user says 'text X ...' or 'message X ...', use send_whatsapp_message. "
-            "If the user says 'call X' without saying WhatsApp, use make_phone_call."
+            "If the user says 'call X' without saying WhatsApp, use make_phone_call. "
+            "For Gmail/emails (inbox, unread, search emails, compose/reply), use gmail_action (opens signed-in Gmail directly). "
+            "For laptop lag/cleanup use optimize_laptop; for internet speed use speed_test; for Do Not Disturb/Bluetooth/Night Light/Hotspot/Dark Mode use quick_toggle."
+            + (" DEMO MODE IS ON: Private tools (WhatsApp, calls, Gmail, delete, clipboard, power) are restricted." if getattr(self.settings, "demo_mode", False) else "")
         )
 
     def respond(self, user_text: str) -> BrainReply:
@@ -905,6 +954,11 @@ class AssistantBrain:
             )
 
     def _queue_or_execute(self, name: str, args: dict) -> Tuple[Optional[PendingAction], Optional[dict]]:
+        if getattr(self.settings, "demo_mode", False) and name in self.executor.DEMO_BLOCKED_TOOLS:
+            return None, {
+                "ok": False,
+                "error": f"Blocked in Demo Mode ({name} is disabled while showing {self.settings.assistant_name} to guests).",
+            }
         if name in RISKY_ACTIONS and not self.settings.auto_confirm_risky_actions:
             prompt = self.executor.describe_risky_action(name, args)
             pending = PendingAction(tool_name=name, args=args, prompt=prompt)
@@ -963,6 +1017,20 @@ class AssistantBrain:
             return self._fast("window_control", {"action": "desktop"}, user_text=text)
         if low in {"mute", "mute audio", "mute volume"}:
             return self._fast("control_volume", {"action": "mute"}, user_text=text)
+        if low in {"speed test", "internet speed", "test internet", "check internet speed", "wifi speed"}:
+            return self._fast("speed_test", user_text=text)
+        if low in {"speed up laptop", "optimize laptop", "clean temp files", "clean temp", "laptop is slow", "fix lag"}:
+            return self._fast("optimize_laptop", {"clean_temp": True, "kill_hogs": "kill" in low or "close" in low}, user_text=text)
+        if low in {"open gmail", "gmail", "check email", "open inbox", "check gmail"}:
+            return self._fast("gmail_action", {"action": "open"}, user_text=text)
+        if low in {"unread emails", "check unread emails", "unread gmail", "important emails", "any important emails"}:
+            return self._fast("gmail_action", {"action": "unread"}, user_text=text)
+        m = re.match(r"^(?:search|find)\s+(?:gmail|emails?)\s+(?:for\s+)?(.+)$", text, re.IGNORECASE)
+        if m:
+            return self._fast("gmail_action", {"action": "search", "query": m.group(1).strip()}, user_text=text)
+        m = re.match(r"^(?:toggle|turn\s+on|turn\s+off|enable|disable|switch)\s+(do\s+not\s+disturb|dnd|bluetooth|night\s*light|hotspot|mobile\s+hotspot|dark\s*mode|light\s*mode)$", low)
+        if m:
+            return self._fast("quick_toggle", {"setting": m.group(1).strip()}, user_text=text)
         if low in {"unmute", "unmute audio", "unmute volume"}:
             return self._fast("control_volume", {"action": "unmute"}, user_text=text)
         if low in {"volume up", "louder"}:
@@ -1210,6 +1278,7 @@ class AssistantBrain:
             "make_phone_call", "control_volume", "set_brightness", "media_control",
             "set_timer", "add_note", "add_reminder", "take_screenshot", "open_windows_setting",
             "type_text", "press_shortcut", "add_contact", "click_ui_element", "type_into_field",
+            "speed_test", "optimize_laptop", "quick_toggle",
         }
 
         final_text = ""
@@ -1238,7 +1307,7 @@ class AssistantBrain:
                     all_succeeded = False
                 if fn_name in direct_reply_tools and ok_res and result.get("message"):
                     direct_msgs.append(str(result["message"]))
-                elif fn_name == "whatsapp_action" and ok_res and result.get("message") and not result.get("items") and not result.get("messages"):
+                elif fn_name in ("whatsapp_action", "gmail_action") and ok_res and result.get("message") and not result.get("items") and not result.get("messages"):
                     direct_msgs.append(str(result["message"]))
                 else:
                     all_direct = False

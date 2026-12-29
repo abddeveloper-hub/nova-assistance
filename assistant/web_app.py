@@ -211,6 +211,12 @@ class NovaWebApp:
         self._voice_gen = 0
         self._server = None
         self._laptop_active = bool(self.settings.wake_word_enabled)
+        self.alerts: List[dict] = []
+        self._alert_seq = 0
+        self._failed_pin_count = 0
+        self._last_plugged: Optional[bool] = None
+        self._low_bat_alerted = False
+        self._monitor_started = False
 
         self.tunnel = TunnelManager(
             port=self._port,
@@ -240,6 +246,52 @@ class NovaWebApp:
         self._register_hotkey()
         if self.settings.wake_word_enabled:
             self.voice.start_wake_listener()
+        self._start_security_battery_monitor()
+
+    def _add_alert(self, level: str, title: str, message: str) -> dict:
+        self._alert_seq += 1
+        entry = {
+            "id": self._alert_seq,
+            "level": level,
+            "title": title,
+            "message": message,
+            "ts": time.strftime("%I:%M %p"),
+        }
+        self.alerts.append(entry)
+        if len(self.alerts) > 20:
+            self.alerts = self.alerts[-20:]
+        self.hub.publish({"type": "alert", "alert": entry})
+        return entry
+
+    def _start_security_battery_monitor(self) -> None:
+        if self._monitor_started:
+            return
+        self._monitor_started = True
+
+        def _loop() -> None:
+            import psutil
+
+            while not self._stop_event.is_set():
+                try:
+                    if getattr(self.settings, "security_watch_enabled", True):
+                        bat = psutil.sensors_battery()
+                        if bat is not None:
+                            plugged = bool(bat.power_plugged)
+                            pct = int(round(bat.percent))
+                            thresh = int(getattr(self.settings, "battery_alert_threshold", 20) or 20)
+                            if self._last_plugged is True and not plugged:
+                                self._add_alert("warn", "Power Watch", f"Laptop charger unplugged ({pct}% battery).")
+                            self._last_plugged = plugged
+                            if not plugged and pct <= thresh and not self._low_bat_alerted:
+                                self._low_bat_alerted = True
+                                self._add_alert("warn", "Low Battery", f"Laptop battery dropped to {pct}% — plug in charger.")
+                            elif plugged or pct > thresh + 5:
+                                self._low_bat_alerted = False
+                except Exception:
+                    pass
+                self._stop_event.wait(12.0)
+
+        threading.Thread(target=_loop, daemon=True).start()
 
     def _add_welcome(self) -> None:
         if self.brain.is_gemini_ready:
@@ -282,6 +334,10 @@ class NovaWebApp:
             "voice_enrolled": self.voiceprint.is_enrolled,
             "wake_words": self.settings.wake_words,
             "hotkey": self.settings.hotkey,
+            "demo_mode": bool(getattr(self.settings, "demo_mode", False)),
+            "security_watch_enabled": bool(getattr(self.settings, "security_watch_enabled", True)),
+            "battery_alert_threshold": int(getattr(self.settings, "battery_alert_threshold", 20)),
+            "accent_color": getattr(self.settings, "accent_color", "emerald") or "emerald",
         }
 
     def _push_message(self, role: str, text: str) -> dict:
@@ -485,7 +541,19 @@ class NovaWebApp:
                 if not provided:
                     qs = urllib.parse.parse_qs(self._parsed().query)
                     provided = (qs.get("pin", [""])[0]).strip()
-                return bool(provided) and hmac.compare_digest(provided, expected)
+                ok = bool(provided) and hmac.compare_digest(provided, expected)
+                if ok:
+                    app._failed_pin_count = 0
+                elif provided:
+                    app._failed_pin_count += 1
+                    if getattr(app.settings, "security_watch_enabled", True) and app._failed_pin_count >= 2:
+                        app._add_alert(
+                            "warn",
+                            "Security Watch",
+                            f"Failed mobile PIN attempt #{app._failed_pin_count} from {self.client_address[0]}.",
+                        )
+                        threading.Thread(target=ActionExecutor.capture_security_snapshot, daemon=True).start()
+                return ok
 
             def do_GET(self) -> None:
                 parsed = self._parsed()
@@ -616,8 +684,24 @@ class NovaWebApp:
                             "ram": round(psutil.virtual_memory().percent),
                             "battery": round(bat.percent) if bat else None,
                             "charging": bool(bat.power_plugged) if bat else False,
+                            "alerts": app.alerts[-5:],
+                            "demo_mode": bool(getattr(app.settings, "demo_mode", False)),
                         }
                     )
+                    return
+
+                if route == "/api/alerts":
+                    self._send_json({"ok": True, "alerts": app.alerts})
+                    return
+
+                if route == "/api/clipboard":
+                    if getattr(app.settings, "demo_mode", False):
+                        self._send_json({"ok": False, "text": "", "error": "Clipboard sync is disabled in Demo Mode."})
+                        return
+                    import pyperclip
+
+                    txt = pyperclip.paste() or ""
+                    self._send_json({"ok": True, "text": txt})
                     return
 
                 if route == "/api/settings":
@@ -643,6 +727,10 @@ class NovaWebApp:
                             "voice_samples": app.voiceprint.samples_count,
                             "remote_enabled": s.remote_enabled,
                             "remote_pin": s.remote_pin,
+                            "demo_mode": bool(getattr(s, "demo_mode", False)),
+                            "security_watch_enabled": bool(getattr(s, "security_watch_enabled", True)),
+                            "battery_alert_threshold": int(getattr(s, "battery_alert_threshold", 20)),
+                            "accent_color": getattr(s, "accent_color", "emerald") or "emerald",
                             "lan_url": f"http://{app._lan_ip}:{app._port}",
                             "tunnel_url": app.tunnel.url,
                         }
@@ -826,6 +914,54 @@ class NovaWebApp:
                     self._send_json({"ok": True})
                     return
 
+                if self.path == "/api/clipboard":
+                    if getattr(app.settings, "demo_mode", False):
+                        self._send_json({"ok": False, "error": "Clipboard sync is disabled in Demo Mode."})
+                        return
+                    import pyperclip
+
+                    txt = str(data.get("text", ""))
+                    pyperclip.copy(txt)
+                    pasted = False
+                    if data.get("paste") and txt:
+                        import pyautogui
+
+                        pyautogui.FAILSAFE = False
+                        pyautogui.hotkey("ctrl", "v")
+                        pasted = True
+                    self._send_json({"ok": True, "pasted": pasted, "message": "Pasted to laptop." if pasted else "Synced to laptop clipboard."})
+                    return
+
+                if self.path == "/api/speedup":
+                    res = app.executor.execute("optimize_laptop", {"clean_temp": True, "kill_hogs": bool(data.get("kill_hogs", False))})
+                    self._send_json(res)
+                    return
+
+                if self.path == "/api/speedtest":
+                    res = app.executor.execute("speed_test", {})
+                    self._send_json(res)
+                    return
+
+                if self.path == "/api/quick_toggle":
+                    res = app.executor.execute("quick_toggle", {"setting": str(data.get("setting", ""))})
+                    self._send_json(res)
+                    return
+
+                if self.path == "/api/alerts/clear":
+                    app.alerts.clear()
+                    self._send_json({"ok": True})
+                    return
+
+                if self.path == "/api/demo_mode":
+                    enabled = bool(data.get("enabled", False))
+                    app.settings.save_key("DEMO_MODE", "true" if enabled else "false")
+                    app.settings = Settings.load()
+                    app.brain.reload_settings(app.settings)
+                    header = app._header_state()
+                    app.hub.publish({"type": "header", "data": header})
+                    self._send_json(header)
+                    return
+
                 if self.path == "/api/settings":
                     for key in (
                         "GEMINI_API_KEY",
@@ -845,6 +981,10 @@ class NovaWebApp:
                         "VOICE_LOCK_ENABLED",
                         "REMOTE_ENABLED",
                         "REMOTE_PIN",
+                        "DEMO_MODE",
+                        "SECURITY_WATCH_ENABLED",
+                        "BATTERY_ALERT_THRESHOLD",
+                        "ACCENT_COLOR",
                     ):
                         if key in data and str(data[key]) != "":
                             app.settings.save_key(key, str(data[key]))

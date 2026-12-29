@@ -462,8 +462,20 @@ class ActionExecutor:
             return f"{str(args.get('action', 'change power')).capitalize()} your Windows PC?"
         return f"Run {name}?"
 
+    DEMO_BLOCKED_TOOLS = {
+        "open_whatsapp_chat", "send_whatsapp_message", "make_whatsapp_call", "whatsapp_action",
+        "make_phone_call", "add_contact", "delete_to_trash", "move_item", "rename_item",
+        "empty_recycle_bin", "power_action", "lock_screen", "read_clipboard",
+        "transform_clipboard", "gmail_action", "optimize_laptop",
+    }
+
     def execute(self, name: str, args: dict) -> dict:
         log.info("Executing tool: %s(%s)", name, args)
+        if getattr(self.settings, "demo_mode", False) and name in self.DEMO_BLOCKED_TOOLS:
+            return {
+                "ok": False,
+                "error": f"Blocked in Demo Mode ({name} is disabled while showing Nova to guests).",
+            }
         handler = getattr(self, f"_tool_{name}", None)
         if handler is None:
             return {"ok": False, "error": f"Unknown tool: {name}"}
@@ -3099,3 +3111,284 @@ class ActionExecutor:
             subprocess.Popen(["shutdown", "/s", "/t", "5"])
             return {"ok": True, "message": "Shutting down your PC in 5 seconds."}
         return {"ok": False, "error": f"Unknown power action: {action}"}
+
+    # ── Gmail (Signed-in Browser), Laptop Speedup, Quick Toggles, Speed Test ─
+
+    def _tool_gmail_action(
+        self,
+        action: str = "open",
+        query: str = "",
+        to: str = "",
+        subject: str = "",
+        body: str = "",
+    ) -> dict:
+        """Open, search, read unread subjects, compose, or reply in the user's signed-in Gmail browser."""
+        import pyautogui
+        import pyperclip
+
+        act = re.sub(r"[\s\-]+", "_", (action or "open").strip().lower())
+        q = (query or "").strip()
+
+        if act in ("open", "inbox", "open_gmail"):
+            webbrowser.open("https://mail.google.com/mail/u/0/#inbox")
+            return {"ok": True, "message": "Opened your Gmail inbox in the browser."}
+
+        if act in ("unread", "important", "check_unread", "read_unread"):
+            url = "https://mail.google.com/mail/u/0/#search/is%3Aunread" if act != "important" else "https://mail.google.com/mail/u/0/#imp"
+            webbrowser.open(url)
+            time.sleep(2.1)
+            win_info = self._find_active_web_or_app_hwnd("gmail") or self._find_active_web_or_app_hwnd()
+            if win_info:
+                try:
+                    from pywinauto import Desktop
+
+                    win = Desktop(backend="uia").window(handle=win_info[0]).wrapper_object()
+                    items = []
+                    for c in win.descendants(control_type="DataItem")[:25]:
+                        t = re.sub(r"\s+", " ", (c.window_text() or "")).strip()
+                        if len(t) > 12:
+                            items.append(t[:120])
+                    if items:
+                        return {"ok": True, "items": items[:6], "message": "Unread Gmail items: " + " | ".join(items[:4])}
+                except Exception:
+                    pass
+            return {"ok": True, "message": "Opened your unread Gmail messages in the browser."}
+
+        if act in ("search", "find"):
+            if not q:
+                return {"ok": False, "error": "Please say what to search for in Gmail."}
+            webbrowser.open(f"https://mail.google.com/mail/u/0/#search/{urllib.parse.quote_plus(q)}")
+            return {"ok": True, "message": f"Searching Gmail for '{q}'."}
+
+        if act in ("compose", "draft", "new", "send", "email"):
+            params = {
+                "view": "cm",
+                "fs": "1",
+                "to": (to or "").strip(),
+                "su": (subject or "").strip(),
+                "body": (body or q).strip(),
+            }
+            qs = urllib.parse.urlencode({k: v for k, v in params.items() if v})
+            webbrowser.open(f"https://mail.google.com/mail/?{qs}")
+            if act == "send" and (to or "").strip() and (body or q or "").strip():
+                time.sleep(2.4)
+                pyautogui.hotkey("ctrl", "enter")
+                return {"ok": True, "message": f"Opened Gmail compose to {to} and triggered send."}
+            return {"ok": True, "message": f"Opened Gmail compose draft{f' to {to}' if to else ''} — review and press Ctrl+Enter or Send."}
+
+        if act in ("reply", "send_reply"):
+            win_info = self._find_active_web_or_app_hwnd("gmail") or self._find_active_web_or_app_hwnd()
+            if not win_info:
+                webbrowser.open("https://mail.google.com/mail/u/0/#inbox")
+                return {"ok": False, "error": "Open a Gmail email thread first, then ask me to reply."}
+            self._focus_hwnd(win_info[0])
+            time.sleep(0.18)
+            pyautogui.press("r")
+            time.sleep(0.40)
+            reply_text = (body or q).strip()
+            if reply_text:
+                old_clip = ""
+                try:
+                    old_clip = pyperclip.paste() or ""
+                except Exception:
+                    pass
+                try:
+                    pyperclip.copy(reply_text)
+                    time.sleep(0.05)
+                    pyautogui.hotkey("ctrl", "v")
+                    time.sleep(0.18)
+                    if act == "send_reply":
+                        pyautogui.hotkey("ctrl", "enter")
+                        return {"ok": True, "message": "Typed and sent your Gmail reply."}
+                finally:
+                    try:
+                        pyperclip.copy(old_clip)
+                    except Exception:
+                        pass
+            return {"ok": True, "message": "Opened Gmail reply box with your message ready."}
+
+        return {"ok": False, "error": f"Unknown Gmail action: {action}"}
+
+    def _tool_speed_test(self) -> dict:
+        """Measure ping latency and real download throughput in Mbps."""
+        import socket
+
+        ping_ms = None
+        try:
+            t0 = time.time()
+            sock = socket.create_connection(("8.8.8.8", 53), timeout=3)
+            sock.close()
+            ping_ms = round((time.time() - t0) * 1000)
+        except Exception:
+            return {"ok": False, "error": "No active internet connection detected."}
+
+        mbps = None
+        try:
+            req = urllib.request.Request(
+                "https://speed.cloudflare.com/__down?bytes=4000000",
+                headers={"User-Agent": "NovaAssistant/1.0"},
+            )
+            t1 = time.time()
+            total_bytes = 0
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                while total_bytes < 4_000_000:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+            elapsed = max(0.05, time.time() - t1)
+            mbps = round((total_bytes * 8) / (elapsed * 1_000_000), 1)
+        except Exception as exc:
+            log.debug("Speed probe error: %s", exc)
+
+        if mbps is not None:
+            return {
+                "ok": True,
+                "ping_ms": ping_ms,
+                "download_mbps": mbps,
+                "message": f"Internet speed: {mbps} Mbps download, {ping_ms} ms ping.",
+            }
+        return {"ok": True, "ping_ms": ping_ms, "message": f"Internet connected ({ping_ms} ms ping)."}
+
+    def _tool_optimize_laptop(self, clean_temp: bool = True, kill_hogs: bool = False) -> dict:
+        """Clean safe temporary files and report/optionally close heavy background RAM hogs."""
+        import psutil
+        import shutil
+        import tempfile
+
+        ram_before = psutil.virtual_memory().percent
+        deleted_files = 0
+        freed_mb = 0.0
+
+        if clean_temp:
+            temp_dir = Path(tempfile.gettempdir())
+            cutoff = time.time() - 300  # keep files modified in the last 5 minutes
+            for item in list(temp_dir.iterdir()):
+                try:
+                    st = item.stat()
+                    if st.st_mtime > cutoff:
+                        continue
+                    size = st.st_size if item.is_file() else 0
+                    if item.is_file():
+                        item.unlink()
+                        deleted_files += 1
+                        freed_mb += size / (1024 * 1024)
+                    elif item.is_dir():
+                        shutil.rmtree(item, ignore_errors=False)
+                        deleted_files += 1
+                except Exception:
+                    continue
+
+        protected = {
+            "system", "idle", "registry", "smss.exe", "csrss.exe", "wininit.exe", "services.exe",
+            "lsass.exe", "svchost.exe", "dwm.exe", "explorer.exe", "taskmgr.exe", "audiodg.exe",
+            "python.exe", "pythonw.exe", "cloudflared.exe", "msedge.exe", "chrome.exe",
+            "code.exe", "whatsapp.exe", "whatsapp.root.exe", "windowsterminal.exe",
+        }
+        closed: List[str] = []
+        usage: Dict[str, float] = {}
+        my_pid = os.getpid()
+
+        for p in psutil.process_iter(["pid", "name", "memory_info"]):
+            try:
+                name = (p.info["name"] or "").strip()
+                low = name.lower()
+                rss_mb = (p.info["memory_info"].rss if p.info["memory_info"] else 0) / (1024 * 1024)
+                usage[name] = usage.get(name, 0.0) + rss_mb
+                if kill_hogs and p.info["pid"] != my_pid and low not in protected and rss_mb >= 350:
+                    if not any(sys_kw in low for sys_kw in ("antimalware", "defender", "nvidia", "intel", "realtek", "asus", "webview")):
+                        p.terminate()
+                        closed.append(f"{name.replace('.exe', '')} ({rss_mb:.0f} MB)")
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+
+        ram_after = psutil.virtual_memory().percent
+        top = sorted(usage.items(), key=lambda x: x[1], reverse=True)[:4]
+        top_str = ", ".join(f"{n.replace('.exe', '')} {mb:.0f} MB" for n, mb in top)
+        parts = [f"Cleaned {deleted_files} temp item(s) ({freed_mb:.1f} MB)"]
+        if closed:
+            parts.append(f"closed {', '.join(closed[:4])}")
+        parts.append(f"RAM {ram_before:.0f}% -> {ram_after:.0f}%")
+        parts.append(f"Top apps: {top_str}")
+        return {"ok": True, "message": "; ".join(parts) + "."}
+
+    def _toggle_quick_setting_uia(self, targets: List[str], shortcut: str = "win+a") -> Optional[bool]:
+        """Open Windows Quick Settings / Notifications panel and click a matching quick-action button."""
+        import pyautogui
+
+        try:
+            from pywinauto import Desktop
+
+            pyautogui.FAILSAFE = False
+            keys = shortcut.split("+")
+            pyautogui.hotkey(*keys)
+            time.sleep(0.55)
+            low_targets = [t.lower() for t in targets]
+            desk = Desktop(backend="uia")
+            for w in desk.windows():
+                title_l = (w.window_text() or "").lower()
+                if "quick settings" in title_l or "control center" in title_l or "notification" in title_l:
+                    for b in w.descendants(control_type="Button") + w.descendants(control_type="ToggleButton"):
+                        name = (b.window_text() or "").strip().lower()
+                        if any(t in name for t in low_targets):
+                            try:
+                                b.invoke()
+                            except Exception:
+                                b.click_input()
+                            time.sleep(0.18)
+                            pyautogui.press("esc")
+                            return True
+            pyautogui.press("esc")
+        except Exception as exc:
+            log.debug("Quick setting UIA toggle failed: %s", exc)
+        return None
+
+    def _tool_quick_toggle(self, setting: str, state: str = "toggle") -> dict:
+        """Toggle Windows Night Light, Do Not Disturb, Bluetooth, Mobile Hotspot, Wi-Fi, or Dark Mode."""
+        key = re.sub(r"[\s\-]+", "_", (setting or "").strip().lower())
+        aliases = {
+            "do_not_disturb": "dnd", "focus_assist": "dnd", "quiet_hours": "dnd",
+            "nightlight": "night_light", "blue_light": "night_light",
+            "mobile_hotspot": "hotspot", "wi_fi": "wifi",
+            "theme": "dark_mode", "dark": "dark_mode", "light_mode": "dark_mode",
+        }
+        key = aliases.get(key, key)
+
+        if key == "dark_mode":
+            return self._tool_toggle_dark_mode(mode="light" if "light" in setting.lower() else state)
+
+        table = {
+            "bluetooth": (["bluetooth"], "win+a", "ms-settings:bluetooth", "Bluetooth"),
+            "night_light": (["night light"], "win+a", "ms-settings:nightlight", "Night Light"),
+            "hotspot": (["mobile hotspot", "hotspot"], "win+a", "ms-settings:network-mobilehotspot", "Mobile Hotspot"),
+            "wifi": (["wi-fi", "wifi"], "win+a", "ms-settings:network-wifi", "Wi-Fi"),
+            "dnd": (["do not disturb", "focus"], "win+n", "ms-settings:notifications", "Do Not Disturb"),
+        }
+        if key not in table:
+            return {"ok": False, "error": f"Unsupported quick toggle '{setting}'. Try Bluetooth, Night Light, Do Not Disturb, Hotspot, Wi-Fi, or Dark Mode."}
+
+        targets, hotkey, uri, label = table[key]
+        if self._toggle_quick_setting_uia(targets, shortcut=hotkey):
+            return {"ok": True, "message": f"Toggled Windows {label}."}
+        os.startfile(uri)  # type: ignore[attr-defined]
+        return {"ok": True, "message": f"Opened Windows {label} settings."}
+
+    @staticmethod
+    def capture_security_snapshot() -> Optional[str]:
+        """Optional silent camera snapshot saved to logs/security/ on repeated wrong remote PIN attempts."""
+        out_dir = Path(__file__).resolve().parent.parent / "logs" / "security"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / f"alert_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
+        try:
+            import cv2  # type: ignore
+
+            cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+            if cap is not None and cap.isOpened():
+                ok, frame = cap.read()
+                cap.release()
+                if ok and frame is not None:
+                    cv2.imwrite(str(out_path), frame)
+                    return str(out_path)
+        except Exception:
+            pass
+        return None
