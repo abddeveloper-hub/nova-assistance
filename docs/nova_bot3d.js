@@ -59,9 +59,9 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
   const FOV = 32;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 40);
-  const BASE_CAM_Z = 3.55;
-  camera.position.set(0, 0.85, BASE_CAM_Z);
-  camera.lookAt(0, 0.81, 0);
+  const BASE_CAM_Z = 3.35;
+  camera.position.set(0, 0.93, BASE_CAM_Z);
+  camera.lookAt(0, 0.90, 0);
 
   function getHalfFrustumW() {
     const visH = 2 * BASE_CAM_Z * Math.tan((FOV * Math.PI) / 360);
@@ -157,50 +157,36 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     return geo;
   }
 
-  // ── Assemble Hierarchical Robot Rig ──────────────────────
+  // ── Assemble Floating Robot Rig (Zero Floor Pedestal) ────
   const root = new THREE.Group();
-  root.scale.setScalar(1.06); // slightly larger, crisp studio hero scale
+  root.scale.setScalar(1.08);
   scene.add(root);
 
-  const baseGroup = new THREE.Group();
-  root.add(baseGroup);
-
-  const pedBottom = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.64, 0.09, 48), pedestalMat);
-  pedBottom.position.y = 0.045;
-  baseGroup.add(pedBottom);
-
-  const pedDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.56, 0.055, 48), titaniumMat);
-  pedDeck.position.y = 0.11;
-  baseGroup.add(pedDeck);
-
-  const baseLedRing = new THREE.Mesh(new THREE.TorusGeometry(0.51, 0.014, 16, 64), cyanEmissiveMat.clone());
-  baseLedRing.rotation.x = Math.PI / 2;
-  baseLedRing.position.y = 0.135;
-  baseGroup.add(baseLedRing);
-
-  const hingeBracket = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.10, 24), jointMat);
-  hingeBracket.position.y = 0.17;
-  baseGroup.add(hingeBracket);
-
-  const hingePin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.24, 20), jointMat);
-  hingePin.rotation.z = Math.PI / 2;
-  hingePin.position.y = 0.22;
-  baseGroup.add(hingePin);
-
   const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 0.22, 0);
-  baseGroup.add(torsoPivot);
-
-  const spineStem = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.16, 24), jointMat);
-  spineStem.position.y = 0.08;
-  torsoPivot.add(spineStem);
+  torsoPivot.position.set(0, 0.56, 0);
+  root.add(torsoPivot);
 
   const torsoBody = new THREE.Group();
-  torsoBody.position.set(0, 0.36, 0);
+  torsoBody.position.set(0, 0, 0);
   torsoPivot.add(torsoBody);
 
   const torsoMesh = new THREE.Mesh(createRoundedBox(0.68, 0.52, 0.38, 0.11, 0.032), titaniumMat);
   torsoBody.add(torsoMesh);
+
+  // Sleek tapered underside anti-gravity hover nozzle + glowing cyan hover ring
+  const hoverCowl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.06, 32), pedestalMat);
+  hoverCowl.position.set(0, -0.275, 0);
+  torsoBody.add(hoverCowl);
+
+  const hoverLedRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.014, 14, 40), cyanEmissiveMat.clone());
+  hoverLedRing.rotation.x = Math.PI / 2;
+  hoverLedRing.position.set(0, -0.305, 0);
+  torsoBody.add(hoverLedRing);
+
+  const hoverCore = new THREE.Mesh(new THREE.CircleGeometry(0.08, 24), cyanEmissiveMat.clone());
+  hoverCore.rotation.x = Math.PI / 2;
+  hoverCore.position.set(0, -0.304, 0);
+  torsoBody.add(hoverCore);
 
   const chestWell = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.02, 36), pedestalMat);
   chestWell.rotation.x = Math.PI / 2;
@@ -1090,23 +1076,23 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     let eyeColorHex = 0x00e5ff, earPower = 0.85, visorExpr = "idle";
 
     if (isSleep) {
-      targetTorsoPitch = 0.22; targetHeadPitch = 0.45;
+      targetTorsoPitch = 0.18; targetHeadPitch = 0.42;
       targetHeadRoll = Math.sin(tPhase * 0.5) * 0.03;
-      floatY = Math.sin(tPhase) * 0.015;
+      floatY = -0.10 + Math.sin(tPhase) * 0.025;
       ledPower = 0.10 + (Math.sin(tPhase) * 0.5 + 0.5) * 0.10;
       earPower = 0.08; eyeScaleY = 0.07; visorExpr = "sleep";
     } else if (isWake) {
       const k = Math.min(1, wakeProgress * 1.35);
       const ease = 1 - Math.pow(1 - k, 3);
-      targetTorsoPitch = (1 - ease) * 0.22;
-      targetHeadPitch = (1 - ease) * 0.45 - Math.sin(ease * Math.PI) * 0.10;
+      targetTorsoPitch = (1 - ease) * 0.18;
+      targetHeadPitch = (1 - ease) * 0.42 - Math.sin(ease * Math.PI) * 0.10;
       targetHeadYaw = wakeProgress > 0.40 ? Math.sin(((wakeProgress - 0.40) / 0.60) * Math.PI * 2) * 0.30 : 0;
       ledPower = 0.20 + ease * 1.55; earPower = 0.25 + ease * 0.8;
       eyeScaleY = wakeProgress < 0.20 ? 0.07 : Math.min(1.16, (wakeProgress - 0.20) * 3.0);
-      floatY = Math.sin(ease * Math.PI) * 0.038;
+      floatY = -0.10 * (1 - ease) + Math.sin(ease * Math.PI) * 0.045;
       visorExpr = wakeProgress < 0.55 ? "yawn" : "smile";
     } else {
-      floatY = Math.sin(tPhase) * (isSpeak ? 0.026 : 0.018);
+      floatY = Math.sin(tPhase) * (isSpeak ? 0.048 : 0.038);
       const cursorActive = now - lastCursorTs < 3000;
       if (isThink) {
         targetHeadYaw = 0.24; targetHeadPitch = -0.15; targetHeadRoll = -0.10;
@@ -1265,7 +1251,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     }
 
     torsoPivot.rotation.x += (targetTorsoPitch - torsoPivot.rotation.x) * lerp(8.5);
-    torsoBody.position.y = 0.36 + floatY + shockJump;
+    torsoBody.position.y = floatY + shockJump;
 
     headPivot.rotation.y += (targetHeadYaw - headPivot.rotation.y) * lerp(8.0);
     headPivot.rotation.x += (targetHeadPitch - headPivot.rotation.x) * lerp(8.0);
@@ -1279,7 +1265,8 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       eyeScaleY = 0.08;
     }
 
-    baseLedRing.material.emissiveIntensity = ledPower * 0.85;
+    hoverLedRing.material.emissiveIntensity = isSleep ? 0.12 : ledPower * 0.95;
+    hoverCore.material.emissiveIntensity = isSleep ? 0.10 : ledPower * 1.1;
     chestRing.material.emissiveIntensity = ledPower;
     chestCore.material.emissiveIntensity = ledPower * 1.1;
     cyanGlowLight.intensity = isSleep ? 0.12 : 0.75 + (ledPower - 1.0) * 0.25;
