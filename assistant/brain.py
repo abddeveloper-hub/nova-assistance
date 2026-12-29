@@ -76,6 +76,28 @@ def _build_gemini_tools():
             ),
         ),
         types.FunctionDeclaration(
+            name="whatsapp_action",
+            description=(
+                "Control ALL WhatsApp Desktop features: open tabs (chats, calls, status, channels, communities, "
+                "archived, meta_ai, media, profile, new_chat), filter unread (unread), list chats or unread messages "
+                "(list_chats, list_unread), read recent messages inside a chat (read_chat with target), ask Meta AI "
+                "(ask_meta_ai with query), search inside a chat (search_messages with query and optional target), "
+                "attach/send a local file (attach with target and optional query file path), or start voice_message / scroll_up / scroll_down."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "action": types.Schema(
+                        type=types.Type.STRING,
+                        description="Action: chats, calls, status, channels, communities, archived, meta_ai, media, profile, new_chat, unread, list_chats, list_unread, read_chat, ask_meta_ai, search_messages, attach, voice_message, scroll_up, scroll_down.",
+                    ),
+                    "query": types.Schema(type=types.Type.STRING, description="Optional prompt for Meta AI, search text, or file path to attach."),
+                    "target": types.Schema(type=types.Type.STRING, description="Optional contact/group chat name when reading, searching, or attaching a file."),
+                },
+                required=["action"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="make_phone_call",
             description="Place a cellular phone call using Windows Microsoft Phone Link.",
             parameters=types.Schema(
@@ -815,6 +837,10 @@ class AssistantBrain:
             "'what is on my screen'/'explain this'/'read screen' -> analyze_screen. "
             "'new folder called X' -> create_folder; 'make a file X' -> create_file; 'create PowerPoint/presentation X' -> create_presentation (pass rich structured slides_text!); 'create Word doc X' -> create_word_doc; 'who is / latest / fact check' -> answer_web_question; 'clean downloads' -> organize_downloads. "
             "'ping X'/'msg X'/'whatsapp X' -> send_whatsapp_message; 'call X' -> make_phone_call. "
+            "WHATSAPP FULL CONTROL: send_whatsapp_message and make_whatsapp_call work for ANY contact or group on WhatsApp (even unsaved contacts/groups), not just contacts.json. "
+            "For 'send <msg> to <contact> on whatsapp' pass contact=<contact>, message=<msg>. "
+            "For unread messages, reading a chat, opening WhatsApp Status/Calls/Channels/Communities/Archived/Meta AI/New chat, "
+            "asking Meta AI, searching inside a chat, or attaching/sending files on WhatsApp, use whatsapp_action! "
             "'turn up/down/mute volume' -> control_volume; 'dim/brighten screen' -> set_brightness. "
             "Always use tools for WhatsApp messaging/calling, Phone Link calls, opening/closing apps, files, folders, "
             "YouTube, weather, notes, clipboard, typing, shortcuts, volume, brightness, media, timers, screenshots, and power. "
@@ -988,6 +1014,24 @@ class AssistantBrain:
         if m:
             return self._fast("click_on_page", {"target": m.group(1)}, user_text=text)
 
+        # Fast WhatsApp full-feature actions (tabs, unread, read chat, meta ai)
+        m = re.match(
+            r"^(?:open|show|go\s+to)\s+whatsapp\s+(chats?|calls?|call\s+history|status|updates|channels?|communities|archived|archive|meta\s*ai|media|profile|new\s+chat|unread)$",
+            low,
+        )
+        if m:
+            tok = re.sub(r"[\s\-]+", "_", m.group(1).strip())
+            tok = {"updates": "status", "call_history": "calls", "archive": "archived"}.get(tok, tok)
+            return self._fast("whatsapp_action", {"action": tok}, user_text=text)
+        if re.match(r"^(?:check|show|read|get)\s+(?:my\s+)?unread\s+(?:whatsapp\s+)?(?:messages|chats)$", low) or re.match(r"^(?:whatsapp\s+unread|unread\s+on\s+whatsapp)$", low):
+            return self._fast("whatsapp_action", {"action": "list_unread"}, user_text=text)
+        m = re.match(r"^(?:read|show|check)\s+(?:last\s+|recent\s+)?(?:whatsapp\s+)?messages\s+(?:from|in|with)\s+(.+?)(?:\s+on\s+whatsapp)?$", text, re.IGNORECASE)
+        if m:
+            return self._fast("whatsapp_action", {"action": "read_chat", "target": m.group(1).strip()}, user_text=text)
+        m = re.match(r"^ask\s+meta\s*ai\s+(?:on\s+whatsapp\s+)?(?:about\s+|to\s+)?(.+)$", text, re.IGNORECASE)
+        if m:
+            return self._fast("whatsapp_action", {"action": "ask_meta_ai", "query": m.group(1).strip()}, user_text=text)
+
         # Fast WhatsApp chat open (requires explicit 'whatsapp' or 'chat with' so 'open chat gpt' never hijacks!)
         m = re.match(r"^open\s+whatsapp\s+chat\s+(?:with\s+)?(.+)$", text, re.IGNORECASE)
         if m:
@@ -1003,6 +1047,9 @@ class AssistantBrain:
             return self._fast("open_whatsapp_chat", {"contact": m.group(1).strip()}, user_text=text)
 
         # Fast WhatsApp message send
+        m = re.match(r"^send\s+[\"']?(.+?)[\"']?\s+to\s+(.+?)\s+(?:on|via|in)\s+whatsapp$", text, re.IGNORECASE)
+        if m and m.group(1).strip().lower() not in {"a whatsapp", "whatsapp", "a message", "message"}:
+            return self._fast_or_confirm("send_whatsapp_message", {"contact": m.group(2).strip(), "message": m.group(1).strip()}, text)
         wa_pats = [
             r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp\s+message\s+to|whatsapp|text|message)\s+(.+?)\s+on\s+whatsapp(?:\s+(?:saying|that|:|-))?\s+(.+)$",
             r"^(?:send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to|whatsapp\s+message\s+to|whatsapp|text|message)\s+(.+?)\s+(?:saying|that|:|-)\s+(.+)$",
@@ -1191,6 +1238,8 @@ class AssistantBrain:
                     all_succeeded = False
                 if fn_name in direct_reply_tools and ok_res and result.get("message"):
                     direct_msgs.append(str(result["message"]))
+                elif fn_name == "whatsapp_action" and ok_res and result.get("message") and not result.get("items") and not result.get("messages"):
+                    direct_msgs.append(str(result["message"]))
                 else:
                     all_direct = False
                 response_parts.append(
@@ -1340,6 +1389,15 @@ class AssistantBrain:
         low = text.lower().strip()
 
         # Open specific WhatsApp chat ("open Rahul's chat on whatsapp" / "open Rahul on whatsapp")
+        m = re.match(
+            r"^(?:open|show)\s+whatsapp\s+(chats?|calls?|status|channels?|communities|archived|meta\s*ai|media|new\s+chat|unread)$",
+            low,
+        )
+        if m:
+            tok = re.sub(r"[\s\-]+", "_", m.group(1).strip())
+            res = self.executor.execute("whatsapp_action", {"action": tok})
+            return BrainReply(res.get("message") or res.get("error", "Done."), used_offline=True)
+
         m = re.match(r"^open\s+(.+?)(?:'s\s+chat)?\s+on\s+whatsapp$", text, re.IGNORECASE)
         if m:
             res = self.executor.execute("open_whatsapp_chat", {"contact": m.group(1).strip()})

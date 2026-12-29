@@ -514,32 +514,147 @@ class ActionExecutor:
         if not hwnd:
             return None
 
+        if user32.IsIconic(hwnd):
+            try:
+                os.startfile("whatsapp:")  # type: ignore[attr-defined]
+                time.sleep(0.65)
+            except Exception:
+                pass
         self._focus_hwnd(hwnd)
+        try:
+            from pywinauto import Desktop
+
+            Desktop(backend="uia").window(handle=hwnd).set_focus()
+        except Exception:
+            pass
         return hwnd
 
-    def _focus_whatsapp_message_box(self, hwnd: int) -> None:
-        """Click directly inside WhatsApp Desktop's bottom message composer so typing/Enter always works."""
+    def _get_whatsapp_doc(self, hwnd: Optional[int] = None):
+        """Return WhatsApp WebView2 RootWebArea Document quickly (~0.15s), avoiding WinUI duplicate tree hangs."""
+        try:
+            from pywinauto import Desktop
+
+            desk = Desktop(backend="uia")
+            win = desk.window(handle=hwnd).wrapper_object() if hwnd else None
+            if win is None:
+                for w in desk.windows():
+                    if "whatsapp" in (w.window_text() or "").lower():
+                        win = w
+                        break
+            if win is None:
+                return None
+
+            def _find_root_doc(elem, depth: int = 0):
+                if depth > 10:
+                    return None
+                try:
+                    if (
+                        elem.element_info.control_type == "Document"
+                        and getattr(elem.element_info, "automation_id", "") == "RootWebArea"
+                    ):
+                        return elem
+                    for child in elem.children():
+                        found = _find_root_doc(child, depth + 1)
+                        if found is not None:
+                            return found
+                except Exception:
+                    pass
+                return None
+
+            return _find_root_doc(win) or win
+        except Exception as exc:
+            log.debug("WhatsApp RootWebArea lookup failed: %s", exc)
+            return None
+
+    def _find_whatsapp_button(self, doc, titles: List[str], *, min_left: int = 0, min_top: int = 0, contains: bool = False):
+        """Find a visible WhatsApp UIA Button quickly (<0.1s) by exact or substring title."""
+        if doc is None:
+            return None
+        lows = [t.strip().lower() for t in titles if t.strip()]
+        try:
+            btns = doc.descendants(control_type="Button")
+        except Exception:
+            btns = []
+        # Exact pass first, then substring pass if allowed
+        for allow_sub in ([False, True] if contains else [False]):
+            for b in btns:
+                try:
+                    name = (b.window_text() or "").strip().lower()
+                    if not name:
+                        continue
+                    r = b.rectangle()
+                    if r.right <= r.left or r.bottom <= r.top:
+                        continue
+                    if r.left < min_left or r.top < min_top:
+                        continue
+                    matched = (name in lows) if not allow_sub else any(t in name for t in lows)
+                    if matched:
+                        return b, r
+                except Exception:
+                    continue
+        return None
+
+    def _click_rect_center(self, rect) -> None:
         import pyautogui
 
         pyautogui.FAILSAFE = False
+        pyautogui.click((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
+
+    def _get_whatsapp_composer(self, doc):
+        """Locate the active right-pane WhatsApp message composer Edit control cleanly."""
+        if doc is None:
+            return None
         try:
-            from ctypes import wintypes
+            dr = doc.rectangle()
+            doc_w = max(800, dr.right - dr.left)
+            doc_h = max(500, dr.bottom - dr.top)
+            for e in doc.descendants(control_type="Edit"):
+                try:
+                    aid = getattr(e.element_info, "automation_id", "") or ""
+                    r = e.rectangle()
+                    if r.right <= r.left or r.bottom <= r.top:
+                        continue
+                    # Left-hand chat search box has automation_id '_r_u_' and sits at top-left
+                    if aid == "_r_u_" or (r.left < dr.left + int(doc_w * 0.30) and r.top < dr.top + 260):
+                        continue
+                    if (r.left - dr.left) >= max(420, int(doc_w * 0.25)) and (r.top - dr.top) >= int(doc_h * 0.55):
+                        return e, r
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return None
 
-            rect = wintypes.RECT()
-            ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
-            w = rect.right - rect.left
-            h = rect.bottom - rect.top
-            if w > 300 and h > 250:
-                # Message box is reliably at the bottom of the right-hand chat pane
-                click_x = rect.left + int(w * 0.62)
-                click_y = rect.bottom - 38
-                pyautogui.click(click_x, click_y)
-                time.sleep(0.12)
+    def _focus_whatsapp_message_box(self, hwnd: int) -> bool:
+        """Click directly inside WhatsApp Desktop's DPI-accurate right-pane message composer."""
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        doc = self._get_whatsapp_doc(hwnd)
+        found = self._get_whatsapp_composer(doc)
+        if found is not None:
+            _, r = found
+            # Click slightly away from edge so rich-text WebView2 editor activates immediately
+            pyautogui.click(min(r.left + 80, (r.left + r.right) // 2), (r.top + r.bottom) // 2)
+            time.sleep(0.14)
+            return True
+
+        # Fallback using UIA Document rectangle (physical screen pixels, DPI-safe!)
+        try:
+            if doc is not None:
+                dr = doc.rectangle()
+                w = dr.right - dr.left
+                h = dr.bottom - dr.top
+                if w > 400 and h > 300:
+                    pyautogui.click(dr.left + int(w * 0.65), dr.bottom - 45)
+                    time.sleep(0.14)
+                    return True
         except Exception as exc:
-            log.debug("Message box click fallback error: %s", exc)
+            log.debug("Message box UIA rect fallback error: %s", exc)
+        return False
 
-    def _paste_and_send(self, message: str, auto_send: bool) -> None:
-        """Paste text safely (with real settle time so clipboard isn't raced) and press Enter."""
+    def _paste_and_send(self, message: str, auto_send: bool, hwnd: Optional[int] = None) -> bool:
+        """Paste text safely, press Enter, and click WhatsApp's Send button if Enter didn't dispatch it."""
         import pyautogui
         import pyperclip
 
@@ -550,31 +665,141 @@ class ActionExecutor:
         except Exception:
             pass
 
-        pyperclip.copy(message)
-        time.sleep(0.04)
-        pyautogui.hotkey("ctrl", "v")
-        time.sleep(0.15)
-        if auto_send:
-            pyautogui.press("enter")
-            time.sleep(0.12)
-        # Restore clipboard only AFTER WhatsApp has consumed Ctrl+V and Enter
         try:
-            pyperclip.copy(old_clip)
+            pyperclip.copy(message)
+            time.sleep(0.05)
+            pyautogui.hotkey("ctrl", "v")
+            time.sleep(0.20)
+            if auto_send:
+                pyautogui.press("enter")
+                time.sleep(0.22)
+                # Double-check WebView2 Send button in case Enter inserted a newline or lagged
+                doc = self._get_whatsapp_doc(hwnd)
+                if doc is not None:
+                    dr = doc.rectangle()
+                    send_btn = self._find_whatsapp_button(
+                        doc,
+                        ["send"],
+                        min_left=dr.right - 220,
+                        min_top=dr.bottom - 140,
+                        contains=False,
+                    )
+                    if send_btn is not None:
+                        self._click_rect_center(send_btn[1])
+                        time.sleep(0.18)
+            return True
+        finally:
+            try:
+                pyperclip.copy(old_clip)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _clean_whatsapp_row_text(raw: str) -> str:
+        s = re.sub(r"\s+", " ", (raw or "")).strip()
+        s = re.sub(r"^view status\s+", "", s, flags=re.IGNORECASE)
+        s = re.sub(r"^\d+\s+unread messages?\s+", "", s, flags=re.IGNORECASE)
+        s = re.sub(r"^pinned\s+", "", s, flags=re.IGNORECASE)
+        return s.strip()
+
+    @classmethod
+    def _score_whatsapp_match(cls, query: str, row_text: str, section: str = "chats") -> tuple[float, str]:
+        q = re.sub(r"\s+", " ", (query or "").strip().lower())
+        cleaned = cls._clean_whatsapp_row_text(row_text)
+        # Strip trailing timestamp/yesterday hints often appended by WhatsApp UIA DataItem titles
+        title = re.sub(
+            r"\s+(?:yesterday|today|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}:\d{2}\s*(?:am|pm)?)(?:\s+.*)?$",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        ).strip()
+        if not title:
+            title = cleaned
+        t_low = title.lower()
+        c_low = cleaned.lower()
+
+        if not q or not t_low:
+            return 0.0, title
+
+        q_digits = re.sub(r"\D", "", q)
+        c_digits = re.sub(r"\D", "", c_low)
+        if len(q_digits) >= 7 and q_digits in c_digits:
+            base = 0.96
+        elif q == t_low:
+            base = 1.0
+        elif t_low.startswith(q + " ") or t_low == q:
+            base = 0.95
+        elif re.search(rf"(?<!\w){re.escape(q)}(?!\w)", t_low):
+            base = 0.90
+        elif q in t_low:
+            base = 0.85
+        else:
+            q_tokens = [tok for tok in re.split(r"[^a-z0-9]+", q) if tok]
+            t_tokens = set(re.split(r"[^a-z0-9]+", t_low))
+            c_tokens = set(re.split(r"[^a-z0-9]+", c_low))
+            if q_tokens and all(tok in t_tokens for tok in q_tokens):
+                base = 0.86
+            elif q_tokens and all(any(tok in tt for tt in t_tokens) for tok in q_tokens):
+                base = 0.80
+            elif q_tokens and all(tok in c_tokens for tok in q_tokens):
+                base = 0.72
+            else:
+                ratio = difflib.SequenceMatcher(None, q, t_low).ratio()
+                ratio_c = difflib.SequenceMatcher(None, q, c_low[: max(len(q) + 8, 24)]).ratio()
+                base = max(ratio, ratio_c)
+
+        if section in ("chats", "contacts"):
+            base += 0.05
+        elif section == "messages":
+            base -= 0.30
+        return round(min(1.0, max(0.0, base)), 3), title
+
+    def _clear_whatsapp_search(self, doc, hwnd: Optional[int] = None) -> None:
+        """Clear WhatsApp's left-pane search input cleanly if active."""
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        dr = None
+        try:
+            dr = doc.rectangle()
         except Exception:
             pass
+        top_limit = (dr.top + 220) if dr else 240
+        if doc is not None:
+            end_btn = self._find_whatsapp_button(doc, ["end icon button", "cancel search", "clear search"])
+            if end_btn is not None and end_btn[1].top < top_limit:
+                self._click_rect_center(end_btn[1])
+                time.sleep(0.18)
+                return
 
-    def _open_whatsapp_contact_by_search(self, contact_name: str) -> Optional[int]:
-        """Open ANY contact inside WhatsApp Desktop using fast Ctrl+F keyboard search.
+    def _get_active_whatsapp_chat_name(self, doc) -> str:
+        """Read the currently open chat/group title from WhatsApp's right-pane top header."""
+        if doc is None:
+            return ""
+        try:
+            dr = doc.rectangle()
+            for b in doc.descendants(control_type="Button"):
+                r = b.rectangle()
+                if r.left < dr.left + 520 or r.top > dr.top + 145:
+                    continue
+                txt = re.sub(r"\s+", " ", (b.window_text() or "")).strip()
+                if txt.lower().startswith("contact info "):
+                    return txt[len("contact info ") :].strip()
+                if txt.lower().startswith("group info "):
+                    return txt[len("group info ") :].strip()
+        except Exception:
+            pass
+        return ""
 
-        Avoids slow pywinauto descendants() scans which can freeze for 15-30s on WhatsApp WebView2.
-        """
+    def _open_whatsapp_contact_by_search(self, contact_name: str) -> tuple[Optional[int], str, float]:
+        """Search WhatsApp Desktop and accurately open + verify the best matching contact/group chat."""
         import pyautogui
         import pyperclip
 
         pyautogui.FAILSAFE = False
         hwnd = self._ensure_whatsapp_focused()
         if not hwnd:
-            return None
+            return None, "", 0.0
 
         old_clip = ""
         try:
@@ -583,24 +808,156 @@ class ActionExecutor:
             pass
 
         try:
-            pyautogui.press("esc")
-            time.sleep(0.08)
+            user32 = ctypes.windll.user32
+            try:
+                from pywinauto import Desktop
+
+                if user32.GetForegroundWindow() != hwnd:
+                    Desktop(backend="uia").window(handle=hwnd).set_focus()
+                    time.sleep(0.24)
+            except Exception:
+                pass
+
+            doc0 = self._get_whatsapp_doc(hwnd)
+            prev_active = self._get_active_whatsapp_chat_name(doc0) if doc0 is not None else ""
+            if doc0 is not None:
+                self._clear_whatsapp_search(doc0, hwnd)
+
+            # Ctrl+F reliably focuses WhatsApp's search Edit; verify text landed in _r_u_
             pyautogui.hotkey("ctrl", "f")
             time.sleep(0.18)
             pyautogui.hotkey("ctrl", "a")
             pyautogui.press("backspace")
             pyperclip.copy(contact_name.strip())
-            time.sleep(0.04)
+            time.sleep(0.05)
             pyautogui.hotkey("ctrl", "v")
-            time.sleep(0.55)
+            time.sleep(0.85)
+
+            doc = self._get_whatsapp_doc(hwnd)
+            if doc is not None:
+                try:
+                    dr0 = doc.rectangle()
+                    for e in doc.descendants(control_type="Edit"):
+                        aid = getattr(e.element_info, "automation_id", "") or ""
+                        er = e.rectangle()
+                        if aid == "_r_u_" or (er.left < dr0.left + 520 and er.top < dr0.top + 240 and er.right > er.left):
+                            cur_q = (e.window_text() or "").strip().lower()
+                            if cur_q != contact_name.strip().lower():
+                                self._click_rect_center(er)
+                                time.sleep(0.10)
+                                pyautogui.hotkey("ctrl", "a")
+                                pyautogui.press("backspace")
+                                pyperclip.copy(contact_name.strip())
+                                time.sleep(0.05)
+                                pyautogui.hotkey("ctrl", "v")
+                                time.sleep(0.80)
+                            break
+                except Exception:
+                    pass
+            if doc is not None:
+                dr = doc.rectangle()
+                dgs = []
+                try:
+                    dgs = doc.descendants(control_type="DataGrid")
+                except Exception:
+                    pass
+                if dgs:
+                    section_headers = {"chats", "contacts", "groups in common", "other contacts", "messages", "channels"}
+                    current_section = "chats"
+                    selectable_idx = 0
+                    prev_bottom = dr.top + 240
+                    best = None  # (score, title, ir, click_y, row_idx)
+
+                    for item in dgs[0].children()[:35]:
+                        try:
+                            if item.element_info.control_type != "DataItem":
+                                continue
+                            ir = item.rectangle()
+                            w = ir.right - ir.left
+                            h = ir.bottom - ir.top
+                            if w < 180 or h < 20:
+                                continue
+                            txt = (item.window_text() or "").strip()
+                            if not txt:
+                                continue
+                            in_view = dr.top + 200 <= ir.top < dr.bottom - 20
+                            row_y = ((ir.top + ir.bottom) // 2) if in_view else (prev_bottom + max(30, min(60, h // 2)))
+                            prev_bottom = ir.bottom if in_view else (prev_bottom + max(56, min(100, h)))
+
+                            low = txt.lower()
+                            if low in section_headers:
+                                current_section = "groups" if "group" in low else ("messages" if "message" in low else low)
+                                continue
+                            selectable_idx += 1
+                            score, title = self._score_whatsapp_match(contact_name, txt, section=current_section)
+                            if best is None or score > best[0]:
+                                best = (score, title, ir, row_y, selectable_idx)
+                        except Exception:
+                            continue
+
+                    if best is not None and best[0] >= 0.42:
+                        score, matched_title, ir, row_y, row_idx = best
+                        if dr.top + 200 <= row_y < dr.bottom - 20:
+                            click_x = min(ir.right - 30, max(ir.left + 40, dr.left + 240))
+                            pyautogui.click(click_x, row_y)
+                        else:
+                            for _ in range(max(1, min(row_idx, 8))):
+                                pyautogui.press("down")
+                                time.sleep(0.06)
+                            pyautogui.press("enter")
+
+                        # Wait briefly for right-pane Contact info header to switch away from prev_active
+                        active_title = ""
+                        deadline = time.time() + 1.15
+                        while time.time() < deadline:
+                            time.sleep(0.18)
+                            doc2 = self._get_whatsapp_doc(hwnd)
+                            cur_title = self._get_active_whatsapp_chat_name(doc2)
+                            if cur_title:
+                                active_title = cur_title
+                                cur_sc, _ = self._score_whatsapp_match(contact_name, cur_title, section="chats")
+                                if cur_title != prev_active or cur_sc >= 0.65:
+                                    break
+                        if active_title:
+                            verified_score, _ = self._score_whatsapp_match(contact_name, active_title, section="chats")
+                            if verified_score < 0.55 and score >= 0.65:
+                                # Retry once cleanly if WebView2 dropped the first click while waking/animating
+                                try:
+                                    from pywinauto import Desktop
+
+                                    Desktop(backend="uia").window(handle=hwnd).set_focus()
+                                    time.sleep(0.18)
+                                except Exception:
+                                    pass
+                                pyautogui.hotkey("ctrl", "f")
+                                time.sleep(0.15)
+                                for _ in range(max(1, min(row_idx, 8))):
+                                    pyautogui.press("down")
+                                    time.sleep(0.06)
+                                pyautogui.press("enter")
+                                time.sleep(0.45)
+                                doc3 = self._get_whatsapp_doc(hwnd)
+                                retry_title = self._get_active_whatsapp_chat_name(doc3)
+                                if retry_title:
+                                    active_title = retry_title
+                                    verified_score, _ = self._score_whatsapp_match(contact_name, active_title, section="chats")
+                            return hwnd, active_title, verified_score
+                        return hwnd, matched_title, score
+
+            # Fallback keyboard selection if UIA DataGrid had no match
             pyautogui.press("down")
             time.sleep(0.08)
             pyautogui.press("enter")
-            time.sleep(0.24)
-            return hwnd
+            time.sleep(0.40)
+            doc2 = self._get_whatsapp_doc(hwnd)
+            active_title = self._get_active_whatsapp_chat_name(doc2)
+            if active_title:
+                verified_score, _ = self._score_whatsapp_match(contact_name, active_title, section="chats")
+                return hwnd, active_title, verified_score
+            return hwnd, contact_name.strip(), 0.50
         except Exception as exc:
             log.warning("WhatsApp search automation failed: %s", exc)
-            return None
+            return None, "", 0.0
         finally:
             try:
                 pyperclip.copy(old_clip)
@@ -618,10 +975,10 @@ class ActionExecutor:
                 self._ensure_whatsapp_focused(timeout=2.5)
                 return {"ok": True, "message": f"Opened WhatsApp chat with {entry['name']}."}
 
-        hwnd = self._open_whatsapp_contact_by_search(contact)
-        if hwnd:
-            return {"ok": True, "message": f"Searched WhatsApp and opened the top chat for {contact}."}
-        return {"ok": False, "error": f"Could not open WhatsApp chat for {contact}."}
+        hwnd, matched_name, score = self._open_whatsapp_contact_by_search(contact)
+        if hwnd and score >= 0.42:
+            return {"ok": True, "message": f"Opened WhatsApp chat with {matched_name or contact}."}
+        return {"ok": False, "error": f"Could not find a WhatsApp chat for '{contact}'."}
 
     def _tool_send_whatsapp_message(self, contact: str, message: str) -> dict:
         import pyautogui
@@ -650,47 +1007,308 @@ class ActionExecutor:
                 return {"ok": False, "error": "WhatsApp window did not open."}
 
             self._focus_whatsapp_message_box(hwnd)
-            self._paste_and_send(message, auto_send=self.settings.whatsapp_auto_send)
+            self._paste_and_send(message, auto_send=self.settings.whatsapp_auto_send, hwnd=hwnd)
             if self.settings.whatsapp_auto_send:
                 return {"ok": True, "message": f"Sent WhatsApp message to {entry['name']}."}
             return {"ok": True, "message": f"Opened WhatsApp chat with {entry['name']} with your message ready."}
 
-        # Not in contacts.json -> search WhatsApp Desktop, match best contact,
-        # and DO NOT blindly auto-press Enter on a fuzzy match (prevents sending to wrong group!)
-        hwnd = self._open_whatsapp_contact_by_search(contact)
+        # Not in contacts.json -> search WhatsApp Desktop and select exact/best matching chat
+        hwnd, matched_name, score = self._open_whatsapp_contact_by_search(contact)
         if not hwnd:
             return {"ok": False, "error": f"Could not open WhatsApp to search for '{contact}'."}
+        if score < 0.42:
+            return {"ok": False, "error": f"Could not find a matching WhatsApp chat for '{contact}'."}
 
-        self._focus_whatsapp_message_box(hwnd)
-        self._paste_and_send(message, auto_send=False)
-        return {
-            "ok": True,
-            "message": (
-                f"Opened the best match for '{contact}' and typed your message. "
-                "Please double-check the chat and press Enter to send "
-                "(save them in Contacts for instant exact auto-send)."
-            ),
-        }
+        focused = self._focus_whatsapp_message_box(hwnd)
+        if not focused:
+            return {"ok": False, "error": f"Opened WhatsApp for '{contact}', but the message input box was not ready."}
+
+        # Send automatically on strong matches when whatsapp_auto_send is enabled; hold only on weak ambiguous matches
+        should_send = bool(self.settings.whatsapp_auto_send) and score >= 0.65
+        self._paste_and_send(message, auto_send=should_send, hwnd=hwnd)
+        target_label = matched_name or contact
+        if should_send:
+            return {"ok": True, "message": f"Sent WhatsApp message to {target_label}."}
+        if self.settings.whatsapp_auto_send:
+            return {
+                "ok": True,
+                "message": (
+                    f"Opened the closest match '{target_label}' and typed your message without sending. "
+                    "Press Enter to send if that is the right chat."
+                ),
+            }
+        return {"ok": True, "message": f"Opened '{target_label}' with your message typed and ready."}
 
     def _tool_make_whatsapp_call(self, contact: str, video: bool = False) -> dict:
         entry = self.contacts.resolve(contact, self.settings.default_country_code)
         target_name = entry["name"] if entry else contact
+        hwnd = None
         if entry:
             phone_digits = re.sub(r"\D", "", entry["phone"])
             already_open = self._find_whatsapp_hwnd() is not None
             os.startfile(f"whatsapp://send?phone={phone_digits}")  # type: ignore[attr-defined]
             time.sleep(0.85 if already_open else 2.0)
-            self._ensure_whatsapp_focused(timeout=2.5)
+            hwnd = self._ensure_whatsapp_focused(timeout=2.5)
         else:
-            if not self._open_whatsapp_contact_by_search(contact):
-                return {"ok": False, "error": f"Could not open WhatsApp to search for '{contact}'."}
+            hwnd, matched_name, score = self._open_whatsapp_contact_by_search(contact)
+            if not hwnd or score < 0.42:
+                return {"ok": False, "error": f"Could not find a WhatsApp contact for '{contact}'."}
+            if matched_name:
+                target_name = matched_name
 
-        targets = ["video call", "video"] if video else ["voice call", "audio call", "call"]
-        clicked = _click_uia_button(r".*WhatsApp.*", targets, timeout=2.0)
         kind = "video" if video else "voice"
-        if clicked:
+        targets = ["video call", "video"] if video else ["voice call", "audio call"]
+        doc = self._get_whatsapp_doc(hwnd)
+        btn = self._find_whatsapp_button(doc, targets, min_left=550, contains=True) if doc is not None else None
+        if btn is not None:
+            self._click_rect_center(btn[1])
+            return {"ok": True, "message": f"Starting WhatsApp {kind} call with {target_name}."}
+
+        # Fallback via Vision click
+        desc = f"WhatsApp {'Video call camera' if video else 'Voice call phone'} button at top right of chat"
+        v_res = self._vision_click(desc)
+        if v_res.get("ok"):
             return {"ok": True, "message": f"Starting WhatsApp {kind} call with {target_name}."}
         return {"ok": True, "message": f"Opened {target_name}'s WhatsApp chat. Tap the {kind} call icon if needed."}
+
+    def _tool_whatsapp_action(self, action: str, query: str = "", target: str = "") -> dict:
+        """Full WhatsApp Desktop control: tabs, unread messages, read chats, Meta AI, attach files, chat search."""
+        import pyautogui
+
+        pyautogui.FAILSAFE = False
+        act = re.sub(r"[\s\-]+", "_", (action or "").strip().lower())
+        hwnd = self._ensure_whatsapp_focused(timeout=4.0)
+        if not hwnd:
+            return {"ok": False, "error": "Could not open WhatsApp Desktop."}
+
+        doc = self._get_whatsapp_doc(hwnd)
+        if doc is None:
+            return {"ok": False, "error": "WhatsApp window UI is not ready."}
+        dr = doc.rectangle()
+
+        # Clear stale search before tab/list actions when user isn't searching
+        tab_aliases = {
+            "chats": "Chats",
+            "open_chats": "Chats",
+            "calls": "Calls",
+            "open_calls": "Calls",
+            "call_history": "Calls",
+            "status": "Status",
+            "updates": "Status",
+            "open_status": "Status",
+            "channels": "Channels",
+            "open_channels": "Channels",
+            "communities": "Communities",
+            "open_communities": "Communities",
+            "archived": "Archived",
+            "archive": "Archived",
+            "open_archived": "Archived",
+            "meta_ai": "Meta AI",
+            "open_meta_ai": "Meta AI",
+            "media": "Media",
+            "open_media": "Media",
+            "profile": "You",
+            "you": "You",
+            "new_chat": "New chat",
+        }
+        if act in tab_aliases:
+            label = tab_aliases[act]
+            btn = self._find_whatsapp_button(doc, [label], contains=False)
+            if btn is not None:
+                self._click_rect_center(btn[1])
+                time.sleep(0.30)
+                if label == "Chats":
+                    self._clear_whatsapp_search(doc, hwnd)
+                return {"ok": True, "message": f"Opened WhatsApp {label}."}
+            return {"ok": False, "error": f"Could not find the {label} button in WhatsApp."}
+
+        if act in ("unread", "filter_unread", "show_unread"):
+            chats_btn = self._find_whatsapp_button(doc, ["Chats"])
+            if chats_btn is not None:
+                self._click_rect_center(chats_btn[1])
+                time.sleep(0.20)
+            self._clear_whatsapp_search(doc, hwnd)
+            doc = self._get_whatsapp_doc(hwnd)
+            unread_btn = self._find_whatsapp_button(doc, ["Unread"])
+            if unread_btn is None:
+                more_btn = self._find_whatsapp_button(doc, ["More lists"])
+                if more_btn is not None:
+                    self._click_rect_center(more_btn[1])
+                    time.sleep(0.25)
+                    doc = self._get_whatsapp_doc(hwnd)
+                    unread_btn = self._find_whatsapp_button(doc, ["Unread"], contains=True)
+            if unread_btn is not None:
+                self._click_rect_center(unread_btn[1])
+                time.sleep(0.25)
+                return {"ok": True, "message": "Showing unread WhatsApp chats."}
+            act = "list_unread"
+
+        if act in ("list_chats", "list_unread", "check_unread", "unread_messages"):
+            chats_btn = self._find_whatsapp_button(doc, ["Chats"])
+            if chats_btn is not None and not act.startswith("list"):
+                self._click_rect_center(chats_btn[1])
+                time.sleep(0.18)
+            doc = self._get_whatsapp_doc(hwnd)
+            dgs = []
+            try:
+                dgs = doc.descendants(control_type="DataGrid")
+            except Exception:
+                pass
+            if not dgs:
+                return {"ok": False, "error": "Could not read the WhatsApp chat list."}
+            items = []
+            seen_bands = set()
+            for item in dgs[0].descendants(control_type="DataItem")[:45]:
+                try:
+                    ir = item.rectangle()
+                    if ir.right - ir.left < 380 or ir.bottom - ir.top < 35:
+                        continue
+                    band = ir.top // 20
+                    if band in seen_bands:
+                        continue
+                    seen_bands.add(band)
+                    raw = re.sub(r"\s+", " ", (item.window_text() or "")).strip()
+                    if not raw or raw.lower() in {"chats", "contacts", "groups in common", "messages"}:
+                        continue
+                    if act in ("list_unread", "check_unread", "unread_messages") and "unread" not in raw.lower():
+                        continue
+                    items.append(raw[:120])
+                    if len(items) >= 12:
+                        break
+                except Exception:
+                    continue
+            if not items:
+                if act != "list_chats":
+                    return {"ok": True, "unread": [], "message": "You have no visible unread chats right now."}
+                return {"ok": True, "chats": [], "message": "No chats visible."}
+            return {
+                "ok": True,
+                "items": items,
+                "message": " | ".join(items[:6]),
+            }
+
+        if act in ("read_chat", "read_messages", "last_messages"):
+            chat_target = (target or query).strip()
+            if chat_target:
+                res = self._tool_open_whatsapp_chat(chat_target)
+                if not res.get("ok"):
+                    return res
+                time.sleep(0.45)
+                doc = self._get_whatsapp_doc(hwnd)
+                dr = doc.rectangle()
+
+            texts: List[tuple[int, str]] = []
+            seen_txt = set()
+            left_pane_edge = dr.left + max(550, int((dr.right - dr.left) * 0.28))
+            skip_ui_tokens = {
+                "today", "yesterday", "quoted message", "end-to-end encrypted",
+                "messages and calls are end-to-end encrypted.", "unread", "attach",
+                "emojis, gifs, stickers", "voice message", "send",
+            }
+            for ct in ("DataItem", "Text", "Button"):
+                try:
+                    for el in doc.descendants(control_type=ct):
+                        er = el.rectangle()
+                        if er.left < left_pane_edge or er.top < dr.top + 130 or er.bottom > dr.bottom - 95:
+                            continue
+                        t = re.sub(r"\s+", " ", (el.window_text() or "")).strip()
+                        tl = t.lower()
+                        if len(t) < 1 or tl in skip_ui_tokens or re.match(r"^\d{1,2}:\d{2}\s*(?:am|pm)\s*(?:read|delivered|sent)?$", tl):
+                            continue
+                        if t not in seen_txt:
+                            seen_txt.add(t)
+                            texts.append((er.top, t))
+                except Exception:
+                    continue
+            texts.sort(key=lambda pair: pair[0])
+            msgs = [t for _, t in texts[-12:]]
+            if not msgs:
+                return {"ok": True, "messages": [], "message": "Could not extract text messages from this chat view; try analyze_screen if media/images are shown."}
+            return {"ok": True, "messages": msgs, "message": "Recent messages: " + " | ".join(msgs[-6:])}
+
+        if act in ("ask_meta_ai", "meta_ai_ask"):
+            if not query.strip():
+                return {"ok": False, "error": "Please provide a prompt for Meta AI."}
+            meta_btn = self._find_whatsapp_button(doc, ["Meta AI"])
+            if meta_btn is None:
+                return {"ok": False, "error": "Meta AI button is not visible in WhatsApp."}
+            self._click_rect_center(meta_btn[1])
+            time.sleep(0.55)
+            self._focus_whatsapp_message_box(hwnd)
+            self._paste_and_send(query.strip(), auto_send=True, hwnd=hwnd)
+            return {"ok": True, "message": f"Asked Meta AI on WhatsApp: {query.strip()}"}
+
+        if act in ("search_messages", "find_in_chat"):
+            if target.strip():
+                self._tool_open_whatsapp_chat(target.strip())
+                time.sleep(0.35)
+                doc = self._get_whatsapp_doc(hwnd)
+                dr = doc.rectangle()
+            srch_btn = self._find_whatsapp_button(doc, ["Search"], min_left=dr.left + 550)
+            if srch_btn is not None:
+                self._click_rect_center(srch_btn[1])
+            else:
+                pyautogui.hotkey("ctrl", "shift", "f")
+            if query.strip():
+                time.sleep(0.25)
+                self._paste_and_send(query.strip(), auto_send=True, hwnd=hwnd)
+            return {"ok": True, "message": f"Searching in WhatsApp chat{f' for {query}' if query else ''}."}
+
+        if act in ("attach", "send_file", "attach_file"):
+            chat_target = target.strip()
+            if chat_target:
+                res = self._tool_open_whatsapp_chat(chat_target)
+                if not res.get("ok"):
+                    return res
+                time.sleep(0.35)
+                doc = self._get_whatsapp_doc(hwnd)
+            attach_btn = self._find_whatsapp_button(doc, ["Attach"], contains=True)
+            if attach_btn is None:
+                return {"ok": False, "error": "Open a chat first before attaching a file."}
+            self._click_rect_center(attach_btn[1])
+            time.sleep(0.35)
+            file_path = os.path.expandvars(os.path.expanduser(query.strip().strip('"'))) if query.strip() else ""
+            if file_path and os.path.exists(file_path):
+                is_media = Path(file_path).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov"}
+                doc2 = self._get_whatsapp_doc(hwnd)
+                choice = self._find_whatsapp_button(
+                    doc2,
+                    ["Photos & videos", "Photos and videos"] if is_media else ["Document"],
+                    contains=True,
+                )
+                if choice is not None:
+                    self._click_rect_center(choice[1])
+                    time.sleep(1.1)
+                    import pyperclip
+                    pyperclip.copy(os.path.abspath(file_path))
+                    time.sleep(0.05)
+                    pyautogui.hotkey("ctrl", "v")
+                    time.sleep(0.25)
+                    pyautogui.press("enter")
+                    time.sleep(0.90)
+                    pyautogui.press("enter")
+                    return {"ok": True, "message": f"Attached and sent {Path(file_path).name} on WhatsApp."}
+            return {"ok": True, "message": "Opened WhatsApp attachment menu."}
+
+        if act in ("voice_message", "record_voice"):
+            if target.strip():
+                self._tool_open_whatsapp_chat(target.strip())
+                time.sleep(0.30)
+                doc = self._get_whatsapp_doc(hwnd)
+            mic_btn = self._find_whatsapp_button(doc, ["Voice message"], contains=True)
+            if mic_btn is not None:
+                self._click_rect_center(mic_btn[1])
+                return {"ok": True, "message": "Toggled WhatsApp voice message recording."}
+            return {"ok": False, "error": "Open a chat first to record a voice message."}
+
+        if act in ("scroll_up", "scroll_down"):
+            cx = dr.left + max(650, int((dr.right - dr.left) * 0.65))
+            cy = (dr.top + dr.bottom) // 2
+            pyautogui.moveTo(cx, cy)
+            pyautogui.scroll(600 if act == "scroll_up" else -600)
+            return {"ok": True, "message": f"Scrolled WhatsApp {'up' if act == 'scroll_up' else 'down'}."}
+
+        return {"ok": False, "error": f"Unknown WhatsApp action: {action}"}
 
     def _tool_make_phone_call(self, contact: str) -> dict:
         entry = self.contacts.resolve(contact, self.settings.default_country_code)
