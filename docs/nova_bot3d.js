@@ -420,30 +420,37 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     fCtx.lineJoin = "round";
 
     const strokeGlow = (w, drawPath) => {
-      fCtx.shadowColor = col;
-      fCtx.shadowBlur = 22;
+      // Layered alpha strokes instead of shadowBlur so mobile Skia/WebGL never renders solid bounding boxes
+      fCtx.shadowBlur = 0;
       fCtx.strokeStyle = col;
-      fCtx.lineWidth = w;
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha * 0.22));
+      fCtx.lineWidth = w * 1.9;
       fCtx.beginPath(); drawPath(); fCtx.stroke();
 
-      fCtx.shadowBlur = 6;
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha * 0.62));
+      fCtx.lineWidth = w * 1.15;
+      fCtx.beginPath(); drawPath(); fCtx.stroke();
+
       fCtx.strokeStyle = coreCol;
-      fCtx.lineWidth = Math.max(4, w * 0.46);
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha));
+      fCtx.lineWidth = Math.max(4, w * 0.48);
       fCtx.beginPath(); drawPath(); fCtx.stroke();
     };
 
     const fillGlow = (drawPath, withCore = true) => {
-      fCtx.shadowColor = col;
-      fCtx.shadowBlur = 24;
+      fCtx.shadowBlur = 0;
       fCtx.fillStyle = col;
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha * 0.26));
+      fCtx.beginPath(); drawPath(); fCtx.fill();
+
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha * 0.92));
       fCtx.beginPath(); drawPath(); fCtx.fill();
       if (withCore) {
-        fCtx.shadowBlur = 0;
-        fCtx.globalAlpha *= 0.55;
+        fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha * 0.45));
         fCtx.fillStyle = coreCol;
         fCtx.beginPath(); drawPath(); fCtx.fill();
-        fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha));
       }
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha));
     };
 
     const drawSmileBrows = (lift = 14) => {
@@ -457,15 +464,19 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       });
     };
 
-    const drawCheeks = (alphaMul = 0.72) => {
+    const drawCheeks = (alphaMul = 0.68) => {
       fCtx.save();
-      fCtx.globalAlpha *= alphaMul;
-      fCtx.shadowColor = col;
-      fCtx.shadowBlur = 16;
+      fCtx.shadowBlur = 0;
       fCtx.fillStyle = col;
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha * alphaMul * 0.35));
       fCtx.beginPath();
-      fCtx.ellipse(86, 156, 26, 10, 0, 0, Math.PI * 2);
-      fCtx.ellipse(426, 156, 26, 10, 0, 0, Math.PI * 2);
+      fCtx.ellipse(86, 156, 32, 13, 0, 0, Math.PI * 2);
+      fCtx.ellipse(426, 156, 32, 13, 0, 0, Math.PI * 2);
+      fCtx.fill();
+      fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha * alphaMul));
+      fCtx.beginPath();
+      fCtx.ellipse(86, 156, 22, 8, 0, 0, Math.PI * 2);
+      fCtx.ellipse(426, 156, 22, 8, 0, 0, Math.PI * 2);
       fCtx.fill();
       fCtx.restore();
     };
@@ -488,7 +499,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       const zFloat = ((phase * 0.55) % 1);
       fCtx.globalAlpha = Math.max(0.25, (1 - zFloat) * 0.9);
       fCtx.fillStyle = coreCol;
-      fCtx.shadowColor = col; fCtx.shadowBlur = 14;
+      fCtx.shadowBlur = 0;
       fCtx.fillText("Z", 434, 66 - zFloat * 24);
       fCtx.font = "800 24px monospace";
       fCtx.fillText("z", 460, 44 - ((zFloat + 0.4) % 1) * 18);
@@ -714,16 +725,16 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   let gestureStart = 0, gestureDur = 0;
   let gestureMeta = { side: 1 };
 
-  // Autonomous roaming / hiding / peeking position targets
+  // Autonomous roaming / hiding position targets
   let posX = 0, posY = 0, posZ = 0;
   let targetPosX = 0, targetPosY = 0, targetPosZ = 0;
-  let autoBehavior = ""; // "" | "roam" | "hide_side" | "hide_bottom" | "inspect" | "mood"
-  let behaviorStart = 0, behaviorDur = 0, nextAutoTs = performance.now() + 4500;
+  let autoBehavior = ""; // "" | "roam" | "hide_side" | "hide_bottom"
+  let behaviorStart = 0, behaviorDur = 0, nextAutoTs = performance.now() + 18000;
   let lastAutoKind = "";
 
   let isTypingLook = false, typingEndTs = 0;
-  let ambientYaw = 0, ambientPitch = 0, ambientRoll = 0, nextGlanceTs = performance.now() + 2400;
-  let ambientMood = "", ambientMoodUntil = 0, nextMoodTs = performance.now() + 4200;
+  let ambientYaw = 0, ambientPitch = 0, ambientRoll = 0, nextGlanceTs = performance.now() + 3400;
+  let ambientMood = "";
 
   let cursorX = 0, cursorY = 0, lastCursorTs = 0;
   let dragYaw = 0, dragPitch = 0, isDragging = false, pointerMoved = 0, lastPX = 0, lastPY = 0;
@@ -737,7 +748,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     targetPosX = 0; targetPosY = 0; targetPosZ = 0;
     if (clearAuto) {
       autoBehavior = "";
-      nextAutoTs = performance.now() + 5500 + Math.random() * 4500;
+      nextAutoTs = performance.now() + 22000 + Math.random() * 14000;
       if (botState === "idle") notifyBehavior("");
     }
   }
@@ -928,23 +939,18 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       }
     }
 
-    // Autonomous walking, hiding, peeking & expressive moods while idle
+    // Subtle idle roaming / edge peeking only when idle for a while (no random out-of-context moods!)
     let spatialExpr = "";
     let spatialYaw = 0, spatialPitch = 0, spatialRoll = 0, spatialEyeY = 1, spatialEyeX = 1;
     let spatialBodyYaw = 0, spatialWalkHop = 0, spatialArmPose = null, fingerGrip = 0;
     if (!isSleep && !isWake && !gestureName && !isTypingLook && botState === "idle") {
       if (!autoBehavior && now > nextAutoTs) {
-        const pool = ["roam", "peek_side", "hide_bottom", "inspect", "wink", "dance", "spin", "sneeze", "yawn", "cool", "laugh"];
+        const pool = ["roam", "peek_side", "hide_bottom"];
         let pick = pool[Math.floor(Math.random() * pool.length)];
         if (pick === lastAutoKind) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
         lastAutoKind = pick;
-        nextAutoTs = now + 7500 + Math.random() * 6500;
-
-        if (pick === "roam" || pick === "peek_side" || pick === "hide_bottom" || pick === "inspect") {
-          startSpatialBehavior(pick);
-        } else {
-          playGesture(pick);
-        }
+        nextAutoTs = now + 24000 + Math.random() * 16000;
+        startSpatialBehavior(pick);
       }
 
       if (autoBehavior) {
@@ -1046,21 +1052,16 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       }
 
       if (now > nextGlanceTs && !autoBehavior) {
-        nextGlanceTs = now + 2200 + Math.random() * 2600;
-        if (Math.random() < 0.75) {
-          ambientYaw = (Math.random() - 0.5) * 0.36;
-          ambientPitch = (Math.random() - 0.5) * 0.14;
-          ambientRoll = (Math.random() - 0.5) * 0.12;
+        nextGlanceTs = now + 3200 + Math.random() * 3400;
+        if (Math.random() < 0.72) {
+          ambientYaw = (Math.random() - 0.5) * 0.30;
+          ambientPitch = (Math.random() - 0.5) * 0.12;
+          ambientRoll = (Math.random() - 0.5) * 0.10;
         } else {
           ambientYaw = 0; ambientPitch = 0; ambientRoll = 0;
         }
       }
-      if (now > nextMoodTs && !autoBehavior) {
-        nextMoodTs = now + 4500 + Math.random() * 3800;
-        ambientMood = Math.random() < 0.55 ? "smile" : "curious";
-        ambientMoodUntil = now + 1800;
-      }
-      if (ambientMood && now > ambientMoodUntil) ambientMood = "";
+      ambientMood = "";
     } else if (botState !== "idle") {
       ambientMood = "";
     }
