@@ -1277,7 +1277,7 @@ class AssistantBrain:
         messages.append({"role": "user", "content": user_text})
 
         candidates = []
-        for m in (self.settings.groq_model, "openai/gpt-oss-20b", "qwen/qwen3-32b", "llama-3.3-70b-versatile"):
+        for m in (self.settings.groq_model, "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"):
             if m and m not in candidates:
                 candidates.append(m)
 
@@ -1288,7 +1288,8 @@ class AssistantBrain:
                     return self._groq_chat(m, msgs, tools)
                 except urllib.error.HTTPError as he:
                     last_err = he
-                    if he.code in (404, 429, 503):
+                    log.debug("Groq model %s HTTP %s", m, he.code)
+                    if he.code in (400, 404, 429, 503):
                         continue
                     raise
                 except Exception as exc:
@@ -1305,7 +1306,12 @@ class AssistantBrain:
             if not tcalls:
                 final_text = (choice.get("content") or "").strip()
                 break
-            messages.append(choice)
+            # Strip non-standard reasoning fields from Groq response before echoing into messages
+            messages.append({
+                "role": "assistant",
+                "content": choice.get("content") or "",
+                "tool_calls": tcalls,
+            })
             for tc in tcalls:
                 fn_info = tc.get("function") or {}
                 fn_name = fn_info.get("name", "")
