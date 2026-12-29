@@ -282,7 +282,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 8px 12px 10px;
+    padding: 8px 0 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -296,6 +296,7 @@
   /* Corner calibration marks (industrial hardware feel, zero AI slop) */
   .fp-top {
     width: 100%;
+    padding: 0 12px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -331,8 +332,8 @@
 
   .orb-stage {
     position: relative;
-    width: 260px;
-    height: 152px;
+    width: 100%;
+    height: 184px;
     cursor: grab;
     display: grid;
     place-items: center;
@@ -342,6 +343,7 @@
   /* Kinetic text prompt display under bot visor */
   .kinetic-status {
     width: 100%;
+    padding: 0 12px;
     text-align: center;
     min-height: 20px;
     display: flex;
@@ -681,8 +683,8 @@
     .telem-group { gap: 8px; }
   }
   @media (max-height: 640px) {
-    .orb-stage { height: 122px; }
-    .faceplate { padding: 6px 10px 8px; }
+    .orb-stage { height: 150px; }
+    .faceplate { padding: 6px 0 8px; }
   }
   @media (max-height: 520px) {
     .deck-wrap, .action-dock { display: none; }
@@ -765,10 +767,10 @@
             <button class="fp-pill" id="modePhoneBtn" data-mode="phone">PHONE</button>
             <button class="fp-pill accent" id="laptopPowerBtn" title="Sleep or Wake Nova">AWAKE</button>
             <button class="fp-pill" id="demoModeBtn" title="Toggle Guest Demo Mode">DEMO</button>
-            <button class="fp-pill" id="objBtn" title="Switch Visor Display">VISOR</button>
+            <button class="fp-pill" id="objBtn" title="Play 3D Bot Actions (Dance, Peek, Hide, Wink, Sneeze...)">ACTION</button>
           </div>
         </div>
-        <div class="orb-stage" id="orbTrigger" title="Drag to rotate 3D bot · Tap to speak"></div>
+        <div class="orb-stage" id="orbTrigger" title="Drag to rotate · Tap to talk · Double-tap to greet · Triple-tap to startle"></div>
         <div class="kinetic-status" id="statusTextWrap">
           <span class="ks-text" id="statusText">Waking unit...</span>
         </div>
@@ -1149,9 +1151,28 @@
     if (bot3d) bot3d.setState("waking");
   }
 
+  const playActions = [
+    ["dance", "Breaking into a quick groove!"],
+    ["peek_side", "Sneaking off the edge to peek back in..."],
+    ["hide_bottom", "Ducking down to hide... peekaboo!"],
+    ["wink", "Winking right back at you."],
+    ["laugh", "Haha! That tickles."],
+    ["love", "Sending good vibes!"],
+    ["sneeze", "*Achoo!* Pardon me."],
+    ["spin", "Doing a 360 hardware check."],
+    ["cool", "Visor shades engaged."],
+    ["bow", "At your service."],
+    ["shock", "Whoa! What was that?!"],
+    ["yawn", "Stretching out the servos..."],
+  ];
+  let playIdx = 0;
+
   document.getElementById("objBtn").onclick = () => {
-    if (!laptopConnected && isRemotePwa) { bot3d?.playGesture("shake"); return; }
-    triggerWakeAnimation(true);
+    const [act, caption] = playActions[playIdx % playActions.length];
+    playIdx += 1;
+    if (appState === "sleeping") triggerWakeAnimation(false);
+    setTimeout(() => bot3d?.playGesture(act), appState === "sleeping" ? 200 : 0);
+    setStatusText(caption);
   };
 
   async function handleBotTap() {
@@ -1186,6 +1207,9 @@
       },
       onTripleTap: () => {
         if (laptopConnected && laptopActive) setStatusText("Whoa! You startled me!");
+      },
+      onBehavior: (tag) => {
+        if (appState === "idle") fpTag.textContent = tag || "UNIT · ONLINE";
       },
       onWakeDone: () => {
         if (appState === "waking") {
@@ -1643,6 +1667,22 @@
     }
   }
 
+  function reactBotToCommand(queryText, replyText = "") {
+    if (!bot3d) return;
+    const q = (queryText || "").toLowerCase();
+    const rLow = (replyText || "").toLowerCase();
+    if (/^(sorry|could not|blocked|no |failed)/i.test((replyText || "").trim())) bot3d.playGesture("shock");
+    else if (/\b(thank|thanks|awesome|great|love|good bot)\b/.test(q)) bot3d.playGesture("love");
+    else if (/\b(dance|party|music|song|play)\b/.test(q)) bot3d.playGesture("dance");
+    else if (/\b(spin|rotate|flip)\b/.test(q)) bot3d.playGesture("spin");
+    else if (/\b(hide|peek|peekaboo)\b/.test(q)) bot3d.playGesture("hide_bottom");
+    else if (/\b(hi|hello|hey|good morning|good evening)\b/.test(q)) bot3d.playGesture("greet");
+    else if (/\b(haha|lol|joke|funny)\b/.test(q + " " + rLow)) bot3d.playGesture("laugh");
+    else if (/\b(cleaned|boosted|speed|optimized|system)\b/.test(rLow)) bot3d.playGesture("cool");
+    else if (/\b(sent|opened|done|created|saved|toggled|started)\b/.test(rLow)) bot3d.playGesture("happy");
+    else bot3d.playGesture("wink");
+  }
+
   async function sendText(text) {
     const clean = (text || "").trim();
     if (!clean) return;
@@ -1662,8 +1702,9 @@
         if (!res) res = await runStandalonePhoneCommand(clean);
         addPhoneActionMessage(res.reply || "Done.", res.action || null);
         speakOnPhone(res.reply || "Done.");
+        if (appState !== "speaking") setState("idle");
+        reactBotToCommand(clean, res.reply || "");
       } catch (_) { setState("error", "Could not run phone command"); }
-      finally { if (appState !== "speaking") setState("idle"); }
       return;
     }
 
@@ -1679,13 +1720,12 @@
       if (res.reply) {
         addMessage("assistant", res.reply, res.bot_id ?? null, true);
         if (isMobileDevice) speakOnPhone(res.reply);
-        if (/^(sorry|could not|blocked|no |failed)/i.test(res.reply.trim())) bot3d?.playGesture("shock", 1200);
-        else if (/\b(sent|opened|done|created|saved|toggled|cleaned|started)\b/i.test(res.reply)) bot3d?.playGesture("happy", 1150);
       }
       laptopConnected = true;
       hudFailCount = 0;
       setConfirmation(res.pending_prompt || null);
       setState("idle");
+      if (res.reply) reactBotToCommand(clean, res.reply);
     } catch (_) {
       removeThinking();
       const wrap = addMessage("assistant", "Could not reach your laptop. Check Nova is running on PC or switch to Phone mode.", null, true);

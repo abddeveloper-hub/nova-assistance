@@ -1,11 +1,11 @@
 import * as THREE from "./three.module.min.js";
 
 /**
- * Neo-minimalist Expressive 3D PBR Robot Character for Nova
- * - Rounded titanium monitor head + recessed clearcoat obsidian glass + pulsing circular side ears
- * - Glowing cyan oval eyes (#00E5FF / #38BDF8) + micro-HUD rings + dynamic visor mouth & brow animations
- * - Expressive intelligence: smiling, hearing/listening waves, speaking lip-sync, shocked recoil, curious typing gaze, sleeping zzz
- * - Multi-jointed articulated robotic arms + 3-fingered hands + autonomous idle micro-behaviors
+ * Neo-minimalist Expressive & Autonomous 3D PBR Robot Character for Nova
+ * - Larger studio scale with dynamic frustum-aware roaming, edge hiding & peekaboo
+ * - Expressive visor face & 3D reactions: smile, laugh, wink, love, cool shades,
+ *   hearing/listening waves, talking mouth, shock, sneeze, yawn, dance, spin, bow, dizzy, sleep zzz
+ * - Multi-jointed articulated robotic arms + 3-fingered hands + autonomous idle intelligence
  */
 export function mountNovaBot3D(containerEl, opts = {}) {
   if (!containerEl) return null;
@@ -13,6 +13,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   const onDoubleTap = typeof opts.onDoubleTap === "function" ? opts.onDoubleTap : null;
   const onTripleTap = typeof opts.onTripleTap === "function" ? opts.onTripleTap : null;
   const onWakeDone = typeof opts.onWakeDone === "function" ? opts.onWakeDone : () => {};
+  const onBehavior = typeof opts.onBehavior === "function" ? opts.onBehavior : null;
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -21,7 +22,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.2;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
@@ -32,12 +33,12 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
   const scene = new THREE.Scene();
 
-  // Studio environment reflections (crisp softboxes for clearcoat glass + brushed titanium)
+  // Studio environment reflections
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x06080c);
   const softPanels = [
-    { pos: [0, 11, 1.5], rot: [Math.PI / 2.6, 0, 0], size: [8, 3], col: 0xffffff, intensity: 2.4 },
+    { pos: [0, 11, 1.5], rot: [Math.PI / 2.6, 0, 0], size: [8, 3], col: 0xffffff, intensity: 2.5 },
     { pos: [-7, 3, 4], rot: [0, Math.PI / 3, 0], size: [5, 7], col: 0xdbeafe, intensity: 3.0 },
     { pos: [7, 2, -3], rot: [0, -Math.PI / 2.2, 0], size: [5, 8], col: 0x38bdf8, intensity: 3.8 },
     { pos: [0, -6, 3], rot: [-Math.PI / 2, 0, 0], size: [8, 8], col: 0x0ea5e9, intensity: 1.4 },
@@ -56,84 +57,69 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   scene.environment = envRT.texture;
   pmrem.dispose();
 
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 40);
-  camera.position.set(0, 0.88, 4.15);
-  camera.lookAt(0, 0.80, 0);
+  const FOV = 32;
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 40);
+  const BASE_CAM_Z = 3.55;
+  camera.position.set(0, 0.85, BASE_CAM_Z);
+  camera.lookAt(0, 0.81, 0);
+
+  function getHalfFrustumW() {
+    const visH = 2 * BASE_CAM_Z * Math.tan((FOV * Math.PI) / 360);
+    return (visH * Math.max(0.8, camera.aspect)) / 2;
+  }
 
   function resize() {
-    const w = Math.max(120, containerEl.clientWidth || 260);
-    const h = Math.max(100, containerEl.clientHeight || 152);
+    const w = Math.max(120, containerEl.clientWidth || 280);
+    const h = Math.max(100, containerEl.clientHeight || 180);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
   resize();
   window.addEventListener("resize", resize);
+  let ro = null;
+  if (typeof ResizeObserver !== "undefined") {
+    ro = new ResizeObserver(resize);
+    ro.observe(containerEl);
+  }
 
   // Studio Lighting
-  const hemi = new THREE.HemisphereLight(0xcbd5e1, 0x090b10, 0.55);
+  const hemi = new THREE.HemisphereLight(0xcbd5e1, 0x090b10, 0.58);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xf8fafc, 1.85);
+  const keyLight = new THREE.DirectionalLight(0xf8fafc, 1.9);
   keyLight.position.set(-2.4, 3.8, 3.2);
   scene.add(keyLight);
 
-  const rimCyan = new THREE.DirectionalLight(0x38bdf8, 2.4);
+  const rimCyan = new THREE.DirectionalLight(0x38bdf8, 2.5);
   rimCyan.position.set(2.8, 2.2, -2.5);
   scene.add(rimCyan);
 
-  const rimCool = new THREE.DirectionalLight(0xe2e8f0, 1.35);
+  const rimCool = new THREE.DirectionalLight(0xe2e8f0, 1.4);
   rimCool.position.set(-2.8, 1.6, -2.2);
   scene.add(rimCool);
 
-  const cyanGlowLight = new THREE.PointLight(0x00e5ff, 0.9, 3.5);
+  const cyanGlowLight = new THREE.PointLight(0x00e5ff, 0.95, 3.8);
   cyanGlowLight.position.set(0, 0.6, 0.95);
   scene.add(cyanGlowLight);
 
   // PBR Materials
-  const titaniumMat = new THREE.MeshStandardMaterial({
-    color: 0x20242c,
-    metalness: 0.8,
-    roughness: 0.35,
-  });
-  const jointMat = new THREE.MeshStandardMaterial({
-    color: 0x454c59,
-    metalness: 0.88,
-    roughness: 0.24,
-  });
-  const pedestalMat = new THREE.MeshStandardMaterial({
-    color: 0x111318,
-    metalness: 0.68,
-    roughness: 0.42,
-  });
+  const titaniumMat = new THREE.MeshStandardMaterial({ color: 0x20242c, metalness: 0.8, roughness: 0.35 });
+  const jointMat = new THREE.MeshStandardMaterial({ color: 0x454c59, metalness: 0.88, roughness: 0.24 });
+  const pedestalMat = new THREE.MeshStandardMaterial({ color: 0x111318, metalness: 0.68, roughness: 0.42 });
   const obsidianGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x030508,
-    metalness: 0.08,
-    roughness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    reflectivity: 0.95,
+    color: 0x030508, metalness: 0.08, roughness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.04, reflectivity: 0.95,
   });
   const cyanEmissiveMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: new THREE.Color(0x00e5ff),
-    emissiveIntensity: 1.65,
-    roughness: 0.15,
-    metalness: 0.1,
-    toneMapped: false,
+    color: 0x38bdf8, emissive: new THREE.Color(0x00e5ff), emissiveIntensity: 1.65, roughness: 0.15, metalness: 0.1, toneMapped: false,
   });
   const hudRingMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.72,
-    side: THREE.DoubleSide,
+    color: 0x38bdf8, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
   });
 
-  // Soft radial cyan bloom sprite helper
   function createGlowTexture(hex = "#00E5FF") {
     const c = document.createElement("canvas");
-    c.width = 64;
-    c.height = 64;
+    c.width = 64; c.height = 64;
     const g = c.getContext("2d");
     const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
     grd.addColorStop(0, "rgba(255,255,255,0.95)");
@@ -150,8 +136,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     const iw = Math.max(0.05, w - bevel * 2);
     const ih = Math.max(0.05, h - bevel * 2);
     const r = Math.min(radius, iw * 0.45, ih * 0.45);
-    const x = -iw / 2;
-    const y = -ih / 2;
+    const x = -iw / 2, y = -ih / 2;
     const shape = new THREE.Shape();
     shape.moveTo(x + r, y);
     shape.lineTo(x + iw - r, y);
@@ -165,12 +150,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
     const depth = Math.max(0.02, d - bevel * 2);
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth,
-      bevelEnabled: true,
-      bevelThickness: bevel,
-      bevelSize: bevel,
-      bevelSegments: 4,
-      curveSegments: 12,
+      depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 12,
     });
     geo.translate(0, 0, -depth / 2);
     geo.computeVertexNormals();
@@ -179,9 +159,9 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
   // ── Assemble Hierarchical Robot Rig ──────────────────────
   const root = new THREE.Group();
+  root.scale.setScalar(1.06); // slightly larger, crisp studio hero scale
   scene.add(root);
 
-  // 1. Desktop Pedestal Base + Glowing Cyan Top Rim + Articulated Hinge
   const baseGroup = new THREE.Group();
   root.add(baseGroup);
 
@@ -207,7 +187,6 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   hingePin.position.y = 0.22;
   baseGroup.add(hingePin);
 
-  // 2. Torso Group pivoting cleanly at the base hinge
   const torsoPivot = new THREE.Group();
   torsoPivot.position.set(0, 0.22, 0);
   baseGroup.add(torsoPivot);
@@ -236,13 +215,10 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   chestCore.position.set(0, 0.02, 0.198);
   torsoBody.add(chestCore);
 
-  // 3. Multi-Jointed Articulated Robotic Arms + 3-Fingered Welcoming Hands
   function createArm(side) {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.40, 0.14, 0.01);
-
-    const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.082, 24, 24), jointMat);
-    shoulder.add(shoulderBall);
+    shoulder.add(new THREE.Mesh(new THREE.SphereGeometry(0.082, 24, 24), jointMat));
 
     const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.040, 0.25, 20), titaniumMat);
     upperArm.position.set(side * 0.04, -0.12, 0.02);
@@ -253,9 +229,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     const elbow = new THREE.Group();
     elbow.position.set(side * 0.085, -0.24, 0.04);
     shoulder.add(elbow);
-
-    const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.062, 20, 20), jointMat);
-    elbow.add(elbowBall);
+    elbow.add(new THREE.Mesh(new THREE.SphereGeometry(0.062, 20, 20), jointMat));
 
     const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.22, 20), titaniumMat);
     forearm.position.set(side * 0.04, -0.04, 0.11);
@@ -287,8 +261,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       fGroup.position.set(...fg.pos);
       fGroup.rotation.set(...fg.rot);
       fGroup.userData.baseRotX = fg.rot[0];
-      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), jointMat);
-      fGroup.add(knuckle);
+      fGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), jointMat));
       const phalanx = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.008, 0.052, 12), titaniumMat);
       phalanx.rotation.x = Math.PI / 2;
       phalanx.position.z = 0.026;
@@ -308,7 +281,6 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   torsoBody.add(leftArm.shoulder);
   torsoBody.add(rightArm.shoulder);
 
-  // 4. Neck Joint + Neo-Minimalist Monitor Head
   const neckCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.09, 28), jointMat);
   neckCollar.position.set(0, 0.285, 0);
   torsoBody.add(neckCollar);
@@ -322,8 +294,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   headGroup.position.y = headCenterY;
   headPivot.add(headGroup);
 
-  const headChassis = new THREE.Mesh(createRoundedBox(1.06, 0.72, 0.56, 0.16, 0.042), titaniumMat);
-  headGroup.add(headChassis);
+  headGroup.add(new THREE.Mesh(createRoundedBox(1.06, 0.72, 0.56, 0.16, 0.042), titaniumMat));
 
   const screenBezel = new THREE.Mesh(createRoundedBox(0.88, 0.54, 0.04, 0.11, 0.01), pedestalMat);
   screenBezel.position.z = 0.268;
@@ -333,7 +304,6 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   glassScreen.position.z = 0.278;
   headGroup.add(glassScreen);
 
-  // Circular side-ear hubs with live controllable ear LEDs (pulse when hearing!)
   const earLedMeshes = [];
   for (const side of [-1, 1]) {
     const earOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.145, 0.06, 32), jointMat);
@@ -353,7 +323,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     earLedMeshes.push(earLed);
   }
 
-  // 5. Expressive Visor Facial Decal Canvas (mouth actions, cheeks, brows, hearing arcs, zzz)
+  // Expressive Visor Facial Decal Canvas
   const faceCanvas = document.createElement("canvas");
   faceCanvas.width = 512;
   faceCanvas.height = 256;
@@ -362,28 +332,21 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   faceTex.colorSpace = THREE.SRGBColorSpace;
   const facePlane = new THREE.Mesh(
     new THREE.PlaneGeometry(0.76, 0.42),
-    new THREE.MeshBasicMaterial({
-      map: faceTex,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
+    new THREE.MeshBasicMaterial({ map: faceTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
   );
   facePlane.renderOrder = 2;
   facePlane.position.set(0, -0.005, 0.2975);
   headGroup.add(facePlane);
 
-  function drawVisorExpression(expr, phase, colorHex, glowAlpha = 0.95) {
+  function drawVisorExpression(expr, phase, colorHex, glowAlpha = 0.96) {
     const W = 512, H = 256;
     fCtx.clearRect(0, 0, W, H);
-    if (glowAlpha <= 0.02) {
-      faceTex.needsUpdate = true;
-      return;
-    }
+    if (glowAlpha <= 0.02) { faceTex.needsUpdate = true; return; }
 
     const col = colorHex || "#00E5FF";
     const cx = W / 2;
     const mouthY = 198;
+    const lEyeX = 134, rEyeX = 378, browY = 30;
 
     fCtx.save();
     fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha));
@@ -394,128 +357,205 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     fCtx.shadowColor = col;
     fCtx.shadowBlur = 18;
 
-    // Eye positions inside 512x256 projection map: left ~136, right ~376
-    const lEyeX = 134, rEyeX = 378, browY = 30;
+    const drawSmileBrows = (lift = 14) => {
+      fCtx.lineWidth = 7.5;
+      fCtx.beginPath();
+      fCtx.arc(lEyeX, browY + lift, 30, Math.PI * 1.24, Math.PI * 1.76);
+      fCtx.stroke();
+      fCtx.beginPath();
+      fCtx.arc(rEyeX, browY + lift, 30, Math.PI * 1.24, Math.PI * 1.76);
+      fCtx.stroke();
+    };
+
+    const drawCheeks = (alphaMul = 0.55) => {
+      fCtx.save();
+      fCtx.globalAlpha *= alphaMul;
+      fCtx.beginPath();
+      fCtx.ellipse(94, 174, 18, 6.5, 0, 0, Math.PI * 2);
+      fCtx.ellipse(418, 174, 18, 6.5, 0, 0, Math.PI * 2);
+      fCtx.fill();
+      fCtx.restore();
+    };
 
     if (expr === "sleep") {
-      // Soft peaceful closed mouth line + drifting gentle Zzz
       fCtx.lineWidth = 6;
       fCtx.beginPath();
-      const breathW = 18 + Math.sin(phase * 1.4) * 5;
-      fCtx.moveTo(cx - breathW, mouthY);
-      fCtx.lineTo(cx + breathW, mouthY);
+      const bw = 18 + Math.sin(phase * 1.4) * 5;
+      fCtx.moveTo(cx - bw, mouthY);
+      fCtx.lineTo(cx + bw, mouthY);
       fCtx.stroke();
 
       fCtx.font = "700 26px monospace";
-      const zFloat = ((phase * 0.6) % 1);
-      fCtx.globalAlpha = Math.max(0.15, (1 - zFloat) * 0.75);
-      fCtx.fillText("z", 436, 62 - zFloat * 22);
+      const zFloat = ((phase * 0.55) % 1);
+      fCtx.globalAlpha = Math.max(0.15, (1 - zFloat) * 0.78);
+      fCtx.fillText("z", 436, 62 - zFloat * 24);
       fCtx.font = "700 18px monospace";
       fCtx.fillText("z", 458, 42 - ((zFloat + 0.4) % 1) * 18);
     } else if (expr === "shock") {
-      // Raised surprised eyebrows
-      fCtx.lineWidth = 8;
-      fCtx.beginPath();
-      fCtx.arc(lEyeX, browY + 14, 34, Math.PI * 1.18, Math.PI * 1.82);
-      fCtx.stroke();
-      fCtx.beginPath();
-      fCtx.arc(rEyeX, browY + 14, 34, Math.PI * 1.18, Math.PI * 1.82);
-      fCtx.stroke();
-
-      // Big surprised 'O' mouth pulsing slightly
+      drawSmileBrows(10);
       const oR = 26 + Math.sin(phase * 6) * 2.5;
       fCtx.lineWidth = 9;
       fCtx.beginPath();
       fCtx.ellipse(cx, mouthY - 4, oR * 0.88, oR, 0, 0, Math.PI * 2);
       fCtx.stroke();
     } else if (expr === "smile" || expr === "happy") {
-      // Cheerful lifted brows
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.arc(lEyeX, browY + 14, 30, Math.PI * 1.24, Math.PI * 1.76);
-      fCtx.stroke();
-      fCtx.beginPath();
-      fCtx.arc(rEyeX, browY + 14, 30, Math.PI * 1.24, Math.PI * 1.76);
-      fCtx.stroke();
-
-      // Warm curved smile mouth + glowing cheeks
+      drawSmileBrows(14);
       fCtx.lineWidth = 10;
       fCtx.beginPath();
       fCtx.arc(cx, mouthY - 30, 46, Math.PI * 0.17, Math.PI * 0.83);
       fCtx.stroke();
-
-      // Cute cheek blips
-      fCtx.globalAlpha *= 0.55;
+      drawCheeks(0.55);
+    } else if (expr === "laugh") {
+      drawSmileBrows(10);
+      const hop = Math.abs(Math.sin(phase * 8)) * 5;
+      fCtx.lineWidth = 8.5;
       fCtx.beginPath();
-      fCtx.ellipse(94, 174, 18, 6.5, 0, 0, Math.PI * 2);
-      fCtx.ellipse(418, 174, 18, 6.5, 0, 0, Math.PI * 2);
+      fCtx.moveTo(cx - 42, mouthY - 22 + hop);
+      fCtx.lineTo(cx + 42, mouthY - 22 + hop);
+      fCtx.quadraticCurveTo(cx + 38, mouthY + 24 + hop, cx, mouthY + 24 + hop);
+      fCtx.quadraticCurveTo(cx - 38, mouthY + 24 + hop, cx - 42, mouthY - 22 + hop);
+      fCtx.stroke();
+      drawCheeks(0.75);
+    } else if (expr === "wink") {
+      fCtx.lineWidth = 7.5;
+      fCtx.beginPath();
+      fCtx.arc(lEyeX, browY + 14, 30, Math.PI * 1.24, Math.PI * 1.76);
+      fCtx.stroke();
+      // Right eye curved playful wink arc
+      fCtx.lineWidth = 9;
+      fCtx.beginPath();
+      fCtx.arc(rEyeX, 126, 36, Math.PI * 1.15, Math.PI * 1.85);
+      fCtx.stroke();
+      // Cheeky slanted smirk
+      fCtx.lineWidth = 9;
+      fCtx.beginPath();
+      fCtx.moveTo(cx - 34, mouthY - 6);
+      fCtx.quadraticCurveTo(cx + 8, mouthY + 18, cx + 44, mouthY - 18);
+      fCtx.stroke();
+      drawCheeks(0.45);
+    } else if (expr === "love") {
+      // Glowing cyan/rose heart overlays over eye centers + sweet smile
+      const drawHeart = (hx, hy, sc) => {
+        fCtx.save();
+        fCtx.translate(hx, hy);
+        fCtx.scale(sc, sc);
+        fCtx.beginPath();
+        fCtx.moveTo(0, 14);
+        fCtx.bezierCurveTo(-18, -4, -30, 16, 0, 34);
+        fCtx.bezierCurveTo(30, 16, 18, -4, 0, 14);
+        fCtx.fill();
+        fCtx.restore();
+      };
+      const pulse = 1.15 + Math.sin(phase * 5) * 0.12;
+      drawHeart(lEyeX, 92, pulse);
+      drawHeart(rEyeX, 92, pulse);
+      fCtx.lineWidth = 9;
+      fCtx.beginPath();
+      fCtx.arc(cx, mouthY - 28, 38, Math.PI * 0.15, Math.PI * 0.85);
+      fCtx.stroke();
+      drawCheeks(0.8);
+    } else if (expr === "cool") {
+      // Sleek cyber visor shades + smirk
+      fCtx.lineWidth = 6;
+      fCtx.beginPath();
+      fCtx.roundRect(lEyeX - 58, 72, 114, 52, 14);
+      fCtx.roundRect(rEyeX - 56, 72, 114, 52, 14);
+      fCtx.moveTo(lEyeX + 56, 92);
+      fCtx.lineTo(rEyeX - 56, 92);
+      fCtx.fillStyle = col;
+      fCtx.globalAlpha = glowAlpha * 0.28;
       fCtx.fill();
+      fCtx.globalAlpha = glowAlpha;
+      fCtx.stroke();
+      // Diagonal glare highlight on shades
+      fCtx.lineWidth = 4;
+      fCtx.beginPath();
+      fCtx.moveTo(lEyeX - 30, 82); fCtx.lineTo(lEyeX - 10, 114);
+      fCtx.moveTo(rEyeX - 30, 82); fCtx.lineTo(rEyeX - 10, 114);
+      fCtx.stroke();
+      // Confident smirk
+      fCtx.lineWidth = 8.5;
+      fCtx.beginPath();
+      fCtx.moveTo(cx - 28, mouthY - 4);
+      fCtx.quadraticCurveTo(cx + 12, mouthY + 14, cx + 40, mouthY - 12);
+      fCtx.stroke();
+    } else if (expr === "dance") {
+      // Glowing 5-bar musical EQ mouth + upbeat happy brows
+      drawSmileBrows(12);
+      for (let i = -2; i <= 2; i++) {
+        const bh = 8 + Math.abs(Math.sin(phase * 6.5 + i * 0.95)) * 24;
+        fCtx.beginPath();
+        fCtx.roundRect(cx + i * 20 - 6, mouthY - bh / 2, 12, bh, 5);
+        fCtx.fill();
+      }
+      drawCheeks(0.5);
     } else if (expr === "speak") {
-      // Smooth animated talking mouth (open-close harmonic speech capsule + subtle voice bars)
       const talkOpen = 5 + Math.abs(Math.sin(phase * 4.4)) * 18 + Math.abs(Math.cos(phase * 7.1)) * 7;
       const talkW = 34 + Math.sin(phase * 3.1) * 10;
       fCtx.lineWidth = 8;
       fCtx.beginPath();
       fCtx.roundRect(cx - talkW, mouthY - talkOpen * 0.6, talkW * 2, Math.max(8, talkOpen * 1.25), 14);
       fCtx.stroke();
-
       fCtx.globalAlpha *= 0.45;
       fCtx.beginPath();
       fCtx.roundRect(cx - talkW * 0.65, mouthY - 2, talkW * 1.3, 4, 2);
       fCtx.fill();
     } else if (expr === "listen") {
-      // Inquisitive cocked brow + attentive small oval listening mouth + glowing sound-wave arcs at edges
       fCtx.lineWidth = 6.5;
       fCtx.beginPath();
-      fCtx.moveTo(lEyeX - 24, browY + 8);
-      fCtx.lineTo(lEyeX + 24, browY + 14);
+      fCtx.moveTo(lEyeX - 24, browY + 8); fCtx.lineTo(lEyeX + 24, browY + 14);
       fCtx.stroke();
       fCtx.beginPath();
       fCtx.arc(rEyeX, browY + 20, 30, Math.PI * 1.25, Math.PI * 1.75);
       fCtx.stroke();
 
-      // Attentive little 'o' / subtle smile
       const pulseR = 11 + Math.sin(phase * 3.5) * 3;
       fCtx.lineWidth = 7.5;
       fCtx.beginPath();
       fCtx.ellipse(cx, mouthY - 4, pulseR * 1.2, pulseR * 0.85, 0, 0, Math.PI * 2);
       fCtx.stroke();
 
-      // Hearing wave ripples near left & right bezel edges
       fCtx.lineWidth = 5;
       for (let i = 0; i < 2; i++) {
-        const waveA = 0.25 + 0.55 * Math.abs(Math.sin(phase * 3.2 - i * 0.8));
-        fCtx.globalAlpha = glowAlpha * waveA;
-        fCtx.beginPath();
-        fCtx.arc(38, 128, 18 + i * 16, -0.55, 0.55);
-        fCtx.stroke();
-        fCtx.beginPath();
-        fCtx.arc(W - 38, 128, 18 + i * 16, Math.PI - 0.55, Math.PI + 0.55);
-        fCtx.stroke();
+        fCtx.globalAlpha = glowAlpha * (0.25 + 0.55 * Math.abs(Math.sin(phase * 3.2 - i * 0.8)));
+        fCtx.beginPath(); fCtx.arc(38, 128, 18 + i * 16, -0.55, 0.55); fCtx.stroke();
+        fCtx.beginPath(); fCtx.arc(W - 38, 128, 18 + i * 16, Math.PI - 0.55, Math.PI + 0.55); fCtx.stroke();
       }
     } else if (expr === "think") {
-      // Concentrated slanted brows + animated 3-dot thinking wave mouth
       fCtx.lineWidth = 6.5;
       fCtx.beginPath();
-      fCtx.moveTo(lEyeX - 24, browY + 12);
-      fCtx.lineTo(lEyeX + 24, browY + 18);
-      fCtx.moveTo(rEyeX - 24, browY + 18);
-      fCtx.lineTo(rEyeX + 24, browY + 8);
+      fCtx.moveTo(lEyeX - 24, browY + 12); fCtx.lineTo(lEyeX + 24, browY + 18);
+      fCtx.moveTo(rEyeX - 24, browY + 18); fCtx.lineTo(rEyeX + 24, browY + 8);
       fCtx.stroke();
-
       for (let i = -1; i <= 1; i++) {
         const bounce = Math.sin(phase * 3.4 - i * 0.9) * 5;
         fCtx.beginPath();
         fCtx.arc(cx + i * 26, mouthY - 2 + bounce, 6.5, 0, Math.PI * 2);
         fCtx.fill();
       }
+    } else if (expr === "shy" || expr === "peek") {
+      drawCheeks(0.85);
+      // Cute nervous ':3' / wavy 'w' mouth
+      fCtx.lineWidth = 7.5;
+      fCtx.beginPath();
+      fCtx.arc(cx - 14, mouthY - 6, 14, 0, Math.PI);
+      fCtx.arc(cx + 14, mouthY - 6, 14, 0, Math.PI);
+      fCtx.stroke();
     } else if (expr === "curious") {
-      // Curious tilted smirk/squiggly smile when reading user typing
       fCtx.lineWidth = 7.5;
       fCtx.beginPath();
       fCtx.moveTo(cx - 30, mouthY - 2);
       fCtx.quadraticCurveTo(cx - 6, mouthY + 10, cx + 10, mouthY - 4);
       fCtx.quadraticCurveTo(cx + 22, mouthY - 10, cx + 32, mouthY - 3);
+      fCtx.stroke();
+    } else if (expr === "dizzy") {
+      fCtx.lineWidth = 7;
+      fCtx.beginPath();
+      for (let x = -34; x <= 34; x += 4) {
+        const yy = mouthY + Math.sin(x * 0.16 + phase * 6) * 7;
+        if (x === -34) fCtx.moveTo(cx + x, yy);
+        else fCtx.lineTo(cx + x, yy);
+      }
       fCtx.stroke();
     } else if (expr === "yawn") {
       const yR = 16 + Math.sin(phase * 2.5) * 6;
@@ -524,7 +564,6 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       fCtx.ellipse(cx, mouthY - 3, yR * 0.78, yR, 0, 0, Math.PI * 2);
       fCtx.stroke();
     } else {
-      // Calm friendly resting micro-smile
       fCtx.lineWidth = 7.5;
       fCtx.beginPath();
       fCtx.arc(cx, mouthY - 36, 46, Math.PI * 0.28, Math.PI * 0.72);
@@ -535,7 +574,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     faceTex.needsUpdate = true;
   }
 
-  // 6. Eyes + Micro-HUD Ring Accents inside Obsidian Visor
+  // Eyes + Micro-HUD Ring Accents
   const eyesRoot = new THREE.Group();
   eyesRoot.position.set(0, 0.022, 0.299);
   headGroup.add(eyesRoot);
@@ -572,21 +611,23 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   const leftEye = createEye(-0.185);
   const rightEye = createEye(0.185);
 
-  // ── Interaction, Cursor Tracking, Autonomous Moods & Expressions ─
-  let botState = "waking"; // sleeping | waking | idle | listening | thinking | speaking | error
-  let wakeProgress = 0;
-  let wakeStart = performance.now();
-  let tPhase = 0;
-  let blinkTimer = 0;
+  // ── Interaction, Autonomous Roam/Hide & Choreography ─────
+  let botState = "waking";
+  let wakeProgress = 0, wakeStart = performance.now();
+  let tPhase = 0, blinkTimer = 0;
 
-  let gestureName = ""; // "" | "greet" | "nod" | "shake" | "scan" | "shock" | "happy" | "curious"
-  let gestureStart = 0;
-  let gestureDur = 0;
+  let gestureName = "";
+  let gestureStart = 0, gestureDur = 0;
+  let gestureMeta = { side: 1 };
 
-  let isTypingLook = false;
-  let typingEndTs = 0;
+  // Autonomous roaming / hiding / peeking position targets
+  let posX = 0, posY = 0, posZ = 0;
+  let targetPosX = 0, targetPosY = 0, targetPosZ = 0;
+  let autoBehavior = ""; // "" | "roam" | "hide_side" | "hide_bottom" | "inspect" | "mood"
+  let behaviorStart = 0, behaviorDur = 0, nextAutoTs = performance.now() + 4500;
+  let lastAutoKind = "";
 
-  // Autonomous idle micro-intelligence
+  let isTypingLook = false, typingEndTs = 0;
   let ambientYaw = 0, ambientPitch = 0, ambientRoll = 0, nextGlanceTs = performance.now() + 2400;
   let ambientMood = "", ambientMoodUntil = 0, nextMoodTs = performance.now() + 4200;
 
@@ -594,12 +635,29 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   let dragYaw = 0, dragPitch = 0, isDragging = false, pointerMoved = 0, lastPX = 0, lastPY = 0;
   let tapCount = 0, tapResetTimer = null, singleTapTimer = null;
 
+  function notifyBehavior(tag) {
+    if (onBehavior) onBehavior(tag);
+  }
+
+  function homeNow(clearAuto = true) {
+    targetPosX = 0; targetPosY = 0; targetPosZ = 0;
+    if (clearAuto) {
+      autoBehavior = "";
+      nextAutoTs = performance.now() + 5500 + Math.random() * 4500;
+      if (botState === "idle") notifyBehavior("");
+    }
+  }
+
   window.addEventListener("pointermove", (e) => {
     const r = renderer.domElement.getBoundingClientRect();
     if (!r.width) return;
-    cursorX = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / 360));
-    cursorY = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / 280));
+    cursorX = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / Math.max(180, r.width * 0.45)));
+    cursorY = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / 240));
     lastCursorTs = performance.now();
+    // If cursor hovers directly over the stage while robot is hiding, peek/hop back!
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      if (autoBehavior === "hide_side" || autoBehavior === "hide_bottom") homeNow(true);
+    }
   });
 
   renderer.domElement.addEventListener("pointerdown", (e) => {
@@ -607,6 +665,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     pointerMoved = 0;
     lastPX = e.clientX;
     lastPY = e.clientY;
+    homeNow(true);
     try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
   });
   renderer.domElement.addEventListener("pointermove", (e) => {
@@ -614,7 +673,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     const dx = e.clientX - lastPX;
     const dy = e.clientY - lastPY;
     pointerMoved += Math.abs(dx) + Math.abs(dy);
-    dragYaw = Math.max(-0.85, Math.min(0.85, dragYaw + dx * 0.01));
+    dragYaw = Math.max(-0.95, Math.min(0.95, dragYaw + dx * 0.01));
     dragPitch = Math.max(-0.35, Math.min(0.45, dragPitch + dy * 0.008));
     lastPX = e.clientX;
     lastPY = e.clientY;
@@ -622,10 +681,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   renderer.domElement.addEventListener("pointerup", () => {
     isDragging = false;
     if (pointerMoved < 7) {
-      if (botState === "sleeping") {
-        onTap();
-        return;
-      }
+      if (botState === "sleeping") { onTap(); return; }
       tapCount += 1;
       clearTimeout(tapResetTimer);
       clearTimeout(singleTapTimer);
@@ -647,27 +703,76 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       tapResetTimer = setTimeout(() => { tapCount = 0; }, 380);
       singleTapTimer = setTimeout(() => {
         if (tapCount <= 1) {
-          playGesture("happy", 1000);
+          playGesture("happy", 1050);
           onTap();
         }
       }, 240);
     }
   });
 
-  function playGesture(name, durationMs = 1100) {
+  const GESTURE_DURATIONS = {
+    greet: 1400,
+    happy: 1200,
+    laugh: 1650,
+    wink: 1250,
+    love: 1850,
+    dance: 2900,
+    spin: 1350,
+    shock: 1350,
+    sneeze: 1950,
+    yawn: 2100,
+    cool: 2200,
+    shy: 1800,
+    bow: 1450,
+    dizzy: 1700,
+    nod: 780,
+    shake: 800,
+    scan: 1600,
+    roam: 3600,
+    peek_side: 4400,
+    hide_bottom: 4200,
+    inspect: 2800,
+  };
+
+  function startSpatialBehavior(kind, durationMs) {
+    const hw = getHalfFrustumW();
+    const side = Math.random() > 0.5 ? 1 : -1;
+    autoBehavior = kind;
+    behaviorStart = performance.now();
+    behaviorDur = durationMs || GESTURE_DURATIONS[kind] || 3600;
+    gestureMeta = { side, roamX: side * Math.max(0.5, hw - 0.85) * (0.55 + Math.random() * 0.45), halfW: hw };
+
+    if (kind === "roam") notifyBehavior("UNIT · ROAMING");
+    else if (kind === "peek_side") notifyBehavior("UNIT · PEEKING");
+    else if (kind === "hide_bottom") notifyBehavior("UNIT · HIDING");
+    else if (kind === "inspect") notifyBehavior("UNIT · CURIOUS");
+  }
+
+  function playGesture(name, durationMs) {
+    if (!name) {
+      gestureName = "";
+      return;
+    }
+    if (name === "roam" || name === "peek_side" || name === "hide_bottom" || name === "inspect") {
+      startSpatialBehavior(name, durationMs);
+      return;
+    }
     gestureName = name;
     gestureStart = performance.now();
-    gestureDur = name === "greet" ? 1350
-      : name === "shock" ? 1350
-      : name === "happy" ? 1150
-      : name === "nod" ? 750
-      : name === "shake" ? 780
-      : durationMs;
+    gestureDur = durationMs || GESTURE_DURATIONS[name] || 1300;
+    if (name === "dance") notifyBehavior("UNIT · GROOVING");
+    else if (name === "love") notifyBehavior("UNIT · HAPPY");
+    else if (name === "sneeze") notifyBehavior("UNIT · ACHOO!");
+    else if (name === "yawn") notifyBehavior("UNIT · STRETCHING");
+    else if (name === "cool") notifyBehavior("UNIT · CHILL");
   }
 
   function setTyping(active = true) {
     isTypingLook = Boolean(active);
-    if (active) typingEndTs = performance.now() + 1800;
+    if (active) {
+      typingEndTs = performance.now() + 2000;
+      homeNow(true);
+    }
   }
 
   function setState(nextState) {
@@ -676,17 +781,18 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       botState = "waking";
       wakeStart = performance.now();
       wakeProgress = 0;
+      homeNow(true);
       return;
     }
-    if (nextState === "error" && botState !== "error") {
-      playGesture("shock", 1200);
-    }
+    if (nextState !== "idle") homeNow(true);
+    if (nextState === "error" && botState !== "error") playGesture("shock", 1250);
     botState = nextState;
   }
 
   let frameCounter = 0;
   let rafId = 0;
   let prevNow = performance.now();
+
   function animate(now = performance.now()) {
     rafId = requestAnimationFrame(animate);
     if (document.hidden) { prevNow = now; return; }
@@ -703,14 +809,13 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     const isErr = botState === "error";
 
     if (isTypingLook && now > typingEndTs) isTypingLook = false;
-
     tPhase += (isSleep ? 0.9 : isListen || isSpeak ? 4.8 : 2.1) * dt;
 
     if (isWake) {
       wakeProgress = Math.max(0, Math.min(1, (now - wakeStart) / 1450));
       if (wakeProgress >= 1) {
         botState = "idle";
-        playGesture("happy", 1050);
+        playGesture("happy", 1100);
         onWakeDone();
       }
     }
@@ -721,14 +826,89 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       if (gProg >= 1) {
         gestureName = "";
         gProg = 0;
+        if (botState === "idle" && !autoBehavior) notifyBehavior("");
       }
     }
 
-    // Autonomous micro-glances and moods while awake & idle
+    // Autonomous roaming / hiding / expressive moods while idle
+    let spatialExpr = "";
+    let spatialYaw = 0, spatialPitch = 0, spatialRoll = 0, spatialEyeY = 1, spatialEyeX = 1;
     if (!isSleep && !isWake && !gestureName && !isTypingLook && botState === "idle") {
-      if (now > nextGlanceTs) {
-        nextGlanceTs = now + 2200 + Math.random() * 2800;
-        if (Math.random() < 0.76) {
+      if (!autoBehavior && now > nextAutoTs) {
+        const pool = ["roam", "peek_side", "hide_bottom", "inspect", "wink", "dance", "spin", "sneeze", "yawn", "cool", "laugh"];
+        let pick = pool[Math.floor(Math.random() * pool.length)];
+        if (pick === lastAutoKind) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
+        lastAutoKind = pick;
+        nextAutoTs = now + 7500 + Math.random() * 6500;
+
+        if (pick === "roam" || pick === "peek_side" || pick === "hide_bottom" || pick === "inspect") {
+          startSpatialBehavior(pick);
+        } else {
+          playGesture(pick);
+        }
+      }
+
+      if (autoBehavior) {
+        const bp = Math.max(0, (now - behaviorStart) / Math.max(1, behaviorDur));
+        const hw = gestureMeta.halfW || getHalfFrustumW();
+        const side = gestureMeta.side || 1;
+        if (bp >= 1) {
+          homeNow(true);
+        } else if (autoBehavior === "roam") {
+          if (bp < 0.72) {
+            targetPosX = gestureMeta.roamX;
+            spatialYaw = -side * 0.22;
+            spatialExpr = bp > 0.3 && bp < 0.55 ? "curious" : "smile";
+          } else {
+            targetPosX = 0;
+          }
+        } else if (autoBehavior === "peek_side") {
+          if (bp < 0.28) {
+            // Slide completely off-screen to hide!
+            targetPosX = side * (hw + 0.72);
+            spatialYaw = side * 0.45;
+            spatialExpr = "shy";
+          } else if (bp < 0.74) {
+            // Peek head slightly back around the edge!
+            targetPosX = side * (hw - 0.08);
+            spatialYaw = -side * 0.36;
+            spatialRoll = -side * 0.20;
+            spatialExpr = "peek";
+          } else {
+            targetPosX = 0;
+            spatialExpr = "smile";
+          }
+        } else if (autoBehavior === "hide_bottom") {
+          if (bp < 0.26) {
+            // Duck completely below bottom edge
+            targetPosY = -1.95;
+            spatialPitch = 0.25;
+            spatialExpr = "shy";
+          } else if (bp < 0.75) {
+            // Rise just enough for head & eyes to peek over the edge!
+            targetPosY = -1.10;
+            spatialPitch = -0.10;
+            spatialYaw = Math.sin(bp * Math.PI * 6) * 0.28;
+            spatialExpr = "peek";
+          } else {
+            targetPosY = 0;
+            spatialExpr = "happy";
+          }
+        } else if (autoBehavior === "inspect") {
+          if (bp < 0.75) {
+            targetPosZ = 0.78;
+            targetPosY = -0.12;
+            spatialRoll = 0.09;
+            spatialExpr = "curious";
+          } else {
+            targetPosZ = 0; targetPosY = 0;
+          }
+        }
+      }
+
+      if (now > nextGlanceTs && !autoBehavior) {
+        nextGlanceTs = now + 2200 + Math.random() * 2600;
+        if (Math.random() < 0.75) {
           ambientYaw = (Math.random() - 0.5) * 0.36;
           ambientPitch = (Math.random() - 0.5) * 0.14;
           ambientRoll = (Math.random() - 0.5) * 0.12;
@@ -736,61 +916,52 @@ export function mountNovaBot3D(containerEl, opts = {}) {
           ambientYaw = 0; ambientPitch = 0; ambientRoll = 0;
         }
       }
-      if (now > nextMoodTs) {
-        nextMoodTs = now + 4800 + Math.random() * 4200;
-        const pick = Math.random();
-        if (pick < 0.45) {
-          ambientMood = "smile";
-          ambientMoodUntil = now + 2000;
-        } else if (pick < 0.75) {
-          ambientMood = "curious";
-          ambientMoodUntil = now + 1700;
-          ambientRoll = (Math.random() > 0.5 ? 1 : -1) * 0.15;
-        } else {
-          ambientMood = "";
-        }
+      if (now > nextMoodTs && !autoBehavior) {
+        nextMoodTs = now + 4500 + Math.random() * 3800;
+        ambientMood = Math.random() < 0.55 ? "smile" : "curious";
+        ambientMoodUntil = now + 1800;
       }
       if (ambientMood && now > ambientMoodUntil) ambientMood = "";
     } else if (botState !== "idle") {
       ambientMood = "";
     }
 
-    if (!isDragging) {
-      dragYaw *= 0.92;
-      dragPitch *= 0.92;
-    }
-    root.rotation.y += (dragYaw - root.rotation.y) * 0.14;
-    root.rotation.x += (dragPitch - root.rotation.x) * 0.14;
+    // Smooth positional glide + bank roll toward travel velocity
+    const dxVel = targetPosX - posX;
+    posX += dxVel * lerp(4.2);
+    posY += (targetPosY - posY) * lerp(4.8);
+    posZ += (targetPosZ - posZ) * lerp(4.0);
+    root.position.set(posX, posY, posZ);
 
-    let targetTorsoPitch = 0;
-    let targetHeadPitch = 0;
-    let targetHeadYaw = 0;
-    let targetHeadRoll = 0;
-    let floatY = 0;
-    let ledPower = 1.65;
-    let eyeScaleX = 1;
-    let eyeScaleY = 1;
-    let eyeColorHex = 0x00e5ff;
-    let earPower = 0.85;
-    let visorExpr = "idle";
+    if (!isDragging) { dragYaw *= 0.92; dragPitch *= 0.92; }
+
+    let spinYawOffset = 0;
+    if (gestureName === "spin") {
+      const easeSpin = gProg < 0.5 ? 2 * gProg * gProg : 1 - Math.pow(-2 * gProg + 2, 2) / 2;
+      spinYawOffset = easeSpin * Math.PI * 2;
+    }
+    root.rotation.y += (dragYaw + spinYawOffset - root.rotation.y) * lerp(10);
+    root.rotation.x += (dragPitch - root.rotation.x) * lerp(10);
+    root.rotation.z += (Math.max(-0.22, Math.min(0.22, -dxVel * 0.18)) - root.rotation.z) * lerp(6);
+
+    let targetTorsoPitch = 0, targetHeadPitch = 0, targetHeadYaw = 0, targetHeadRoll = 0;
+    let floatY = 0, ledPower = 1.65;
+    let eyeScaleX = spatialEyeX, eyeScaleY = spatialEyeY, rEyeScaleYOverride = null;
+    let eyeColorHex = 0x00e5ff, earPower = 0.85, visorExpr = "idle";
 
     if (isSleep) {
-      targetTorsoPitch = 0.22;
-      targetHeadPitch = 0.45;
+      targetTorsoPitch = 0.22; targetHeadPitch = 0.45;
       targetHeadRoll = Math.sin(tPhase * 0.5) * 0.03;
       floatY = Math.sin(tPhase) * 0.015;
       ledPower = 0.10 + (Math.sin(tPhase) * 0.5 + 0.5) * 0.10;
-      earPower = 0.08;
-      eyeScaleY = 0.07;
-      visorExpr = "sleep";
+      earPower = 0.08; eyeScaleY = 0.07; visorExpr = "sleep";
     } else if (isWake) {
       const k = Math.min(1, wakeProgress * 1.35);
       const ease = 1 - Math.pow(1 - k, 3);
       targetTorsoPitch = (1 - ease) * 0.22;
       targetHeadPitch = (1 - ease) * 0.45 - Math.sin(ease * Math.PI) * 0.10;
       targetHeadYaw = wakeProgress > 0.40 ? Math.sin(((wakeProgress - 0.40) / 0.60) * Math.PI * 2) * 0.30 : 0;
-      ledPower = 0.20 + ease * 1.55;
-      earPower = 0.25 + ease * 0.8;
+      ledPower = 0.20 + ease * 1.55; earPower = 0.25 + ease * 0.8;
       eyeScaleY = wakeProgress < 0.20 ? 0.07 : Math.min(1.16, (wakeProgress - 0.20) * 3.0);
       floatY = Math.sin(ease * Math.PI) * 0.038;
       visorExpr = wakeProgress < 0.55 ? "yawn" : "smile";
@@ -798,42 +969,31 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       floatY = Math.sin(tPhase) * (isSpeak ? 0.026 : 0.018);
       const cursorActive = now - lastCursorTs < 3000;
       if (isThink) {
-        targetHeadYaw = 0.24;
-        targetHeadPitch = -0.15;
-        targetHeadRoll = -0.10;
-        ledPower = 1.35 + Math.sin(tPhase * 2) * 0.35;
-        earPower = 1.05;
-        visorExpr = "think";
+        targetHeadYaw = 0.24; targetHeadPitch = -0.15; targetHeadRoll = -0.10;
+        ledPower = 1.35 + Math.sin(tPhase * 2) * 0.35; earPower = 1.05; visorExpr = "think";
       } else if (isListen) {
-        // Hearing posture: lean slightly forward and tilt ear toward the user!
-        targetTorsoPitch = -0.04;
-        targetHeadPitch = -0.05;
+        targetTorsoPitch = -0.04; targetHeadPitch = -0.05;
         targetHeadYaw = cursorActive ? cursorX * 0.16 : -0.10;
         targetHeadRoll = 0.20;
         ledPower = 2.05 + Math.sin(tPhase * 3.5) * 0.45;
         earPower = 1.9 + Math.abs(Math.sin(tPhase * 4.2)) * 1.2;
-        eyeScaleY = 1.14;
-        visorExpr = "listen";
+        eyeScaleY = 1.14; visorExpr = "listen";
       } else if (isSpeak) {
         targetHeadPitch = Math.sin(tPhase * 2.2) * 0.065;
         targetHeadYaw = cursorActive ? cursorX * 0.22 : Math.sin(tPhase * 0.7) * 0.10;
         targetHeadRoll = Math.cos(tPhase * 1.3) * 0.055;
-        ledPower = 1.85 + Math.abs(Math.sin(tPhase * 4)) * 0.55;
-        earPower = 1.25;
-        visorExpr = "speak";
+        ledPower = 1.85 + Math.abs(Math.sin(tPhase * 4)) * 0.55; earPower = 1.25; visorExpr = "speak";
       } else if (isErr) {
-        eyeColorHex = 0xef4444;
-        ledPower = 1.85;
-        earPower = 1.5;
-        visorExpr = "shock";
+        eyeColorHex = 0xef4444; ledPower = 1.85; earPower = 1.5; visorExpr = "shock";
       } else if (isTypingLook) {
-        // Curious lean down toward input box while user types!
-        targetTorsoPitch = 0.07;
-        targetHeadPitch = 0.21;
+        targetTorsoPitch = 0.07; targetHeadPitch = 0.21;
         targetHeadYaw = Math.sin(tPhase * 1.2) * 0.08 - 0.05;
-        targetHeadRoll = 0.07;
-        eyeScaleY = 1.06;
-        visorExpr = "curious";
+        targetHeadRoll = 0.07; eyeScaleY = 1.06; visorExpr = "curious";
+      } else if (autoBehavior) {
+        targetHeadYaw = spatialYaw;
+        targetHeadPitch = spatialPitch;
+        targetHeadRoll = spatialRoll;
+        visorExpr = spatialExpr || "idle";
       } else {
         targetHeadYaw = cursorActive ? cursorX * 0.34 : ambientYaw;
         targetHeadPitch = cursorActive ? cursorY * 0.20 : ambientPitch;
@@ -842,25 +1002,107 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       }
     }
 
-    // Interactive gesture layering (Smile / Greet / Nod / Shock / Shake / Scan)
+    // Gesture & Mood Overrides
     let shockJump = 0;
+    let overrideArmPose = null;
+
     if (gestureName === "greet") {
       targetHeadRoll += Math.sin(gProg * Math.PI) * 0.18;
       targetHeadPitch -= Math.sin(gProg * Math.PI) * 0.09;
-      eyeScaleY = 0.44;
-      ledPower = 2.15;
-      visorExpr = "smile";
+      eyeScaleY = 0.44; ledPower = 2.15; visorExpr = "smile";
     } else if (gestureName === "happy") {
       const bounce = Math.abs(Math.sin(gProg * Math.PI * 2));
-      floatY += bounce * 0.032;
-      targetHeadRoll += Math.sin(gProg * Math.PI * 2) * 0.09;
-      eyeScaleY = 0.52;
-      ledPower = 2.1;
+      floatY += bounce * 0.04;
+      targetHeadRoll += Math.sin(gProg * Math.PI * 2) * 0.10;
+      eyeScaleY = 0.52; ledPower = 2.1; visorExpr = "smile";
+      overrideArmPose = { lx: -0.45 * bounce - 0.12, rx: -0.45 * bounce - 0.12, lz: -0.28 * bounce - 0.14, rz: 0.28 * bounce + 0.14 };
+    } else if (gestureName === "laugh") {
+      const chuckle = Math.abs(Math.sin(gProg * Math.PI * 6));
+      floatY += chuckle * 0.032;
+      targetTorsoPitch = -0.06 - chuckle * 0.08;
+      targetHeadPitch = -0.08 + chuckle * 0.06;
+      eyeScaleY = 0.32; ledPower = 2.2; visorExpr = "laugh";
+      overrideArmPose = { lx: -0.35 * chuckle - 0.12, rx: -0.35 * chuckle - 0.12, lz: -0.22, rz: 0.22 };
+    } else if (gestureName === "wink") {
+      targetHeadRoll = -0.14 * Math.sin(gProg * Math.PI);
+      targetHeadYaw = 0.08 * Math.sin(gProg * Math.PI);
+      rEyeScaleYOverride = 0.05; // Right 3D eye shuts while visor draws curved wink arc!
+      ledPower = 2.0; visorExpr = "wink";
+      overrideArmPose = { rx: -0.58 * Math.sin(gProg * Math.PI) - 0.12, rz: 0.25, rex: -0.6 };
+    } else if (gestureName === "love") {
+      floatY += Math.sin(gProg * Math.PI * 3) * 0.035;
+      targetHeadRoll = Math.sin(gProg * Math.PI * 2) * 0.12;
+      eyeColorHex = 0xec4899; // warm glowing rose-pink hearts!
+      eyeScaleX = 0.15; eyeScaleY = 0.15; // dim spheres slightly so the glowing visor hearts shine cleanly!
+      ledPower = 2.2; earPower = 1.9; visorExpr = "love";
+      overrideArmPose = { lx: -0.35, rx: -0.35, lz: -0.12, rz: 0.12, lex: -0.45, rex: -0.45 };
+    } else if (gestureName === "dance") {
+      const beat = Math.sin(gProg * Math.PI * 6);
+      const bounce = Math.abs(Math.sin(gProg * Math.PI * 6));
+      floatY += bounce * 0.042;
+      targetHeadRoll = beat * 0.16;
+      targetHeadYaw = beat * 0.18;
+      targetTorsoPitch = Math.cos(gProg * Math.PI * 6) * 0.07;
+      targetPosX = beat * 0.22; // groove side-to-side!
+      eyeScaleY = 0.72 + bounce * 0.28;
+      ledPower = 1.8 + bounce * 0.8; earPower = 1.8 + bounce * 1.1; visorExpr = "dance";
+      overrideArmPose = {
+        lx: -0.65 - beat * 0.45, rx: -0.65 + beat * 0.45,
+        lz: -0.35 - bounce * 0.2, rz: 0.35 + bounce * 0.2,
+        lex: -0.55 - Math.max(0, beat) * 0.4, rex: -0.55 - Math.max(0, -beat) * 0.4,
+      };
+    } else if (gestureName === "spin") {
+      floatY += Math.sin(gProg * Math.PI) * 0.05;
+      visorExpr = gProg > 0.7 ? "wink" : "cool";
+      ledPower = 2.25;
+      overrideArmPose = { lx: -0.25, rx: -0.25, lz: -0.42 * Math.sin(gProg * Math.PI), rz: 0.42 * Math.sin(gProg * Math.PI) };
+    } else if (gestureName === "cool") {
+      targetHeadYaw = Math.sin(gProg * Math.PI) * 0.18;
+      targetHeadRoll = -0.10 * Math.sin(gProg * Math.PI);
+      eyeScaleY = 0.45; ledPower = 1.9; visorExpr = "cool";
+      overrideArmPose = { rx: -0.42, rz: 0.18, rex: -0.72 };
+    } else if (gestureName === "sneeze") {
+      if (gProg < 0.46) {
+        const k = gProg / 0.46;
+        targetTorsoPitch = -0.18 * k; targetHeadPitch = -0.36 * k;
+        eyeScaleY = 0.22; visorExpr = "curious";
+      } else if (gProg < 0.68) {
+        const boom = Math.sin(((gProg - 0.46) / 0.22) * Math.PI);
+        targetTorsoPitch = 0.24 * boom; targetHeadPitch = 0.30 * boom;
+        shockJump = boom * 0.045;
+        eyeScaleX = 1.25; eyeScaleY = 0.18; eyeColorHex = 0xf59e0b; ledPower = 2.5;
+        visorExpr = "shock";
+        overrideArmPose = { lx: -0.65 * boom, rx: -0.65 * boom, lz: -0.5 * boom, rz: 0.5 * boom };
+      } else {
+        targetHeadYaw = Math.sin(gProg * Math.PI * 8) * 0.14;
+        visorExpr = "shy";
+        overrideArmPose = { rx: -0.78, rz: 0.08, rex: -0.82 };
+      }
+    } else if (gestureName === "yawn") {
+      const env = Math.sin(gProg * Math.PI);
+      targetTorsoPitch = -0.12 * env; targetHeadPitch = -0.22 * env;
+      eyeScaleY = Math.max(0.16, 1 - env * 0.85);
+      visorExpr = gProg < 0.78 ? "yawn" : "smile";
+      overrideArmPose = { lx: -1.15 * env - 0.12, rx: -1.15 * env - 0.12, lz: -0.45 * env - 0.14, rz: 0.45 * env + 0.14, lex: 0, rex: 0 };
+    } else if (gestureName === "shy") {
+      const env = Math.sin(gProg * Math.PI);
+      targetHeadYaw = 0.32 * env; targetHeadRoll = -0.18 * env; targetHeadPitch = 0.15 * env;
+      eyeColorHex = 0x67e8f9; visorExpr = "shy";
+      overrideArmPose = { lx: -0.48 * env, rx: -0.48 * env, lz: 0.1 * env, rz: -0.1 * env, lex: -0.7 * env, rex: -0.7 * env };
+    } else if (gestureName === "bow") {
+      const env = Math.sin(gProg * Math.PI);
+      targetTorsoPitch = 0.34 * env; targetHeadPitch = 0.16 * env;
+      eyeScaleY = Math.max(0.25, 1 - env * 0.72);
       visorExpr = "smile";
+      overrideArmPose = { rx: -0.52 * env - 0.12, rz: -0.12 * env, rex: -0.75 * env };
+    } else if (gestureName === "dizzy") {
+      targetHeadYaw = Math.sin(gProg * Math.PI * 4) * 0.25;
+      targetHeadRoll = Math.cos(gProg * Math.PI * 4) * 0.22;
+      eyeScaleY = 0.75 + Math.sin(gProg * Math.PI * 6) * 0.25;
+      visorExpr = "dizzy";
     } else if (gestureName === "nod") {
       targetHeadPitch += Math.sin(gProg * Math.PI * 2) * 0.20;
-      ledPower = 2.0;
-      visorExpr = "smile";
+      ledPower = 2.0; visorExpr = "smile";
     } else if (gestureName === "shock") {
       const env = Math.sin(Math.min(1, gProg * 1.2) * Math.PI);
       const decay = 1 - gProg;
@@ -871,9 +1113,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       eyeScaleX = 1 + env * 0.26;
       eyeScaleY = 1 + env * 0.40;
       eyeColorHex = gProg < 0.30 ? 0xf59e0b : 0x38bdf8;
-      ledPower = 2.45;
-      earPower = 2.2;
-      visorExpr = "shock";
+      ledPower = 2.45; earPower = 2.2; visorExpr = "shock";
     } else if (gestureName === "shake") {
       targetHeadYaw += Math.sin(gProg * Math.PI * 3) * 0.26;
       eyeColorHex = isSleep ? 0x38bdf8 : 0xf59e0b;
@@ -881,9 +1121,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       visorExpr = isSleep ? "sleep" : "shock";
     } else if (gestureName === "scan") {
       targetHeadYaw += Math.sin(gProg * Math.PI * 2) * 0.42;
-      eyeScaleY = 1.22;
-      ledPower = 2.2;
-      visorExpr = "think";
+      eyeScaleY = 1.22; ledPower = 2.2; visorExpr = "think";
     }
 
     torsoPivot.rotation.x += (targetTorsoPitch - torsoPivot.rotation.x) * lerp(8.5);
@@ -893,14 +1131,14 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     headPivot.rotation.x += (targetHeadPitch - headPivot.rotation.x) * lerp(8.0);
     headPivot.rotation.z += (targetHeadRoll - headPivot.rotation.z) * lerp(7.5);
 
-    // Gentle blinking (time-based for 60/120Hz parity)
+    // Gentle time-based blinking
     blinkTimer = (blinkTimer + dt) % 3.6;
     if (!isSleep && !isWake && gestureName !== "shock" && gestureName !== "greet" && gestureName !== "happy"
+      && gestureName !== "wink" && gestureName !== "sneeze" && gestureName !== "yawn" && gestureName !== "love"
       && ((blinkTimer > 3.24 && blinkTimer < 3.31) || blinkTimer > 3.49)) {
       eyeScaleY = 0.08;
     }
 
-    // Update chest/base/ear emissives
     baseLedRing.material.emissiveIntensity = ledPower * 0.85;
     chestRing.material.emissiveIntensity = ledPower;
     chestCore.material.emissiveIntensity = ledPower * 1.1;
@@ -910,28 +1148,28 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       eLed.material.emissiveIntensity = earPower;
     }
 
-    // Draw visor face expression on frame 1 immediately, then every 2nd frame for smooth animation
-    if (frameCounter <= 2 || frameCounter % 2 === 0 || gestureName === "shock") {
+    if (frameCounter <= 2 || frameCounter % 2 === 0 || gestureName === "shock" || gestureName === "dance") {
       const hexStr = "#" + eyeColorHex.toString(16).padStart(6, "0");
       drawVisorExpression(visorExpr, tPhase, hexStr, isSleep ? 0.45 : 0.96);
     }
 
-    const hudSpin = (isThink || gestureName === "scan" || gestureName === "shock" ? 3.2 : isListen ? 1.7 : 0.36) * dt;
+    const hudSpin = (isThink || gestureName === "scan" || gestureName === "shock" || gestureName === "dizzy" ? 3.4 : isListen ? 1.7 : 0.36) * dt;
     const cursorShiftX = (!isSleep && !isWake && !isThink) ? (isTypingLook ? -0.01 : cursorX * 0.025) : (isThink ? 0.022 : 0);
     const cursorShiftY = (!isSleep && !isWake && !isThink) ? (isTypingLook ? -0.024 : -cursorY * 0.018) : (isThink ? 0.018 : 0);
 
     for (const [idx, eye] of [leftEye, rightEye].entries()) {
+      const targetEy = (idx === 1 && rEyeScaleYOverride !== null) ? rEyeScaleYOverride : eyeScaleY;
       eye.eyeMesh.material.emissive.setHex(eyeColorHex);
       eye.eyeMesh.material.emissiveIntensity = ledPower;
       eye.eyeMesh.scale.x += (eyeScaleX - eye.eyeMesh.scale.x) * lerp(15);
-      eye.eyeMesh.scale.y += (eyeScaleY - eye.eyeMesh.scale.y) * lerp(15);
-      eye.halo.material.opacity = isSleep ? 0.04 : 0.38;
+      eye.eyeMesh.scale.y += (targetEy - eye.eyeMesh.scale.y) * lerp(16);
+      eye.halo.material.opacity = isSleep || eyeScaleX < 0.25 ? 0.04 : 0.38;
       eye.hudGroup.rotation.z += hudSpin * (idx === 0 ? 1 : -1);
       eye.eyeWrap.position.x += ((idx === 0 ? -0.185 : 0.185) + cursorShiftX - eye.eyeWrap.position.x) * lerp(10);
       eye.eyeWrap.position.y += (cursorShiftY - eye.eyeWrap.position.y) * lerp(10);
     }
 
-    // Articulated arm pose + finger actions across emotions
+    // Articulated arm pose + finger actions
     const armLift = isSleep ? -0.28 : isSpeak ? Math.sin(tPhase * 2) * 0.09 + 0.08 : isWake ? 0.12 : 0;
     const armWave = Math.sin(tPhase * 0.9) * 0.045;
     let lShoulderX = -0.12 - armLift - armWave;
@@ -943,29 +1181,24 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     let rHandZ = -0.18;
 
     if (isListen) {
-      // One hand lifts attentively near chest/ear posture
-      rShoulderX = -0.45;
-      rShoulderZ = 0.28;
-      rElbowX = -0.52;
+      rShoulderX = -0.45; rShoulderZ = 0.28; rElbowX = -0.52;
     } else if (isThink) {
-      // Thoughtful hand raised near chin
-      rShoulderX = -0.56;
-      rShoulderZ = 0.08;
-      rElbowX = -0.78;
+      rShoulderX = -0.56; rShoulderZ = 0.08; rElbowX = -0.78;
     }
 
-    if (gestureName === "greet") {
+    if (overrideArmPose) {
+      if (overrideArmPose.lx !== undefined) lShoulderX = overrideArmPose.lx;
+      if (overrideArmPose.rx !== undefined) rShoulderX = overrideArmPose.rx;
+      if (overrideArmPose.lz !== undefined) lShoulderZ = overrideArmPose.lz;
+      if (overrideArmPose.rz !== undefined) rShoulderZ = overrideArmPose.rz;
+      if (overrideArmPose.lex !== undefined) lElbowX = overrideArmPose.lex;
+      if (overrideArmPose.rex !== undefined) rElbowX = overrideArmPose.rex;
+    } else if (gestureName === "greet") {
       const waveEnv = Math.sin(gProg * Math.PI);
       rShoulderX = -0.95 * waveEnv - 0.12;
       rShoulderZ = 0.42 * waveEnv + 0.18;
       rElbowX = -0.65 * waveEnv;
       rHandZ = Math.sin(gProg * Math.PI * 5) * 0.35 * waveEnv;
-    } else if (gestureName === "happy") {
-      const hop = Math.abs(Math.sin(gProg * Math.PI * 2));
-      lShoulderX = -0.42 * hop - 0.12;
-      rShoulderX = -0.42 * hop - 0.12;
-      lShoulderZ = -0.28 * hop - 0.14;
-      rShoulderZ = 0.28 * hop + 0.14;
     } else if (gestureName === "shock") {
       const sEnv = Math.sin(Math.min(1, gProg * 1.25) * Math.PI);
       lShoulderX = -0.72 * sEnv - 0.12;
@@ -976,15 +1209,14 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       rElbowX = -0.45 * sEnv;
     }
 
-    leftArm.shoulder.rotation.x += (lShoulderX - leftArm.shoulder.rotation.x) * lerp(9.0);
-    rightArm.shoulder.rotation.x += (rShoulderX - rightArm.shoulder.rotation.x) * lerp(9.0);
-    leftArm.shoulder.rotation.z += (lShoulderZ - leftArm.shoulder.rotation.z) * lerp(9.0);
-    rightArm.shoulder.rotation.z += (rShoulderZ - rightArm.shoulder.rotation.z) * lerp(9.0);
-    leftArm.elbow.rotation.x += (lElbowX - leftArm.elbow.rotation.x) * lerp(9.0);
-    rightArm.elbow.rotation.x += (rElbowX - rightArm.elbow.rotation.x) * lerp(9.0);
+    leftArm.shoulder.rotation.x += (lShoulderX - leftArm.shoulder.rotation.x) * lerp(9.5);
+    rightArm.shoulder.rotation.x += (rShoulderX - rightArm.shoulder.rotation.x) * lerp(9.5);
+    leftArm.shoulder.rotation.z += (lShoulderZ - leftArm.shoulder.rotation.z) * lerp(9.5);
+    rightArm.shoulder.rotation.z += (rShoulderZ - rightArm.shoulder.rotation.z) * lerp(9.5);
+    leftArm.elbow.rotation.x += (lElbowX - leftArm.elbow.rotation.x) * lerp(9.5);
+    rightArm.elbow.rotation.x += (rElbowX - rightArm.elbow.rotation.x) * lerp(9.5);
     rightArm.hand.rotation.z += (rHandZ - rightArm.hand.rotation.z) * lerp(11.0);
 
-    // 3-finger expressive curl (splay wide during shock!)
     for (const [armIdx, arm] of [leftArm, rightArm].entries()) {
       (arm.fingers || []).forEach((fg, fIdx) => {
         const curl = isSleep ? 0.28
@@ -1003,9 +1235,11 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     setState,
     playGesture,
     setTyping,
+    homeNow,
     resize,
     destroy() {
       cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
       window.removeEventListener("resize", resize);
       renderer.dispose();
     },
