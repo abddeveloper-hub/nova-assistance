@@ -220,60 +220,119 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     shoulder.position.set(side * 0.40, 0.14, 0.01);
     shoulder.add(new THREE.Mesh(new THREE.SphereGeometry(0.082, 24, 24), jointMat));
 
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.040, 0.25, 20), titaniumMat);
-    upperArm.position.set(side * 0.04, -0.12, 0.02);
-    upperArm.rotation.z = side * 0.26;
-    upperArm.rotation.x = -0.12;
-    shoulder.add(upperArm);
+    const elbowVec = new THREE.Vector3(side * 0.085, -0.24, 0.04);
+    const upperLen = elbowVec.length();
+    const upperPivot = new THREE.Group();
+    upperPivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), elbowVec.clone().normalize());
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, upperLen, 22), titaniumMat);
+    upperArm.position.y = -upperLen * 0.5;
+    upperPivot.add(upperArm);
+    const upperBand = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.006, 10, 24), jointMat);
+    upperBand.rotation.x = Math.PI / 2;
+    upperBand.position.y = -upperLen * 0.5;
+    upperPivot.add(upperBand);
+    shoulder.add(upperPivot);
 
     const elbow = new THREE.Group();
-    elbow.position.set(side * 0.085, -0.24, 0.04);
+    elbow.position.copy(elbowVec);
     shoulder.add(elbow);
-    elbow.add(new THREE.Mesh(new THREE.SphereGeometry(0.062, 20, 20), jointMat));
+    elbow.add(new THREE.Mesh(new THREE.SphereGeometry(0.060, 24, 24), jointMat));
 
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.22, 20), titaniumMat);
-    forearm.position.set(side * 0.04, -0.04, 0.11);
-    forearm.rotation.x = 1.05;
-    forearm.rotation.z = -side * 0.24;
-    elbow.add(forearm);
+    // Align forearm dead-center from elbow(0,0,0) into wristPos so zero stump pokes out
+    const wristPos = new THREE.Vector3(side * 0.075, -0.045, 0.215);
+    const forearmLen = wristPos.length();
+    const forearmDir = wristPos.clone().normalize();
+    const forearmGroup = new THREE.Group();
+    forearmGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), forearmDir);
 
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.034, forearmLen - 0.04, 24), titaniumMat);
+    forearm.position.y = forearmLen * 0.46;
+    forearmGroup.add(forearm);
+
+    const wristCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.042, 0.036, 24), pedestalMat);
+    wristCuff.position.y = forearmLen - 0.042;
+    forearmGroup.add(wristCuff);
+
+    const wristLed = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.0055, 10, 28), cyanEmissiveMat.clone());
+    wristLed.rotation.x = Math.PI / 2;
+    wristLed.position.y = forearmLen - 0.025;
+    forearmGroup.add(wristLed);
+    elbow.add(forearmGroup);
+
+    // Multi-piece Detailed Robotic Hand seated cleanly on the wrist ball joint
     const hand = new THREE.Group();
-    hand.position.set(side * 0.08, -0.09, 0.21);
-    hand.rotation.set(0.32, side * -0.28, side * 0.18);
+    hand.position.copy(wristPos);
+    hand.rotation.set(0.18, side * -0.26, side * 0.22);
     elbow.add(hand);
 
-    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.04, 16), jointMat);
-    wrist.rotation.x = Math.PI / 2;
-    hand.add(wrist);
+    const wristBall = new THREE.Mesh(new THREE.SphereGeometry(0.036, 20, 20), jointMat);
+    hand.add(wristBall);
 
-    const palm = new THREE.Mesh(createRoundedBox(0.086, 0.072, 0.036, 0.018, 0.008), titaniumMat);
-    palm.position.set(0, 0, 0.042);
+    const palm = new THREE.Mesh(createRoundedBox(0.098, 0.076, 0.038, 0.022, 0.009), titaniumMat);
+    palm.position.set(0, 0.005, 0.056);
     hand.add(palm);
 
-    const fingerMeshes = [];
-    const fingerOffsets = [
-      { pos: [-side * 0.032, 0.024, 0.065], rot: [0.22, -side * 0.35, -side * 0.3] },
-      { pos: [0, 0.028, 0.074], rot: [-0.24, 0, 0] },
-      { pos: [side * 0.028, 0.020, 0.072], rot: [-0.22, side * 0.18, 0] },
+    // Dorsal armor plate + inner palm pad + glowing cyan palm accent dot
+    const dorsalPlate = new THREE.Mesh(createRoundedBox(0.074, 0.052, 0.012, 0.012, 0.004), jointMat);
+    dorsalPlate.position.set(side * 0.006, 0.006, 0.074);
+    hand.add(dorsalPlate);
+
+    const palmPad = new THREE.Mesh(createRoundedBox(0.068, 0.048, 0.012, 0.012, 0.004), pedestalMat);
+    palmPad.position.set(-side * 0.006, 0.004, 0.036);
+    hand.add(palmPad);
+
+    const palmCore = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.015, 20), cyanEmissiveMat.clone());
+    palmCore.position.set(-side * 0.006, 0.004, 0.029);
+    palmCore.rotation.y = Math.PI;
+    hand.add(palmCore);
+
+    // 4 Articulated 2-Segment Fingers (Opposable Thumb + Index + Middle + Ring)
+    const fingerSpecs = [
+      { pos: [-side * 0.048, -0.006, 0.044], rot: [0.24, -side * 0.55, -side * 0.48], len1: 0.034, len2: 0.028, r: 0.0105, thumb: true },
+      { pos: [-side * 0.025, 0.032, 0.064],  rot: [-0.95, -side * 0.10, -side * 0.12], len1: 0.038, len2: 0.030, r: 0.0095 },
+      { pos: [0,             0.036, 0.068],  rot: [-0.98, 0,             0],             len1: 0.042, len2: 0.032, r: 0.010 },
+      { pos: [side * 0.025,  0.031, 0.063],  rot: [-0.92, side * 0.12,   side * 0.12],  len1: 0.035, len2: 0.027, r: 0.0092 },
     ];
-    for (const fg of fingerOffsets) {
+    const fingerMeshes = [];
+    for (const fs of fingerSpecs) {
       const fGroup = new THREE.Group();
-      fGroup.position.set(...fg.pos);
-      fGroup.rotation.set(...fg.rot);
-      fGroup.userData.baseRotX = fg.rot[0];
-      fGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), jointMat));
-      const phalanx = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.008, 0.052, 12), titaniumMat);
-      phalanx.rotation.x = Math.PI / 2;
-      phalanx.position.z = 0.026;
-      fGroup.add(phalanx);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 10), jointMat);
-      tip.position.z = 0.053;
-      fGroup.add(tip);
+      fGroup.position.set(...fs.pos);
+      fGroup.rotation.set(...fs.rot);
+      fGroup.userData.baseRotX = fs.rot[0];
+      fGroup.userData.isThumb = !!fs.thumb;
+
+      // Knuckle servo sphere
+      fGroup.add(new THREE.Mesh(new THREE.SphereGeometry(fs.r * 1.25, 14, 14), jointMat));
+
+      // Proximal phalanx along +Z
+      const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(fs.r * 0.92, fs.r, fs.len1, 14), titaniumMat);
+      seg1.rotation.x = Math.PI / 2;
+      seg1.position.z = fs.len1 * 0.5;
+      fGroup.add(seg1);
+
+      // Middle hinge joint + Distal phalanx group (curls inward naturally)
+      const midPivot = new THREE.Group();
+      midPivot.position.z = fs.len1;
+      midPivot.rotation.x = fs.thumb ? 0.25 : 0.42;
+      midPivot.userData.baseDistalX = midPivot.rotation.x;
+      midPivot.add(new THREE.Mesh(new THREE.SphereGeometry(fs.r * 1.05, 12, 12), jointMat));
+
+      const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(fs.r * 0.72, fs.r * 0.90, fs.len2, 12), titaniumMat);
+      seg2.rotation.x = Math.PI / 2;
+      seg2.position.z = fs.len2 * 0.5;
+      midPivot.add(seg2);
+
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(fs.r * 0.85, 12, 12), pedestalMat);
+      tip.position.z = fs.len2;
+      midPivot.add(tip);
+
+      fGroup.add(midPivot);
+      fGroup.userData.midPivot = midPivot;
       hand.add(fGroup);
       fingerMeshes.push(fGroup);
     }
 
-    return { shoulder, elbow, hand, fingers: fingerMeshes };
+    return { shoulder, elbow, hand, fingers: fingerMeshes, wristLed };
   }
 
   const leftArm = createArm(-1);
@@ -728,9 +787,9 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     nod: 780,
     shake: 800,
     scan: 1600,
-    roam: 3600,
-    peek_side: 4400,
-    hide_bottom: 4200,
+    roam: 4600,
+    peek_side: 6400,
+    hide_bottom: 4400,
     inspect: 2800,
   };
 
@@ -739,11 +798,11 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     const side = Math.random() > 0.5 ? 1 : -1;
     autoBehavior = kind;
     behaviorStart = performance.now();
-    behaviorDur = durationMs || GESTURE_DURATIONS[kind] || 3600;
-    gestureMeta = { side, roamX: side * Math.max(0.5, hw - 0.85) * (0.55 + Math.random() * 0.45), halfW: hw };
+    behaviorDur = durationMs || GESTURE_DURATIONS[kind] || 4200;
+    gestureMeta = { side, roamX: side * Math.max(0.55, hw - 0.80) * (0.60 + Math.random() * 0.40), halfW: hw };
 
-    if (kind === "roam") notifyBehavior("UNIT · ROAMING");
-    else if (kind === "peek_side") notifyBehavior("UNIT · PEEKING");
+    if (kind === "roam") notifyBehavior("UNIT · WALKING");
+    else if (kind === "peek_side") notifyBehavior("UNIT · WALKING TO SIDE");
     else if (kind === "hide_bottom") notifyBehavior("UNIT · HIDING");
     else if (kind === "inspect") notifyBehavior("UNIT · CURIOUS");
   }
@@ -830,9 +889,10 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       }
     }
 
-    // Autonomous roaming / hiding / expressive moods while idle
+    // Autonomous walking, hiding, peeking & expressive moods while idle
     let spatialExpr = "";
     let spatialYaw = 0, spatialPitch = 0, spatialRoll = 0, spatialEyeY = 1, spatialEyeX = 1;
+    let spatialBodyYaw = 0, spatialWalkHop = 0, spatialArmPose = null, fingerGrip = 0;
     if (!isSleep && !isWake && !gestureName && !isTypingLook && botState === "idle") {
       if (!autoBehavior && now > nextAutoTs) {
         const pool = ["roam", "peek_side", "hide_bottom", "inspect", "wink", "dance", "spin", "sneeze", "yawn", "cool", "laugh"];
@@ -855,40 +915,80 @@ export function mountNovaBot3D(containerEl, opts = {}) {
         if (bp >= 1) {
           homeNow(true);
         } else if (autoBehavior === "roam") {
-          if (bp < 0.72) {
+          if (bp < 0.36) {
+            const step = Math.sin(bp * Math.PI * 10);
             targetPosX = gestureMeta.roamX;
-            spatialYaw = -side * 0.22;
-            spatialExpr = bp > 0.3 && bp < 0.55 ? "curious" : "smile";
+            spatialWalkHop = Math.abs(step) * 0.065;
+            spatialBodyYaw = side * 0.42 + step * 0.08;
+            spatialYaw = -side * 0.14;
+            spatialArmPose = { lx: -0.15 + step * 0.42, rx: -0.15 - step * 0.42, lex: -0.22, rex: -0.22 };
+            spatialExpr = "smile";
+          } else if (bp < 0.72) {
+            targetPosX = gestureMeta.roamX;
+            spatialYaw = -side * 0.24;
+            spatialExpr = bp > 0.45 && bp < 0.62 ? "curious" : "smile";
           } else {
+            const step = Math.sin(bp * Math.PI * 10);
             targetPosX = 0;
+            spatialWalkHop = Math.abs(step) * 0.065;
+            spatialBodyYaw = -side * 0.38 + step * 0.08;
+            spatialArmPose = { lx: -0.15 + step * 0.40, rx: -0.15 - step * 0.40, lex: -0.22, rex: -0.22 };
+            spatialExpr = "happy";
           }
         } else if (autoBehavior === "peek_side") {
-          if (bp < 0.28) {
-            // Slide completely off-screen to hide!
-            targetPosX = side * (hw + 0.72);
-            spatialYaw = side * 0.45;
+          if (bp < 0.34) {
+            // Phase 1: Walk briskly over toward the side edge with stepping bounce & arm swing
+            const step = Math.sin(bp * Math.PI * 12);
+            targetPosX = side * (hw + 0.44);
+            spatialWalkHop = Math.abs(step) * 0.07;
+            spatialBodyYaw = side * 0.56 + step * 0.08;
+            spatialYaw = side * 0.15;
+            spatialArmPose = { lx: -0.18 + step * 0.46, rx: -0.18 - step * 0.46, lex: -0.25, rex: -0.25 };
+            spatialExpr = "curious";
+          } else if (bp < 0.44) {
+            // Phase 2: Tucked briefly behind the wall edge catching breath
+            notifyBehavior("UNIT · HIDING");
+            targetPosX = side * (hw + 0.52);
+            spatialBodyYaw = side * 0.32;
             spatialExpr = "shy";
-          } else if (bp < 0.74) {
-            // Peek head slightly back around the edge!
-            targetPosX = side * (hw - 0.08);
-            spatialYaw = -side * 0.36;
-            spatialRoll = -side * 0.20;
+          } else if (bp < 0.84) {
+            // Phase 3: Lean around edge gripping frame with inner detailed hand & peek right at user!
+            notifyBehavior("UNIT · PEEKING");
+            targetPosX = side * (hw + 0.16);
+            spatialBodyYaw = -side * 0.12;
+            spatialYaw = -side * 0.44 + Math.sin(bp * Math.PI * 5) * 0.08;
+            spatialRoll = -side * 0.30;
+            spatialPitch = 0.04;
+            spatialEyeY = 1.12;
+            fingerGrip = 0.48; // curl detailed fingers holding the bezel edge!
+            // Inner arm reaches out onto the screen frame edge while outer arm stays tucked
+            spatialArmPose = side === 1
+              ? { lx: -0.62, lz: -0.52, lex: -0.35, rx: 0.15, rz: 0.05 }
+              : { rx: -0.62, rz: 0.52, rex: -0.35, lx: 0.15, lz: -0.05 };
             spatialExpr = "peek";
           } else {
+            // Phase 4: Walk happily back to center!
+            notifyBehavior("UNIT · ONLINE");
+            const step = Math.sin(bp * Math.PI * 10);
             targetPosX = 0;
+            spatialWalkHop = Math.abs(step) * 0.065;
+            spatialBodyYaw = -side * 0.34;
+            spatialArmPose = { lx: -0.15 + step * 0.38, rx: -0.15 - step * 0.38 };
             spatialExpr = "smile";
           }
         } else if (autoBehavior === "hide_bottom") {
-          if (bp < 0.26) {
+          if (bp < 0.25) {
             // Duck completely below bottom edge
             targetPosY = -1.95;
             spatialPitch = 0.25;
             spatialExpr = "shy";
-          } else if (bp < 0.75) {
-            // Rise just enough for head & eyes to peek over the edge!
-            targetPosY = -1.10;
-            spatialPitch = -0.10;
+          } else if (bp < 0.76) {
+            // Rise just enough for head, eyes & both gripping hands to peek over bottom ledge!
+            targetPosY = -1.04;
+            spatialPitch = -0.08;
             spatialYaw = Math.sin(bp * Math.PI * 6) * 0.28;
+            fingerGrip = 0.55;
+            spatialArmPose = { lx: -0.78, rx: -0.78, lz: -0.22, rz: 0.22, lex: -0.32, rex: -0.32 };
             spatialExpr = "peek";
           } else {
             targetPosY = 0;
@@ -926,12 +1026,12 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       ambientMood = "";
     }
 
-    // Smooth positional glide + bank roll toward travel velocity
+    // Smooth positional glide + walking cadence + bank roll toward travel velocity
     const dxVel = targetPosX - posX;
     posX += dxVel * lerp(4.2);
     posY += (targetPosY - posY) * lerp(4.8);
     posZ += (targetPosZ - posZ) * lerp(4.0);
-    root.position.set(posX, posY, posZ);
+    root.position.set(posX, posY + spatialWalkHop, posZ);
 
     if (!isDragging) { dragYaw *= 0.92; dragPitch *= 0.92; }
 
@@ -940,7 +1040,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       const easeSpin = gProg < 0.5 ? 2 * gProg * gProg : 1 - Math.pow(-2 * gProg + 2, 2) / 2;
       spinYawOffset = easeSpin * Math.PI * 2;
     }
-    root.rotation.y += (dragYaw + spinYawOffset - root.rotation.y) * lerp(10);
+    root.rotation.y += (dragYaw + spinYawOffset + spatialBodyYaw - root.rotation.y) * lerp(8.5);
     root.rotation.x += (dragPitch - root.rotation.x) * lerp(10);
     root.rotation.z += (Math.max(-0.22, Math.min(0.22, -dxVel * 0.18)) - root.rotation.z) * lerp(6);
 
@@ -1004,7 +1104,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
     // Gesture & Mood Overrides
     let shockJump = 0;
-    let overrideArmPose = null;
+    let overrideArmPose = spatialArmPose;
 
     if (gestureName === "greet") {
       targetHeadRoll += Math.sin(gProg * Math.PI) * 0.18;
@@ -1218,12 +1318,21 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     rightArm.hand.rotation.z += (rHandZ - rightArm.hand.rotation.z) * lerp(11.0);
 
     for (const [armIdx, arm] of [leftArm, rightArm].entries()) {
+      if (arm.wristLed) {
+        arm.wristLed.material.emissive.setHex(eyeColorHex);
+        arm.wristLed.material.emissiveIntensity = isSleep ? 0.15 : ledPower * 0.72;
+      }
       (arm.fingers || []).forEach((fg, fIdx) => {
-        const curl = isSleep ? 0.28
-          : gestureName === "shock" ? -0.32
-          : (gestureName === "greet" && armIdx === 1) ? -0.15
-          : Math.sin(tPhase * 1.4 + fIdx * 0.7 + armIdx) * 0.08;
+        const curl = isSleep ? 0.35
+          : gestureName === "shock" ? -0.36
+          : fingerGrip ? fingerGrip
+          : (gestureName === "greet" && armIdx === 1) ? -0.18
+          : Math.sin(tPhase * 1.4 + fIdx * 0.7 + armIdx) * 0.10;
         fg.rotation.x = (fg.userData.baseRotX || 0) + curl;
+        if (fg.userData.midPivot) {
+          const midCurl = gestureName === "shock" ? -0.25 : fingerGrip ? fingerGrip * 0.75 : curl * 0.65;
+          fg.userData.midPivot.rotation.x = (fg.userData.midPivot.userData.baseDistalX || 0) + midCurl;
+        }
       });
     }
 
