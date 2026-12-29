@@ -53,6 +53,7 @@
     --contrast-ink: #070709;
     --bevel-hi: rgba(255, 255, 255, 0.06);
     --cap-shadow: #020203;
+    --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
     --dot-grid: rgba(255, 255, 255, 0.045);
     --mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
     --sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -70,6 +71,7 @@
     --contrast-ink: #0c0c0e;
     --bevel-hi: rgba(255, 255, 255, 0.07);
     --cap-shadow: #070709;
+    --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
     --dot-grid: rgba(255, 255, 255, 0.04);
   }
 
@@ -85,9 +87,10 @@
     --muted: #5c6678;
     --contrast-fill: #0f172a;
     --contrast-ink: #ffffff;
-    --bevel-hi: rgba(255, 255, 255, 0.9);
-    --cap-shadow: #c2c8d4;
-    --dot-grid: rgba(15, 23, 42, 0.055);
+    --bevel-hi: rgba(255, 255, 255, 0.95);
+    --cap-shadow: #e4e8f0;
+    --panel-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    --dot-grid: rgba(15, 23, 42, 0.04);
   }
   body[data-surface="light"][data-accent="cyan"] {
     --accent: #0891b2;
@@ -158,7 +161,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 12px;
-    box-shadow: inset 0 1px 0 var(--bevel-hi), 0 4px 16px rgba(0, 0, 0, 0.14);
+    box-shadow: inset 0 1px 0 var(--bevel-hi), var(--panel-shadow);
     overflow: hidden;
     flex-shrink: 0;
   }
@@ -313,7 +316,7 @@
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: 14px;
-    box-shadow: inset 0 1px 0 var(--bevel-hi), 0 6px 20px rgba(0, 0, 0, 0.16);
+    box-shadow: inset 0 1px 0 var(--bevel-hi), var(--panel-shadow);
     padding: 8px 0 9px;
     display: flex;
     flex-direction: column;
@@ -657,7 +660,7 @@
     border-radius: 12px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    box-shadow: inset 0 1px 0 var(--bevel-hi), 0 4px 16px rgba(0, 0, 0, 0.16);
+    box-shadow: inset 0 1px 0 var(--bevel-hi), var(--panel-shadow);
     flex-shrink: 0;
     transition: border-color 0.15s ease, border-radius 0.2s ease;
   }
@@ -694,8 +697,8 @@
   .send-btn:active { transform: translateY(1.5px); box-shadow: none; }
   .mic-btn {
     width: 42px;
-    background: var(--contrast-fill); border-color: var(--contrast-fill); color: var(--contrast-ink);
-    box-shadow: 0 3px 0 rgba(var(--accent-rgb), 0.45);
+    background: var(--accent); border-color: var(--accent); color: var(--accent-fg);
+    box-shadow: 0 2px 0 rgba(var(--accent-rgb), 0.3);
   }
   .mic-btn:active { transform: translateY(2px); box-shadow: none; }
   body[data-state="listening"] .mic-btn {
