@@ -1153,6 +1153,17 @@ class ActionExecutor:
         except Exception as exc:
             log.debug("UIA in-app search fallback on %s: %s", title, exc)
 
+        # 6.5 Vision-guided search/prompt box fallback for Chromium/PWA apps (Gemini, Pinterest, ChatGPT...)
+        if self.settings.gemini_api_key and not is_browser:
+            if self._vision_click("search bar or ask prompt text input box"):
+                time.sleep(0.15)
+                pyautogui.hotkey("ctrl", "a")
+                pyperclip.copy(q)
+                pyautogui.hotkey("ctrl", "v")
+                time.sleep(0.08)
+                pyautogui.press("enter")
+                return {"ok": True, "message": f"Searched for '{q}' inside {title[:40]}."}
+
         # 7. Standard in-app search shortcut fallback
         if any(k in tl for k in ("discord", "slack", "notion", "spotify", "pinterest", "chatgpt")):
             pyautogui.hotkey("ctrl", "k")
@@ -1483,6 +1494,200 @@ class ActionExecutor:
             return {"ok": False, "error": f"Unknown YouTube control: {action}"}
         pyautogui.press(key)
         return {"ok": True, "message": f"YouTube '{act}' done."}
+
+    def _get_top_non_nova_window(self) -> Optional[tuple[int, str]]:
+        user32 = ctypes.windll.user32
+        found: List[tuple[int, str]] = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.replace("\u200b", "").strip()
+            tl = title.lower()
+            if not title or tl in {"program manager", "windows input experience", "search"} or tl.startswith("nova"):
+                return True
+            found.append((int(hwnd), title))
+            return False
+
+        user32.EnumWindows(_cb, 0)
+        return found[0] if found else None
+
+    def _vision_click(self, target: str) -> bool:
+        """Use Gemini Vision on a live screenshot to locate and click a UI control by description."""
+        import io
+        import pyautogui
+        from google import genai
+        from google.genai import types
+
+        if not self.settings.gemini_api_key:
+            return False
+        try:
+            sw, sh = pyautogui.size()
+            img = pyautogui.screenshot()
+            img.thumbnail((1280, 1280))
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=80)
+            client = genai.Client(api_key=self.settings.gemini_api_key)
+            prompt = (
+                f"Find the UI element matching '{target}' on this Windows screen. "
+                "Return ONLY compact JSON: {\"found\": true, \"x\": <0-1000>, \"y\": <0-1000>} "
+                "where (x, y) is normalized 0..1000 center coordinates from top-left (0,0) to bottom-right (1000,1000). "
+                "If not visible, return {\"found\": false}."
+            )
+            resp = client.models.generate_content(
+                model=self.settings.gemini_model,
+                contents=[types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"), prompt],
+                config=types.GenerateContentConfig(
+                    temperature=0.0,
+                    thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+                ) if "3." in (self.settings.gemini_model or "") else types.GenerateContentConfig(temperature=0.0),
+            )
+            raw = (resp.text or "").strip()
+            m = re.search(r"\{.*\}", raw, re.DOTALL)
+            if not m:
+                return False
+            data = json.loads(m.group(0))
+            if not data.get("found"):
+                return False
+            nx = max(0, min(1000, float(data.get("x", 0))))
+            ny = max(0, min(1000, float(data.get("y", 0))))
+            px, py = int(nx * sw / 1000.0), int(ny * sh / 1000.0)
+            pyautogui.FAILSAFE = False
+            pyautogui.click(px, py)
+            return True
+        except Exception as exc:
+            log.debug("Vision click failed for %r: %s", target, exc)
+            return False
+
+    def _tool_wait_seconds(self, seconds: float = 1.5) -> dict:
+        dur = max(0.2, min(6.0, float(seconds or 1.5)))
+        time.sleep(dur)
+        return {"ok": True, "message": f"Waited {dur:.1f}s."}
+
+    def _tool_inspect_screen_ui(self, question: str = "") -> dict:
+        """Inspect interactive UI controls on the active window and optionally describe screen state."""
+        win_info = self._get_top_non_nova_window()
+        elements: List[str] = []
+        title = "Desktop"
+        if win_info:
+            hwnd, title = win_info
+            try:
+                from pywinauto import Desktop
+
+                win = Desktop(backend="uia").window(handle=hwnd)
+                for ctype in ("Button", "Edit", "MenuItem", "TabItem", "Hyperlink"):
+                    for c in win.descendants(control_type=ctype):
+                        txt = (c.window_text() or c.element_info.name or "").strip()
+                        if not txt or len(txt) > 55:
+                            continue
+                        r = c.rectangle()
+                        if r.right <= r.left or r.bottom <= r.top:
+                            continue
+                        tag = f"{ctype}:{txt}"
+                        if tag not in elements:
+                            elements.append(tag)
+                        if len(elements) >= 35:
+                            break
+                    if len(elements) >= 35:
+                        break
+            except Exception as exc:
+                log.debug("UIA inspect failed: %s", exc)
+        msg = f"Active window: {title}. Visible UI elements: " + (", ".join(elements) if elements else "none via UIA")
+        vis_q = question.strip() or (
+            "List the main visible clickable buttons, menus, templates, or input boxes on screen concisely."
+            if len(elements) <= 5 else ""
+        )
+        if vis_q and self.settings.gemini_api_key:
+            vis = self._tool_analyze_screen(vis_q)
+            if vis.get("ok"):
+                msg += f". Vision: {vis.get('message')}"
+        return {"ok": True, "message": msg}
+
+    def _tool_click_ui_element(self, target: str, app_name: str = "") -> dict:
+        """Click any button, field, tab, link, or menu item by label using UIA + Gemini Vision fallback."""
+        import pyautogui
+        from pywinauto import Desktop
+
+        q = (target or "").strip()
+        if not q:
+            return {"ok": False, "error": "Specify which UI element to click."}
+
+        if app_name.strip():
+            _focus_window_by_title(re.escape(app_name.strip()))
+            time.sleep(0.25)
+
+        win_info = self._get_top_non_nova_window()
+        if win_info:
+            hwnd, title = win_info
+            self._focus_hwnd(hwnd)
+            cleaned = q.lower()
+            tokens = [t for t in re.split(r"\s+", cleaned) if len(t) >= 2]
+            best_ctrl = None
+            best_label = ""
+            best_score = 0
+            try:
+                win = Desktop(backend="uia").window(handle=hwnd)
+                for ctype in ("Button", "Edit", "MenuItem", "TabItem", "Hyperlink", "ListItem", "CheckBox", "ComboBox", "Text"):
+                    for c in win.descendants(control_type=ctype):
+                        txt = (c.window_text() or c.element_info.name or "").strip()
+                        if not txt:
+                            continue
+                        r = c.rectangle()
+                        if r.right <= r.left or r.bottom <= r.top:
+                            continue
+                        tl = txt.lower()
+                        score = 0
+                        if tl == cleaned:
+                            score += 60
+                        elif cleaned in tl:
+                            score += 26
+                        score += sum(9 for tok in tokens if tok in tl)
+                        if score > best_score:
+                            best_score = score
+                            best_ctrl = c
+                            best_label = txt
+            except Exception as exc:
+                log.debug("UIA click scan error: %s", exc)
+
+            if best_ctrl is not None and best_score >= 9:
+                try:
+                    best_ctrl.invoke()
+                except Exception:
+                    try:
+                        best_ctrl.click_input()
+                    except Exception:
+                        r = best_ctrl.rectangle()
+                        pyautogui.click((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+                return {"ok": True, "message": f"Clicked '{best_label[:50]}'."}
+
+        if self._vision_click(q):
+            return {"ok": True, "message": f"Clicked '{q}' on screen."}
+        return {"ok": False, "error": f"Could not find '{q}' on screen."}
+
+    def _tool_type_into_field(self, field: str, text: str, press_enter: bool = False, replace_existing: bool = True) -> dict:
+        """Click/focus a specific input box or field by name and type text into it."""
+        import pyautogui
+        import pyperclip
+
+        clicked = self._tool_click_ui_element(field)
+        if not clicked.get("ok"):
+            return clicked
+        time.sleep(0.15)
+        pyautogui.FAILSAFE = False
+        if replace_existing:
+            pyautogui.hotkey("ctrl", "a")
+        pyperclip.copy(text)
+        pyautogui.hotkey("ctrl", "v")
+        if press_enter:
+            time.sleep(0.08)
+            pyautogui.press("enter")
+        return {"ok": True, "message": f"Typed into '{field}'."}
 
     def _tool_analyze_screen(self, question: str = "Briefly describe what is on my screen.") -> dict:
         import io

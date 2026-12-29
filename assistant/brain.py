@@ -557,6 +557,47 @@ def _build_gemini_tools():
             parameters=types.Schema(type=types.Type.OBJECT, properties={}),
         ),
         types.FunctionDeclaration(
+            name="inspect_screen_ui",
+            description="Inspect visible buttons, text fields, tabs, and links on the currently active window (plus optional visual screen summary) before clicking or typing.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"question": types.Schema(type=types.Type.STRING, description="Optional visual question about what is on screen.")},
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="click_ui_element",
+            description="Click any button, tab, link, icon, menu item, or field on screen by visible label/description (uses Windows UI Automation + Vision coordinate fallback).",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "target": types.Schema(type=types.Type.STRING, description="Button, link, tab, or field label/description (e.g. 'Blank presentation', 'New meeting', 'Log in', 'Schedule')."),
+                    "app_name": types.Schema(type=types.Type.STRING, description="Optional app window title to focus first."),
+                },
+                required=["target"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="type_into_field",
+            description="Click/focus a specific input box or text field by label (e.g. 'Email', 'Ask Gemini', 'Search', 'Title') and paste text into it.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "field": types.Schema(type=types.Type.STRING, description="Input field label or description."),
+                    "text": types.Schema(type=types.Type.STRING, description="Exact text to type."),
+                    "press_enter": types.Schema(type=types.Type.BOOLEAN),
+                },
+                required=["field", "text"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="wait_seconds",
+            description="Wait 1-4 seconds after opening an app or clicking a button so the window finishes loading before the next action.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"seconds": types.Schema(type=types.Type.NUMBER)},
+            ),
+        ),
+        types.FunctionDeclaration(
             name="power_action",
             description="Control PC power state: lock, sleep, restart, shutdown.",
             parameters=types.Schema(
@@ -702,7 +743,14 @@ class AssistantBrain:
             "Keep spoken replies short, natural, and direct (1-2 sentences unless asked for detail). "
             "Avoid markdown, emojis, or bullet lists because replies are read aloud. "
             "Never give up or say you cannot do something if ANY of your tools can fulfill the intent directly or partially. "
-            "For multi-part commands, chain multiple tools together in sequence. "
+            "For multi-part commands, chain multiple tools together in sequence and DO NOT stop after only opening the app! "
+            "MULTI-STEP APP & UI WORKFLOWS: When asked to do an action inside an app after opening it "
+            "(e.g. 'Open PowerPoint and create a file named AI', 'Open Zoom and arrange a meeting', 'Open Pinterest and search kkr', 'Login in Pinterest using X', 'Open Gemini and ask/search X'): "
+            "1) Call open_app first (unless already active), "
+            "2) Call wait_seconds(seconds=2.0) so the window appears, "
+            "3) Call inspect_screen_ui() if unsure what buttons/fields exist, "
+            "4) Call click_ui_element(...) for buttons/templates/tabs ('Blank presentation', 'New meeting', 'Schedule', 'Log in'), type_into_field(field=..., text=..., press_enter=True) for specific inputs ('Email', 'Ask Gemini', 'Search'), or search_in_app(...). "
+            "Never blindly call type_text on a fresh window unless the input box is already confirmed focused — prefer type_into_field! "
             "CRITICAL CONTINUITY & FOLLOW-UP RULES: Always remember and build upon Session memory and Active desktop state! "
             "When the user gives a follow-up with words like 'it', 'in it', 'on it', 'there', 'that', 'first link', 'second result', 'his', 'her', 'their': "
             "- If they just searched or opened a page and say 'open first link in it', 'click the second result', 'open Wikipedia link', or 'click Images', call click_on_page on the CURRENT page (NEVER open_app and NEVER start an unrelated new page!). "
@@ -955,7 +1003,7 @@ class AssistantBrain:
             return self._fast("web_search", {"query": m.group(1).strip(), "site": "google"}, user_text=text)
 
         m = re.match(r"^search\s+(.+)$", text, re.IGNORECASE)
-        if m and not any(w in low for w in ("on my screen", "screen")):
+        if m and not any(w in low for w in ("on my screen", "screen")) and not re.search(r"\s+(?:in|on)\s+[a-z0-9 .]+$", low):
             raw_q = re.sub(r"\b(?:there|in\s+it|on\s+it|here)\b", "", m.group(1).strip(), flags=re.IGNORECASE).strip()
             has_pronoun = bool(re.search(r"\b(?:his|her|their|that)\b", raw_q.lower()))
             if raw_q and not has_pronoun:
@@ -1031,7 +1079,17 @@ class AssistantBrain:
             config=config,
         )
 
-        # Direct action tools already return a clear spoken message; skip a second LLM round-trip for speed
+        low_u = user_text.lower()
+        is_multistep = any(
+            tok in low_u
+            for tok in (
+                " and ", " then ", " after ", " using ", " named ", " called ",
+                " inside ", " arrange ", " schedule ", " login", " log in", " sign in",
+                " create ", " make ", " write ", " fill ", " select ",
+            )
+        )
+
+        # Direct action tools already return a clear spoken message; skip a second LLM round-trip for simple 1-step commands
         direct_reply_tools = {
             "open_app", "close_app", "window_control", "web_search", "search_in_app",
             "click_on_page", "browser_action", "youtube_control", "play_youtube",
@@ -1039,7 +1097,7 @@ class AssistantBrain:
             "send_whatsapp_message", "open_whatsapp_chat", "make_whatsapp_call",
             "make_phone_call", "control_volume", "set_brightness", "media_control",
             "set_timer", "add_note", "add_reminder", "take_screenshot", "open_windows_setting",
-            "type_text", "press_shortcut", "add_contact",
+            "type_text", "press_shortcut", "add_contact", "click_ui_element", "type_into_field",
         }
 
         final_text = ""
@@ -1070,7 +1128,7 @@ class AssistantBrain:
                     types.Part.from_function_response(name=fn_name, response=result or {})
                 )
 
-            if all_direct and direct_msgs:
+            if not is_multistep and all_direct and direct_msgs:
                 final_text = " ".join(direct_msgs)
                 break
 
