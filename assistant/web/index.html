@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="./icon.svg" />
 <title>Nova</title>
 <style>
-  /* ── Pure OLED Matte Black Design System (Zero Gradients) ── */
+  /* ── OLED Hardware Console Theme (Zero AI-Slop) ─────────── */
   :root,
   body[data-accent="emerald"] {
     --accent: #10b981;
@@ -35,25 +35,25 @@
   }
 
   body {
-    --bg: #050506;
-    --surface: #0d0d10;
-    --surface-2: #141418;
-    --surface-3: #1b1b21;
-    --border: #202027;
-    --border-strong: #2e2e38;
-    --text: #f4f4f5;
-    --muted: #8b8b97;
-    --danger: #ef4444;
-    --warn: #f59e0b;
+    --bg: #040405;
+    --surface: #0b0b0e;
+    --surface-2: #121216;
+    --surface-3: #19191f;
+    --border: #1e1e26;
+    --border-strong: #2d2d39;
+    --text: #f4f4f6;
+    --muted: #7a7a88;
+    --mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+    --sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   body[data-surface="charcoal"] {
-    --bg: #111114;
-    --surface: #18181c;
-    --surface-2: #202026;
-    --surface-3: #282830;
-    --border: #2b2b34;
-    --border-strong: #3b3b47;
+    --bg: #101013;
+    --surface: #17171b;
+    --surface-2: #1e1e24;
+    --surface-3: #26262f;
+    --border: #2a2a34;
+    --border-strong: #3a3a48;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -64,29 +64,30 @@
     overflow: hidden;
     background: var(--bg);
     color: var(--text);
-    font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--sans);
     user-select: none;
     -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
   }
   input, textarea, .bubble { user-select: text; -webkit-user-select: text; }
-  button, input, textarea, .tile, .orb-stage { touch-action: manipulation; }
+  button, input, textarea, .dock-pill, .faceplate { touch-action: manipulation; }
 
-  /* Subtle active edge frame */
+  /* Subtle active edge rail */
   .edge-frame {
     position: fixed;
     inset: 0;
     z-index: 25;
     pointer-events: none;
     border: 1.5px solid transparent;
-    transition: border-color 0.2s ease;
+    transition: border-color 0.25s ease;
   }
-  body[data-state="listening"] .edge-frame { border-color: rgba(var(--accent-rgb), 0.75); }
+  body[data-state="waking"]    .edge-frame { border-color: rgba(var(--accent-rgb), 0.55); }
+  body[data-state="listening"] .edge-frame { border-color: rgba(var(--accent-rgb), 0.85); }
   body[data-state="thinking"]  .edge-frame { border-color: rgba(var(--accent-rgb), 0.45); }
-  body[data-state="speaking"]  .edge-frame { border-color: rgba(var(--accent-rgb), 0.65); }
-  body[data-state="error"]     .edge-frame { border-color: rgba(239, 68, 68, 0.7); }
+  body[data-state="speaking"]  .edge-frame { border-color: rgba(var(--accent-rgb), 0.7); }
+  body[data-state="error"]     .edge-frame { border-color: rgba(239, 68, 68, 0.75); }
 
-  /* ── Layout ─────────────────────────────────────────────── */
+  /* ── Shell ──────────────────────────────────────────────── */
   .shell {
     position: relative;
     z-index: 5;
@@ -94,66 +95,68 @@
     flex-direction: column;
     height: 100vh;
     height: 100dvh;
-    max-width: 780px;
+    max-width: 820px;
     margin: 0 auto;
     padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
     gap: 8px;
   }
 
-  /* ── Header ─────────────────────────────────────────────── */
+  /* ── Top Console Bar + Inline Telemetry Rail ────────────── */
+  .console-top {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
   .topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 8px 10px 8px 12px;
-    border-radius: 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    flex-shrink: 0;
+    gap: 8px;
   }
 
   .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
 
-  .brand-glyph {
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--border-strong);
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-  }
-  .brand-dot {
-    width: 7px;
-    height: 7px;
+  .brand-led {
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--accent);
+    flex-shrink: 0;
+    transition: background 0.25s ease, transform 0.25s ease;
   }
+  body[data-state="sleeping"] .brand-led { background: #3f3f46; }
+  body[data-state="listening"] .brand-led { animation: led-pulse 1s ease-in-out infinite; }
+  body[data-state="error"] .brand-led { background: #ef4444; }
+  @keyframes led-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.45); opacity: 0.6; } }
 
-  .brand-title { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+  .brand-title { display: flex; flex-direction: column; min-width: 0; }
   .brand-row { display: flex; align-items: center; gap: 6px; }
   .brand-name {
-    font-size: 14.5px;
+    font-size: 14px;
     font-weight: 700;
-    letter-spacing: -0.01em;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     color: var(--text);
   }
   .demo-badge {
     display: none;
+    font-family: var(--mono);
     font-size: 9px;
     font-weight: 700;
-    letter-spacing: 0.06em;
-    padding: 1px 6px;
+    padding: 1px 5px;
     border-radius: 4px;
-    background: rgba(245, 158, 11, 0.16);
+    background: rgba(245, 158, 11, 0.14);
     color: #fbbf24;
     border: 1px solid rgba(245, 158, 11, 0.35);
   }
   .demo-badge.on { display: inline-block; }
   .brand-sub {
-    font-size: 10px;
-    font-weight: 500;
+    font-family: var(--mono);
+    font-size: 9.5px;
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
@@ -163,349 +166,276 @@
   .top-btns { display: flex; gap: 4px; align-items: center; }
 
   .icon-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 29px;
+    height: 29px;
+    border-radius: 7px;
     border: 1px solid var(--border);
     background: var(--surface-2);
     color: var(--muted);
     display: grid;
     place-items: center;
     cursor: pointer;
-    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
   }
-  .icon-btn:hover {
-    border-color: var(--border-strong);
-    color: var(--text);
-    background: var(--surface-3);
-  }
-  .icon-btn.active {
-    border-color: rgba(var(--accent-rgb), 0.5);
-    color: var(--accent);
-    background: rgba(var(--accent-rgb), 0.1);
-  }
+  .icon-btn:hover { border-color: var(--border-strong); color: var(--text); }
+  .icon-btn:active { transform: scale(0.93); }
+  .icon-btn.active { border-color: rgba(var(--accent-rgb), 0.5); color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }
   .icon-btn svg { width: 14px; height: 14px; }
 
-  /* ── Telemetry Row ──────────────────────────────────────── */
-  .hud-strip {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1fr;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .hud-card {
+  /* Single-line crisp telemetry ticker rail */
+  .telem-rail {
     display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 7px 9px;
-    border-radius: 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-  }
-
-  .hud-label {
-    font-size: 9.5px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    color: var(--muted);
-    display: flex;
+    align-items: center;
     justify-content: space-between;
-  }
-  .hud-label span { color: var(--text); font-variant-numeric: tabular-nums; }
-  .hud-val {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--text);
+    gap: 8px;
+    padding: 5px 12px;
+    border-top: 1px solid var(--border);
+    background: #070709;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-
-  .bar {
+  .telem-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .telem-item { display: inline-flex; align-items: center; gap: 5px; }
+  .telem-item strong { color: var(--text); font-weight: 600; }
+  .mini-bar {
+    width: 22px;
     height: 3px;
     border-radius: 2px;
     background: var(--surface-3);
     overflow: hidden;
   }
-  .bar > span {
+  .mini-bar > span {
     display: block;
     height: 100%;
-    border-radius: 2px;
-    background: var(--accent);
-    transition: width 0.4s ease;
     width: 0%;
+    background: var(--accent);
+    transition: width 0.35s ease;
   }
 
-  /* ── Security & Power Watch Alert Banner ────────────────── */
+  /* ── Alert Banner ───────────────────────────────────────── */
   .alert-banner {
     display: none;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 7px 11px;
-    border-radius: 10px;
+    padding: 6px 11px;
+    border-radius: 8px;
     background: rgba(245, 158, 11, 0.08);
-    border: 1px solid rgba(245, 158, 11, 0.35);
+    border: 1px solid rgba(245, 158, 11, 0.38);
     color: #fde68a;
     font-size: 11.5px;
     flex-shrink: 0;
+    animation: kineticSlideIn 0.25s ease;
   }
   .alert-banner.open { display: flex; }
-  .alert-close {
-    border: none;
-    background: transparent;
-    color: #fde68a;
-    font-size: 15px;
-    cursor: pointer;
-    padding: 0 4px;
-  }
+  .alert-close { border: none; background: transparent; color: #fde68a; font-size: 15px; cursor: pointer; }
 
-  /* ── Mode Switch Strip ──────────────────────────────────── */
-  .mode-switch {
+  /* ── Hardware Bot Module ("Faceplate") ──────────────────── */
+  .deck-wrap {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 4px;
-    padding: 3px;
-    border-radius: 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    align-self: center;
-    max-width: 100%;
+    flex-direction: column;
+    gap: 7px;
     flex-shrink: 0;
   }
-  .mode-tab {
-    border: 1px solid transparent;
-    background: transparent;
+  body.compact .deck-wrap,
+  body.compact .action-dock { display: none; }
+
+  .faceplate {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    transition: border-color 0.25s ease;
+  }
+  body[data-state="waking"] .faceplate,
+  body[data-state="listening"] .faceplate { border-color: rgba(var(--accent-rgb), 0.45); }
+
+  /* Corner calibration marks (industrial hardware feel, zero AI slop) */
+  .fp-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 9.5px;
     color: var(--muted);
-    font-size: 11px;
+    letter-spacing: 0.06em;
+  }
+  .fp-state-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    text-transform: uppercase;
+  }
+  .fp-controls { display: flex; align-items: center; gap: 5px; }
+
+  .fp-pill {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 9.5px;
     font-weight: 600;
-    padding: 4px 11px;
-    border-radius: 7px;
+    padding: 2px 8px;
+    border-radius: 5px;
     cursor: pointer;
     transition: all 0.15s ease;
   }
-  .mode-tab:hover { color: var(--text); }
-  .mode-tab.active {
-    background: var(--surface-3);
-    border-color: var(--border-strong);
-    color: var(--text);
-  }
-  .mode-tab.power-on {
-    color: var(--accent);
-    background: rgba(var(--accent-rgb), 0.1);
-    border-color: rgba(var(--accent-rgb), 0.25);
-  }
-  .mode-tab.power-off {
-    color: var(--accent-fg);
-    background: var(--accent);
-  }
-  .mode-tab.demo-on {
-    color: #fbbf24;
-    background: rgba(245, 158, 11, 0.12);
-    border-color: rgba(245, 158, 11, 0.35);
-  }
-
-  /* ── Hero Bot Companion ─────────────────────────────────── */
-  .hero {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    padding: 2px 0;
-  }
+  .fp-pill:hover { color: var(--text); border-color: var(--border-strong); }
+  .fp-pill.active { color: var(--text); background: var(--surface-3); border-color: var(--border-strong); }
+  .fp-pill.accent { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.4); background: rgba(var(--accent-rgb), 0.08); }
+  .fp-pill.warn { color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1); }
 
   .orb-stage {
     position: relative;
-    width: 150px;
-    height: 126px;
+    width: 220px;
+    height: 112px;
     cursor: pointer;
     display: grid;
     place-items: center;
-    transition: transform 0.18s ease;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .orb-stage:hover { transform: scale(1.03); }
-  .orb-stage:active { transform: scale(0.96); }
+  .orb-stage:active { transform: scale(0.97); }
+  #orbCanvas { width: 220px; height: 112px; display: block; }
 
-  #orbCanvas { width: 150px; height: 126px; display: block; }
-  #waveCanvas { width: 200px; height: 16px; margin-top: -4px; display: block; }
-
-  .status-pill {
-    margin-top: 2px;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--muted);
-    max-width: 96%;
+  /* Kinetic text prompt display under bot visor */
+  .kinetic-status {
+    width: 100%;
     text-align: center;
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    overflow: hidden;
+  }
+  .kinetic-status span.ks-text {
+    display: inline-block;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 92%;
   }
-  body[data-state="listening"] .status-pill {
-    color: var(--accent);
-    border-color: rgba(var(--accent-rgb), 0.55);
+  .kinetic-status span.ks-text.ks-anim {
+    animation: kineticTextSwap 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  body[data-state="error"] .status-pill {
-    color: #fca5a5;
-    border-color: rgba(239, 68, 68, 0.5);
+  body[data-state="waking"] .kinetic-status span.ks-text,
+  body[data-state="listening"] .kinetic-status span.ks-text { color: var(--accent); }
+  body[data-state="error"] .kinetic-status span.ks-text { color: #f87171; }
+
+  @keyframes kineticTextSwap {
+    from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+    to   { opacity: 1; transform: translateY(0); filter: blur(0); }
   }
 
-  /* ── Quick Action Tiles (Monochrome Matte) ──────────────── */
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
-    flex-shrink: 0;
-  }
-
-  .tile {
+  /* ── Single-Row Horizontal Action Dock (Replaces 4x2 Grid) ─ */
+  .action-dock {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 7px 8px;
-    border-radius: 10px;
+    overflow-x: auto;
+    padding: 2px 1px;
+    scrollbar-width: none;
+    flex-shrink: 0;
+  }
+  .action-dock::-webkit-scrollbar { display: none; }
+
+  .dock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 8px;
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--text);
-    font-size: 10.5px;
+    font-size: 11.2px;
     font-weight: 600;
-    cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease;
-    overflow: hidden;
     white-space: nowrap;
-  }
-  .tile:hover {
-    background: var(--surface-2);
-    border-color: var(--border-strong);
-  }
-  .tile-dot {
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-    background: var(--surface-2);
-    border: 1px solid var(--border-strong);
-    display: grid;
-    place-items: center;
+    cursor: pointer;
     flex-shrink: 0;
-    color: var(--text);
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
   }
-  .tile-dot svg { width: 11px; height: 11px; }
+  .dock-pill:hover { background: var(--surface-2); border-color: var(--border-strong); transform: translateY(-1px); }
+  .dock-pill:active { transform: scale(0.96); }
+  .dock-pill svg { width: 13px; height: 13px; color: var(--muted); }
+  .dock-pill:hover svg { color: var(--accent); }
 
-  /* ── Chat Stream ────────────────────────────────────────── */
+  /* ── Editorial Chat Feed with Kinetic Motion ────────────── */
   .chat {
     flex: 1;
     min-height: 0;
-    position: relative;
     overflow-y: auto;
-    padding: 4px 2px 6px;
+    padding: 6px 2px 8px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     user-select: text;
     scroll-behavior: smooth;
   }
   .chat::-webkit-scrollbar { width: 4px; }
   .chat::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
 
-  .scroll-bottom-btn {
-    position: fixed;
-    right: 18px;
-    bottom: 72px;
-    z-index: 20;
-    display: none;
-    align-items: center;
-    gap: 4px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    border: 1px solid var(--border-strong);
-    color: var(--text);
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .scroll-bottom-btn.visible { display: inline-flex; }
-
-  body.compact .hero,
-  body.compact .tiles { display: none; }
-
-  .card-group {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 11px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-  }
-  .card-group-title {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-
-  .live-pc-wrap { display: flex; flex-direction: column; gap: 8px; }
-  .live-pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .live-pc-title { font-size: 11px; font-weight: 700; color: var(--text); }
-  .live-pc-actions { display: flex; gap: 5px; }
-  .live-pc-img {
-    width: 100%; max-width: 340px; border-radius: 8px;
-    border: 1px solid var(--border-strong); display: block; cursor: zoom-in;
-    background: #000;
-  }
-
-  .lightbox {
-    position: fixed; inset: 0; z-index: 100;
-    background: rgba(5, 5, 6, 0.94);
-    display: none; flex-direction: column; align-items: center; justify-content: center;
-    padding: 14px; gap: 10px;
-  }
-  .lightbox.open { display: flex; }
-  .lightbox img { max-width: 96vw; max-height: 84vh; border-radius: 10px; border: 1px solid var(--border-strong); object-fit: contain; }
-  .lightbox-bar { display: flex; gap: 8px; align-items: center; }
-
   .msg {
     display: flex;
     flex-direction: column;
-    max-width: 86%;
+    max-width: 90%;
+    animation: kineticSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes kineticSlideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
   .msg.user { align-self: flex-end; align-items: flex-end; }
-  .msg.assistant { align-self: flex-start; align-items: flex-start; }
+  .msg.assistant { align-self: flex-start; align-items: flex-start; max-width: 94%; }
 
   .bubble {
-    padding: 9px 13px;
-    border-radius: 14px;
-    font-size: 13px;
-    line-height: 1.45;
+    padding: 10px 13px;
+    border-radius: 12px;
+    font-size: 13.2px;
+    line-height: 1.5;
     word-wrap: break-word;
   }
   .msg.user .bubble {
-    background: var(--surface-3);
+    background: var(--surface-2);
     border: 1px solid var(--border-strong);
     color: var(--text);
-    border-bottom-right-radius: 4px;
+    border-bottom-right-radius: 3px;
   }
   .msg.assistant .bubble {
     background: var(--surface);
     border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
     color: var(--text);
-    border-bottom-left-radius: 4px;
+    border-bottom-left-radius: 3px;
+  }
+
+  .k-word {
+    display: inline;
+    animation: kWordReveal 0.18s ease forwards;
+  }
+  @keyframes kWordReveal {
+    from { opacity: 0.15; }
+    to   { opacity: 1; }
   }
 
   .msg-meta {
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    font-family: var(--mono);
+    font-size: 9.5px;
     color: var(--muted);
-    margin-top: 3px;
-    padding: 0 3px;
+    margin-top: 4px;
+    padding: 0 2px;
     display: flex;
     align-items: center;
     gap: 5px;
@@ -513,84 +443,89 @@
   }
   .msg-act {
     border: 1px solid var(--border);
-    background: var(--surface-2);
+    background: var(--surface);
     color: var(--muted);
-    font-size: 9.5px;
+    font-family: var(--sans);
+    font-size: 10px;
     font-weight: 600;
     padding: 2px 7px;
-    border-radius: 6px;
+    border-radius: 5px;
     cursor: pointer;
+    transition: all 0.14s ease;
   }
   .msg-act:hover { color: var(--text); border-color: var(--border-strong); }
 
-  .fix-bar { display: flex; gap: 5px; margin-top: 6px; align-items: center; }
+  .fix-bar { display: flex; gap: 5px; margin-top: 7px; align-items: center; }
   .fix-input {
-    flex: 1;
-    min-width: 140px;
-    padding: 6px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border-strong);
-    background: var(--bg);
-    color: var(--text);
-    font-size: 12px;
-    outline: none;
-    font-family: inherit;
+    flex: 1; min-width: 140px; padding: 6px 10px; border-radius: 7px;
+    border: 1px solid var(--border-strong); background: var(--bg); color: var(--text);
+    font-size: 12px; outline: none; font-family: inherit;
   }
   .fix-input:focus { border-color: var(--accent); }
 
-  .thinking-dots { display: inline-flex; gap: 4px; padding: 2px; }
-  .thinking-dots span {
-    width: 5px; height: 5px; border-radius: 50%;
-    background: var(--muted);
-    animation: bounce 1.0s infinite ease-in-out;
+  .thinking-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
   }
-  .thinking-dots span:nth-child(2) { animation-delay: 0.15s; }
-  .thinking-dots span:nth-child(3) { animation-delay: 0.3s; }
-  @keyframes bounce { 0%,80%,100% { opacity: 0.25; } 40% { opacity: 1; } }
+  .thinking-cursor {
+    width: 7px; height: 13px; background: var(--accent);
+    display: inline-block; animation: blinkCur 0.7s steps(2) infinite;
+  }
+  @keyframes blinkCur { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+  .scroll-bottom-btn {
+    position: fixed; right: 18px; bottom: 72px; z-index: 20;
+    display: none; align-items: center; gap: 4px; padding: 5px 10px;
+    border-radius: 999px; background: var(--surface-2);
+    border: 1px solid var(--border-strong); color: var(--text);
+    font-family: var(--mono); font-size: 10.5px; cursor: pointer;
+  }
+  .scroll-bottom-btn.visible { display: inline-flex; }
 
   /* ── Confirmation Sheet ─────────────────────────────────── */
   .confirm-card {
-    display: none;
-    flex-direction: column;
-    gap: 8px;
-    padding: 11px 13px;
-    border-radius: 12px;
-    background: var(--surface);
-    border: 1px solid rgba(245, 158, 11, 0.6);
-    flex-shrink: 0;
+    display: none; flex-direction: column; gap: 8px;
+    padding: 11px 13px; border-radius: 10px;
+    background: var(--surface); border: 1px solid rgba(245, 158, 11, 0.55); flex-shrink: 0;
   }
   .confirm-card.visible { display: flex; }
-  .confirm-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #fbbf24; font-weight: 700; }
+  .confirm-title { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #fbbf24; font-weight: 700; }
   .confirm-text { font-size: 12.8px; color: var(--text); line-height: 1.4; }
   .confirm-btns { display: flex; gap: 8px; }
 
   .btn {
-    flex: 1;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    padding: 9px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: opacity 0.15s ease, background 0.15s ease;
+    flex: 1; border: 1px solid transparent; border-radius: 8px; padding: 9px 12px;
+    font-size: 12px; font-weight: 600; cursor: pointer; transition: opacity 0.15s ease;
   }
-  .btn:hover { opacity: 0.92; }
+  .btn:hover { opacity: 0.9; }
   .btn-primary, .btn-confirm { background: var(--accent); color: var(--accent-fg); }
-  .btn-cancel  { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
-  .btn-ghost   { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+  .btn-cancel { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+  .btn-ghost { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
 
-  /* ── Composer ───────────────────────────────────────────── */
+  /* ── Tactile Command Composer ───────────────────────────── */
   .composer {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 5px 5px 14px;
-    border-radius: 14px;
+    padding: 5px 5px 5px 12px;
+    border-radius: 12px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
     flex-shrink: 0;
+    transition: border-color 0.15s ease;
   }
   .composer:focus-within { border-color: var(--accent); }
+  .cmd-prefix {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
 
   #cmdInput {
     flex: 1;
@@ -605,201 +540,178 @@
   #cmdInput::placeholder { color: var(--muted); }
 
   .send-btn, .mic-btn {
-    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border-strong);
+    width: 35px; height: 35px; border-radius: 8px; border: 1px solid var(--border-strong);
     display: grid; place-items: center; cursor: pointer; flex-shrink: 0; transition: all 0.15s ease;
   }
   .send-btn { background: var(--surface-2); color: var(--text); }
   .send-btn:hover { background: var(--surface-3); }
   .mic-btn { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-  body[data-state="listening"] .mic-btn { box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.25); }
-  .send-btn svg, .mic-btn svg { width: 16px; height: 16px; }
+  body[data-state="listening"] .mic-btn { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.25); }
+  .send-btn svg, .mic-btn svg { width: 15px; height: 15px; }
 
-  /* ── Drawers ────────────────────────────────────────────── */
+  /* ── Live PC Card & Lightbox ────────────────────────────── */
+  .live-pc-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .live-pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .live-pc-title { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text); }
+  .live-pc-actions { display: flex; gap: 5px; }
+  .live-pc-img { width: 100%; max-width: 350px; border-radius: 7px; border: 1px solid var(--border-strong); display: block; cursor: zoom-in; background: #000; }
+
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100; background: rgba(4, 4, 5, 0.95);
+    display: none; flex-direction: column; align-items: center; justify-content: center; padding: 14px; gap: 10px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 96vw; max-height: 84vh; border-radius: 8px; border: 1px solid var(--border-strong); object-fit: contain; }
+  .lightbox-bar { display: flex; gap: 8px; }
+
+  /* ── Drawers & PIN ──────────────────────────────────────── */
   .backdrop {
-    position: fixed; inset: 0; z-index: 30;
-    background: rgba(0, 0, 0, 0.72);
+    position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.74);
     opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
   }
   .backdrop.open { opacity: 1; pointer-events: auto; }
 
   .drawer {
-    position: fixed; left: 10px; right: 10px; bottom: 10px; max-width: 760px; margin: 0 auto;
-    max-height: 84vh; z-index: 40;
-    border-radius: 16px; background: var(--surface);
-    border: 1px solid var(--border-strong);
-    display: flex; flex-direction: column;
-    transform: translateY(112%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-    overflow: hidden;
+    position: fixed; left: 10px; right: 10px; bottom: 10px; max-width: 780px; margin: 0 auto;
+    max-height: 85vh; z-index: 40; border-radius: 14px; background: var(--surface);
+    border: 1px solid var(--border-strong); display: flex; flex-direction: column;
+    transform: translateY(112%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); overflow: hidden;
   }
   .drawer.open { transform: translateY(0); }
 
-  .drawer-head {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 12px 15px; border-bottom: 1px solid var(--border);
-  }
-  .drawer-head h2 { font-size: 14px; font-weight: 700; color: var(--text); }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 15px; border-bottom: 1px solid var(--border); }
+  .drawer-head h2 { font-size: 13.5px; font-weight: 700; color: var(--text); }
+  .drawer-body { padding: 12px 15px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 
-  .drawer-body {
-    padding: 12px 15px 14px; overflow-y: auto;
-    display: flex; flex-direction: column; gap: 10px;
+  .card-group {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 9px;
   }
+  .card-group-title { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+  .section-title { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
   .field label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
   .field input, .field select, .field textarea {
-    width: 100%; padding: 8px 10px; border-radius: 9px;
-    background: var(--bg); border: 1px solid var(--border-strong);
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border-strong);
     color: var(--text); font-size: 12.2px; outline: none; font-family: inherit;
   }
   .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
-  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text); padding: 3px 0; }
-  .section-title { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text); padding: 2px 0; }
 
   .contact-row {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 10px; border-radius: 10px;
-    background: var(--bg); border: 1px solid var(--border);
+    padding: 8px 10px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border);
   }
   .contact-info strong { font-size: 12.5px; display: block; color: var(--text); }
   .contact-info span { font-size: 11px; color: var(--muted); }
   .del-btn {
     border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.14); color: #fca5a5;
-    padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer;
+    padding: 4px 9px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;
   }
-  .drawer-foot {
-    display: flex; gap: 8px; padding: 10px 15px 12px; border-top: 1px solid var(--border);
-  }
+  .drawer-foot { display: flex; gap: 8px; padding: 10px 15px 12px; border-top: 1px solid var(--border); }
 
-  /* ── PIN Overlay (Pure Matte Black) ─────────────────────── */
   .pin-overlay {
-    position: fixed; inset: 0; z-index: 90;
-    background: var(--bg);
+    position: fixed; inset: 0; z-index: 90; background: var(--bg);
     display: none; align-items: center; justify-content: center; padding: 20px;
   }
   .pin-overlay.open { display: flex; }
   .pin-card {
-    width: 100%; max-width: 310px;
-    background: var(--surface); border: 1px solid var(--border-strong);
-    border-radius: 16px; padding: 22px 20px;
-    display: flex; flex-direction: column; gap: 12px; text-align: center;
+    width: 100%; max-width: 310px; background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 14px; padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; text-align: center;
   }
   .pin-card h2 { font-size: 17px; color: var(--text); }
   .pin-card p { font-size: 12px; color: var(--muted); }
   .pin-input {
     width: 100%; padding: 11px; font-size: 20px; letter-spacing: 6px; text-align: center;
-    border-radius: 10px; border: 1px solid var(--border-strong);
-    background: var(--bg); color: var(--text); outline: none;
+    border-radius: 9px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); outline: none;
   }
   .pin-input:focus { border-color: var(--accent); }
 
   .action-btn-pill {
-    display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 8px;
+    display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 7px;
     background: var(--accent); color: var(--accent-fg); font-size: 11.5px; font-weight: 600;
     text-decoration: none; border: none; cursor: pointer;
   }
   .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
-    padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-strong);
+    padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border-strong);
     background: var(--surface-2); color: var(--text); font-size: 11.2px; font-weight: 600; cursor: pointer;
   }
   .chip:hover { border-color: var(--accent); color: var(--accent); }
 
-  @media (max-width: 640px), (pointer: coarse) {
-    #cmdInput { font-size: 16px; }
-  }
+  @media (max-width: 640px), (pointer: coarse) { #cmdInput { font-size: 16px; } }
   @media (max-width: 420px) {
-    .topbar { padding: 6px 8px 6px 10px; }
-    .brand-name { font-size: 13.5px; }
-    .brand-sub { font-size: 9px; }
-    .top-btns { gap: 3px; }
-    .icon-btn { width: 27px; height: 27px; border-radius: 7px; }
-    .icon-btn svg { width: 13px; height: 13px; }
-    .mode-tab { font-size: 10px; padding: 4px 8px; }
+    .topbar { padding: 7px 8px 7px 10px; }
+    .icon-btn { width: 26px; height: 26px; }
+    .telem-rail { font-size: 9px; padding: 4px 10px; }
+    .telem-group { gap: 8px; }
   }
-  @media (max-height: 700px) {
-    .shell { padding: 8px 10px calc(9px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
-    .hud-card { padding: 5px 8px; }
-    .orb-stage { width: 116px; height: 98px; }
-    #orbCanvas { width: 116px; height: 98px; }
-    #waveCanvas { width: 160px; height: 12px; }
-    .tile { padding: 6px 6px; font-size: 9.8px; }
-    .composer { padding: 4px 5px 4px 12px; }
-    .send-btn, .mic-btn { width: 34px; height: 34px; }
+  @media (max-height: 640px) {
+    .orb-stage { height: 92px; }
+    #orbCanvas { height: 92px; }
+    .faceplate { padding: 6px 10px 8px; }
   }
-  @media (max-height: 540px) {
-    .hud-strip, .hero, .tiles { display: none; }
-    .shell { gap: 6px; padding: 6px 9px calc(6px + env(safe-area-inset-bottom, 0px)); }
-    .chat { min-height: 60px; }
+  @media (max-height: 520px) {
+    .deck-wrap, .action-dock { display: none; }
   }
-  body.kbd-open .hud-strip, body.kbd-open .hero, body.kbd-open .tiles { display: none; }
-  body.kbd-open .shell { gap: 6px; padding: 6px 9px calc(6px + env(safe-area-inset-bottom, 0px)); }
-  body.kbd-open .chat { min-height: 60px; }
+  body.kbd-open .deck-wrap, body.kbd-open .action-dock { display: none; }
 </style>
 </head>
-<body data-state="idle" data-accent="emerald">
+<body data-state="waking" data-accent="emerald">
   <div class="edge-frame"></div>
 
   <div class="shell">
-    <!-- Minimal Matte Header -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-glyph"><span class="brand-dot"></span></div>
-        <div class="brand-title">
-          <div class="brand-row">
-            <span class="brand-name" id="assistantName">Nova</span>
-            <span class="demo-badge" id="demoBadge">DEMO</span>
+    <!-- Unified Top Console + Telemetry Rail -->
+    <div class="console-top">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-led"></span>
+          <div class="brand-title">
+            <div class="brand-row">
+              <span class="brand-name" id="assistantName">Nova</span>
+              <span class="demo-badge" id="demoBadge">DEMO</span>
+            </div>
+            <span class="brand-sub" id="modeText">Initializing...</span>
           </div>
-          <span class="brand-sub" id="modeText">Connected</span>
         </div>
-      </div>
-      <div class="top-btns">
-        <button class="icon-btn" id="compactBtn" title="Toggle Compact Chat View">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-        </button>
-        <button class="icon-btn" id="toolsBtn" title="Clipboard Sync, Speedup & Quick Toggles">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-        </button>
-        <button class="icon-btn" id="helpBtn" title="Commands Guide">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </button>
-        <button class="icon-btn" id="objBtn" title="Switch Visual (Bot / Wireframe Globe / Cube / Wave)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="14.5" cy="11.5" r="1.2" fill="currentColor"/></svg>
-        </button>
-        <button class="icon-btn" id="themeBtn" title="Toggle OLED Black / Charcoal">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        </button>
-        <button class="icon-btn active" id="ttsBtn" title="Toggle Voice Reply">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-        </button>
-        <button class="icon-btn active" id="wakeBtn" title="Toggle Wake Word">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
-        </button>
-        <button class="icon-btn" id="contactsBtn" title="Contacts">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-        </button>
-        <button class="icon-btn" id="clearBtn" title="Clear Chat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-        </button>
-        <button class="icon-btn" id="settingsBtn" title="Settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        </button>
-      </div>
-    </header>
-
-    <!-- Live Telemetry Strip -->
-    <div class="hud-strip">
-      <div class="hud-card">
-        <div class="hud-label">CPU <span id="hudCpu">--</span></div>
-        <div class="bar"><span id="barCpu"></span></div>
-      </div>
-      <div class="hud-card">
-        <div class="hud-label">RAM <span id="hudRam">--</span></div>
-        <div class="bar"><span id="barRam"></span></div>
-      </div>
-      <div class="hud-card">
-        <div class="hud-label">BAT <span id="hudBat">--</span></div>
-        <div class="bar"><span id="barBat"></span></div>
-      </div>
-      <div class="hud-card" style="justify-content:center;align-items:center;">
-        <span class="hud-val" id="hudClock">--:--</span>
+        <div class="top-btns">
+          <button class="icon-btn" id="compactBtn" title="Compact Chat View">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+          <button class="icon-btn" id="toolsBtn" title="Clipboard Sync, Speedup & Quick Toggles">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+          <button class="icon-btn" id="helpBtn" title="Commands">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </button>
+          <button class="icon-btn" id="themeBtn" title="OLED Black / Charcoal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button class="icon-btn active" id="ttsBtn" title="Voice Reply">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          </button>
+          <button class="icon-btn active" id="wakeBtn" title="Wake Word">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+          </button>
+          <button class="icon-btn" id="contactsBtn" title="Contacts">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+          </button>
+          <button class="icon-btn" id="clearBtn" title="Clear Chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          </button>
+          <button class="icon-btn" id="settingsBtn" title="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="telem-rail">
+        <div class="telem-group">
+          <span class="telem-item">CPU <strong id="hudCpu">--</strong><span class="mini-bar"><span id="barCpu"></span></span></span>
+          <span class="telem-item">RAM <strong id="hudRam">--</strong><span class="mini-bar"><span id="barRam"></span></span></span>
+          <span class="telem-item">BAT <strong id="hudBat">--</strong><span class="mini-bar"><span id="barBat"></span></span></span>
+        </div>
+        <strong id="hudClock" style="color:var(--text);">--:--</strong>
       </div>
     </div>
 
@@ -809,36 +721,43 @@
       <button class="alert-close" id="alertCloseBtn" title="Dismiss">&times;</button>
     </div>
 
-    <!-- Mode, Laptop Power & Demo Switch -->
-    <div class="mode-switch">
-      <button class="mode-tab active" id="modeLaptopBtn" data-mode="laptop">Laptop</button>
-      <button class="mode-tab" id="modePhoneBtn" data-mode="phone">Phone</button>
-      <button class="mode-tab power-on" id="laptopPowerBtn" title="Start or standby Nova on laptop">Laptop On</button>
-      <button class="mode-tab" id="demoModeBtn" title="Toggle safe Guest Demo Mode">Demo Off</button>
-    </div>
-
-    <!-- Minimal Bot Companion -->
-    <section class="hero">
-      <div class="orb-stage" id="orbTrigger" title="Tap to speak (Ctrl+Space)">
-        <canvas id="orbCanvas" width="300" height="252"></canvas>
+    <!-- Hardware Bot Faceplate Module (Interactive Wake/Sleep + Eye Tracking) -->
+    <section class="deck-wrap">
+      <div class="faceplate" id="faceplate">
+        <div class="fp-top">
+          <div class="fp-state-tag">
+            <span id="fpTag">UNIT · WAKING UP</span>
+          </div>
+          <div class="fp-controls">
+            <button class="fp-pill active" id="modeLaptopBtn" data-mode="laptop">PC</button>
+            <button class="fp-pill" id="modePhoneBtn" data-mode="phone">PHONE</button>
+            <button class="fp-pill accent" id="laptopPowerBtn" title="Sleep or Wake Nova">AWAKE</button>
+            <button class="fp-pill" id="demoModeBtn" title="Toggle Guest Demo Mode">DEMO</button>
+            <button class="fp-pill" id="objBtn" title="Switch Visor Display">VISOR</button>
+          </div>
+        </div>
+        <div class="orb-stage" id="orbTrigger" title="Tap to speak or wake (Ctrl+Space)">
+          <canvas id="orbCanvas"></canvas>
+        </div>
+        <div class="kinetic-status" id="statusTextWrap">
+          <span class="ks-text" id="statusText">Waking unit...</span>
+        </div>
       </div>
-      <canvas id="waveCanvas" width="400" height="32"></canvas>
-      <div class="status-pill" id="statusText">Say "hello nova" or tap to speak</div>
     </section>
 
-    <!-- Monochrome Quick Action Tiles -->
-    <div class="tiles">
-      <button class="tile" data-fill="Text "><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>WhatsApp</button>
-      <button class="tile" data-prompt="Check unread emails"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg></span>Gmail</button>
-      <button class="tile" id="clipTile"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>Clipboard</button>
-      <button class="tile" id="speedupTile"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>Speedup</button>
-      <button class="tile" data-fill="Play "><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>YouTube</button>
-      <button class="tile" data-prompt="Open Downloads folder"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>Files</button>
-      <button class="tile" id="liveViewTile"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>Live PC</button>
-      <button class="tile" data-prompt="Look at my screen and describe it"><span class="tile-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>Screen AI</button>
-    </div>
+    <!-- Sleek Horizontal Action Dock -->
+    <nav class="action-dock">
+      <button class="dock-pill" data-fill="Text "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>WhatsApp</button>
+      <button class="dock-pill" data-prompt="Check unread emails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>Gmail</button>
+      <button class="dock-pill" id="clipTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Clipboard</button>
+      <button class="dock-pill" id="speedupTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Speedup</button>
+      <button class="dock-pill" id="liveViewTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>Live PC</button>
+      <button class="dock-pill" data-prompt="Look at my screen and describe it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Screen AI</button>
+      <button class="dock-pill" data-fill="Play "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>YouTube</button>
+      <button class="dock-pill" data-prompt="Open Downloads folder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Files</button>
+    </nav>
 
-    <!-- Chat Stream -->
+    <!-- Chat Feed -->
     <main class="chat" id="chat"></main>
     <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn">&darr; Latest</button>
 
@@ -852,8 +771,9 @@
       </div>
     </div>
 
-    <!-- Composer -->
+    <!-- Command Bar -->
     <form class="composer" id="cmdForm" autocomplete="off">
+      <span class="cmd-prefix">&gt;_</span>
       <input id="cmdInput" type="text" placeholder="Command Nova..." autocomplete="off" enterkeyhint="send" />
       <button class="send-btn" id="sendBtn" type="button" title="Send">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -878,8 +798,8 @@
   <!-- Mobile Remote PIN Screen -->
   <div class="pin-overlay" id="pinOverlay">
     <div class="pin-card">
-      <div style="width:44px;height:44px;margin:0 auto;border-radius:11px;background:var(--surface-2);border:1px solid var(--border-strong);display:grid;place-items:center;">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <div style="width:42px;height:42px;margin:0 auto;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-strong);display:grid;place-items:center;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       </div>
       <h2>Unlock Nova</h2>
       <p>Enter the 6-digit Mobile PIN from Nova Settings on your laptop.</p>
@@ -889,47 +809,47 @@
     </div>
   </div>
 
-  <!-- Clipboard Sync, Laptop Speedup & Quick Toggles Drawer -->
+  <!-- Clipboard Sync, Speedup & Quick Toggles Drawer -->
   <div class="drawer" id="toolsDrawer">
     <div class="drawer-head"><h2>Clipboard Sync &amp; Quick Controls</h2><button class="icon-btn" data-close>&times;</button></div>
-    <div class="drawer-body" style="gap:12px;">
-      <div class="section-title">Instant Clipboard Sync (Phone &lt;-&gt; Laptop)</div>
-      <div class="field">
-        <textarea id="clipSyncText" rows="3" placeholder="Pull laptop clipboard or paste text here to send to laptop..."></textarea>
+    <div class="drawer-body" style="gap:11px;">
+      <div class="card-group">
+        <div class="card-group-title">Instant Clipboard Sync (Phone &lt;-&gt; Laptop)</div>
+        <div class="field"><textarea id="clipSyncText" rows="3" placeholder="Pull laptop clipboard or paste text here..."></textarea></div>
+        <div class="chip-row">
+          <button type="button" class="chip" id="clipPullBtn">Pull from Laptop</button>
+          <button type="button" class="chip" id="clipCopyPhoneBtn">Copy to Phone</button>
+          <button type="button" class="chip" id="clipPushBtn">Push to Laptop</button>
+          <button type="button" class="chip" id="clipPasteBtn">Paste Live on Laptop</button>
+        </div>
       </div>
-      <div class="chip-row">
-        <button type="button" class="chip" id="clipPullBtn">Pull from Laptop</button>
-        <button type="button" class="chip" id="clipCopyPhoneBtn">Copy to Phone</button>
-        <button type="button" class="chip" id="clipPushBtn">Push to Laptop</button>
-        <button type="button" class="chip" id="clipPasteBtn">Paste Live on Laptop</button>
+      <div class="card-group">
+        <div class="card-group-title">Laptop Speedup &amp; Network</div>
+        <div class="chip-row">
+          <button type="button" class="chip" id="optTempBtn">Clean Temp Files</button>
+          <button type="button" class="chip" id="optHogsBtn">Clean + Close RAM Hogs</button>
+          <button type="button" class="chip" id="netSpeedBtn">Internet Speed Test</button>
+        </div>
       </div>
-
-      <hr style="border:none;border-top:1px solid var(--border);">
-      <div class="section-title">Laptop Speedup &amp; Network</div>
-      <div class="chip-row">
-        <button type="button" class="chip" id="optTempBtn">Clean Temp Files</button>
-        <button type="button" class="chip" id="optHogsBtn">Clean + Close RAM Hogs</button>
-        <button type="button" class="chip" id="netSpeedBtn">Internet Speed Test</button>
+      <div class="card-group">
+        <div class="card-group-title">Windows Quick Toggles</div>
+        <div class="chip-row">
+          <button type="button" class="chip" data-qtoggle="dnd">Do Not Disturb</button>
+          <button type="button" class="chip" data-qtoggle="bluetooth">Bluetooth</button>
+          <button type="button" class="chip" data-qtoggle="night_light">Night Light</button>
+          <button type="button" class="chip" data-qtoggle="hotspot">Mobile Hotspot</button>
+          <button type="button" class="chip" data-qtoggle="wifi">Wi-Fi</button>
+          <button type="button" class="chip" data-qtoggle="dark_mode">Windows Dark Mode</button>
+        </div>
       </div>
-
-      <hr style="border:none;border-top:1px solid var(--border);">
-      <div class="section-title">Windows Quick Toggles</div>
-      <div class="chip-row">
-        <button type="button" class="chip" data-qtoggle="dnd">Do Not Disturb</button>
-        <button type="button" class="chip" data-qtoggle="bluetooth">Bluetooth</button>
-        <button type="button" class="chip" data-qtoggle="night_light">Night Light</button>
-        <button type="button" class="chip" data-qtoggle="hotspot">Mobile Hotspot</button>
-        <button type="button" class="chip" data-qtoggle="wifi">Wi-Fi</button>
-        <button type="button" class="chip" data-qtoggle="dark_mode">Windows Dark Mode</button>
-      </div>
-      <div id="toolsResultBox" style="font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:8px 10px;min-height:34px;">Ready.</div>
+      <div id="toolsResultBox" style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;">Ready.</div>
     </div>
   </div>
 
   <!-- Commands Guide Drawer -->
   <div class="drawer" id="helpDrawer">
     <div class="drawer-head"><h2>Commands &amp; Features</h2><button class="icon-btn" data-close>&times;</button></div>
-    <div class="drawer-body" style="gap:12px;">
+    <div class="drawer-body" style="gap:11px;">
       <div class="section-title">One-Tap Commands</div>
       <div class="chip-row">
         <button class="chip" data-demo="Look at my screen and explain what's on it">Screen AI</button>
@@ -945,12 +865,12 @@
         <button class="chip" data-demo="Ring my laptop">Ring Laptop</button>
         <button class="chip" data-demo="Check battery">Battery</button>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);line-height:1.55;background:var(--bg);padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
-        <strong style="color:var(--text);">Supported examples:</strong><br>
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.55;background:var(--bg);padding:10px 12px;border-radius:9px;border:1px solid var(--border);">
+        <strong style="color:var(--text);">Tips:</strong><br>
+        • Tap the bot face to wake or speak anytime, or hover to make it track your cursor.<br>
         • WhatsApp: <b>"Send hi to Sabith B13 on WhatsApp"</b> / <b>"WhatsApp call Umma"</b><br>
         • Gmail: <b>"Open Gmail"</b> / <b>"Search gmail for invoice"</b> / <b>"Reply saying thanks"</b><br>
-        • Controls: <b>"Toggle Bluetooth"</b> / <b>"Turn on Do Not Disturb"</b> / <b>"Read clipboard"</b><br>
-        • Demo Mode: Turn on <b>Demo</b> when letting friends try Nova safely.
+        • Demo Mode: Toggle <b>DEMO</b> on the faceplate before handing your phone/PC to friends.
       </div>
     </div>
   </div>
@@ -960,10 +880,12 @@
     <div class="drawer-head"><h2>Contacts</h2><button class="icon-btn" data-close>&times;</button></div>
     <div class="drawer-body">
       <div id="contactsList" style="display:flex;flex-direction:column;gap:6px;"></div>
-      <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
-      <div class="field"><label>Name</label><input id="cName" placeholder="e.g. Mom" /></div>
-      <div class="field"><label>Phone Number</label><input id="cPhone" placeholder="e.g. +919876543210" /></div>
-      <div class="field"><label>Nicknames (comma-separated)</label><input id="cAliases" placeholder="e.g. amma, home" /></div>
+      <div class="card-group">
+        <div class="card-group-title">Add or Update</div>
+        <div class="field"><label>Name</label><input id="cName" placeholder="e.g. Mom" /></div>
+        <div class="field"><label>Phone Number</label><input id="cPhone" placeholder="e.g. +919876543210" /></div>
+        <div class="field"><label>Nicknames (comma-separated)</label><input id="cAliases" placeholder="e.g. amma, home" /></div>
+      </div>
     </div>
     <div class="drawer-foot"><button class="btn btn-primary" id="addContactBtn">Add / Update Contact</button></div>
   </div>
@@ -985,7 +907,6 @@
           </select>
         </div>
       </div>
-
       <div class="card-group">
         <div class="card-group-title">Demo, Security Watch &amp; Alerts</div>
         <div class="toggle-row"><span>Demo Mode (protect WhatsApp, Gmail &amp; power)</span><input type="checkbox" id="sDemoMode" /></div>
@@ -995,7 +916,6 @@
         <div class="toggle-row"><span>Auto-click Call in Phone Link</span><input type="checkbox" id="sPlAuto" /></div>
         <div class="toggle-row"><span>Skip confirmation prompt</span><input type="checkbox" id="sSkipConf" /></div>
       </div>
-
       <div class="card-group">
         <div class="card-group-title">AI Engines &amp; Speech</div>
         <div class="field"><label>Gemini API Key</label><input id="sKey" type="password" placeholder="Paste Gemini key" /></div>
@@ -1017,7 +937,6 @@
         <div class="field"><label>Default Country Code</label><input id="sCC" /></div>
         <div class="field"><label>Mic Sensitivity Threshold</label><input id="sThresh" /></div>
       </div>
-
       <div class="card-group">
         <div class="card-group-title">Voice Lock (Only My Voice)</div>
         <div id="vpStatus" style="font-size:11px;color:var(--muted);">Not enrolled yet</div>
@@ -1027,12 +946,11 @@
         </div>
         <div class="toggle-row"><span>Enable Voice Lock on commands</span><input type="checkbox" id="sVoiceLock" /></div>
       </div>
-
       <div class="card-group">
         <div class="card-group-title">Mobile Remote Access</div>
         <div class="field">
-          <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
-          <img id="mobileQrImg" alt="QR" style="display:none;margin:8px auto 0;width:128px;height:128px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:6px;" />
+          <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
+          <img id="mobileQrImg" alt="QR" style="display:none;margin:8px auto 0;width:128px;height:128px;border-radius:9px;border:1px solid var(--border);background:#fff;padding:6px;" />
         </div>
         <div class="field"><label>Mobile Remote PIN (6 digits)</label><input id="sPin" /></div>
         <div class="toggle-row"><span>Allow Phone Remote Access</span><input type="checkbox" id="sRemote" /></div>
@@ -1045,7 +963,7 @@
   </div>
 
 <script>
-  // ── Pure OLED Matte Surface & Accent ─────────────────────
+  // ── Surface & Accent State ───────────────────────────────
   const surfaces = ["oled", "charcoal"];
   let currentSurface = localStorage.getItem("nova_surface") || "oled";
   if (!surfaces.includes(currentSurface)) currentSurface = "oled";
@@ -1062,23 +980,18 @@
     document.body.dataset.accent = name;
     localStorage.setItem("nova_accent", name);
   }
-
   document.getElementById("themeBtn").onclick = () => {
     currentSurface = surfaces[(surfaces.indexOf(currentSurface) + 1) % surfaces.length];
     document.body.dataset.surface = currentSurface;
     localStorage.setItem("nova_surface", currentSurface);
   };
+  const accentHex = () => getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#10b981";
+  const accentRGB = () => getComputedStyle(document.body).getPropertyValue("--accent-rgb").trim() || "16, 185, 129";
 
-  function accentHex() {
-    return getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#10b981";
-  }
-  function accentRGB() {
-    return getComputedStyle(document.body).getPropertyValue("--accent-rgb").trim() || "16, 185, 129";
-  }
-
-  // ── Elements & State ─────────────────────────────────────
+  // ── Core Elements & State ────────────────────────────────
   const chatEl = document.getElementById("chat");
   const statusEl = document.getElementById("statusText");
+  const fpTag = document.getElementById("fpTag");
   const confirmCard = document.getElementById("confirmCard");
   const confirmText = document.getElementById("confirmText");
   const cmdInput = document.getElementById("cmdInput");
@@ -1094,26 +1007,22 @@
 
   let cmdHistory = JSON.parse(localStorage.getItem("nova_cmd_history") || "[]");
   let histIdx = cmdHistory.length;
-  let appState = "idle";
+  let appState = "waking";
   let voiceLockActive = false;
   let demoModeActive = false;
-  let wakeWordHint = 'Say "hello nova" or tap to speak';
+  let laptopActive = true;
+  let wakeWordHint = 'Say "hello nova" or tap visor';
   let thinkingBubble = null;
   let ripple = 0;
 
+  // Wake-up choreography & pointer eye tracking state
+  let wakeProgress = 0;
+  let wakeAnimStart = performance.now();
+  let happyUntil = 0;
+  let pointerX = 0, pointerY = 0, pointerActiveTs = 0;
+
   const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const lowPower = isMobileDevice || window.innerWidth <= 640;
-
-  // ── Minimal Geometric Centerpiece (No Glow Slop) ──────────
-  const orbModes = ["bot", "globe", "cube", "wave"];
-  let orbMode = localStorage.getItem("nova_obj_mode_v3") || "bot";
-  if (!orbModes.includes(orbMode)) orbMode = "bot";
-
-  document.getElementById("objBtn").onclick = () => {
-    orbMode = orbModes[(orbModes.indexOf(orbMode) + 1) % orbModes.length];
-    localStorage.setItem("nova_obj_mode_v3", orbMode);
-    ripple = 1;
-  };
 
   const compactBtn = document.getElementById("compactBtn");
   let isCompact = localStorage.getItem("nova_compact") === "1";
@@ -1134,182 +1043,275 @@
   });
   scrollBottomBtn.onclick = () => { chatEl.scrollTop = chatEl.scrollHeight; };
 
+  // Kinetic Status Updater (zero DOM-detach reflow re-trigger)
+  let lastStatusMsg = "";
+  function setStatusText(txt) {
+    if (!txt || txt === lastStatusMsg) return;
+    lastStatusMsg = txt;
+    statusEl.textContent = txt;
+    statusEl.classList.remove("ks-anim");
+    void statusEl.offsetWidth;
+    statusEl.classList.add("ks-anim");
+  }
+
+  // Rotating status prompt hints when idle so the text feels alive
+  let hintCycleIdx = 0;
+  setInterval(() => {
+    if (appState !== "idle" || !laptopActive) return;
+    const name = assistantNameEl.textContent || "Nova";
+    const pool = [
+      wakeWordHint,
+      `Try: "Check unread WhatsApp messages"`,
+      `Try: "Speed up laptop" or "Open Gmail"`,
+      `Tap visor or press Ctrl+Space`,
+    ];
+    hintCycleIdx = (hintCycleIdx + 1) % pool.length;
+    setStatusText(pool[hintCycleIdx].replace(/nova/gi, name));
+  }, 9000);
+
+  // ── HiDPI Visor Bot + Wake-Up Choreography + Eye Tracking ──
+  const orbModes = ["bot", "wave", "matrix"];
+  let orbMode = localStorage.getItem("nova_obj_mode_v4") || "bot";
+  if (!orbModes.includes(orbMode)) orbMode = "bot";
+  document.getElementById("objBtn").onclick = () => {
+    orbMode = orbModes[(orbModes.indexOf(orbMode) + 1) % orbModes.length];
+    localStorage.setItem("nova_obj_mode_v4", orbMode);
+    ripple = 1;
+    triggerWakeAnimation(true);
+  };
+
   const canvas = document.getElementById("orbCanvas");
   const ctx = canvas.getContext("2d");
-  const OW = 300, OH = 252;
+  const OW = 220, OH = 112;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   canvas.width = Math.round(OW * dpr);
   canvas.height = Math.round(OH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const CX = OW / 2, CY = OH / 2;
+
   let phase = 0, blinkTimer = 0, gazeX = 0, gazeY = 0, targetGazeX = 0, targetGazeY = 0;
 
-  const fibPoints = [];
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < 110; i++) {
-    const y = 1 - (i / 109) * 2;
-    const r = Math.sqrt(1 - y * y);
-    const theta = goldenAngle * i;
-    fibPoints.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
-  }
-  const cubeVerts = [];
-  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) cubeVerts.push([x, y, z]);
-  const cubeEdges = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  window.addEventListener("pointermove", (ev) => {
+    if (isMobileDevice) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width) return;
+    const dx = Math.max(-1, Math.min(1, (ev.clientX - (rect.left + rect.width / 2)) / 240));
+    const dy = Math.max(-1, Math.min(1, (ev.clientY - (rect.top + rect.height / 2)) / 180));
+    pointerX = dx * 9;
+    pointerY = dy * 5;
+    pointerActiveTs = performance.now();
+  });
 
-  function rot3D(x, y, z, ax, ay) {
-    const cy = Math.cos(ay), sy = Math.sin(ay);
-    const nx = x * cy + z * sy;
-    let nz = -x * sy + z * cy;
-    const cx = Math.cos(ax), sx = Math.sin(ax);
-    const ny = y * cx - nz * sx;
-    nz = y * sx + nz * cx;
-    return [nx, ny, nz];
+  function triggerWakeAnimation(sayBoot = false) {
+    appState = "waking";
+    document.body.dataset.state = "waking";
+    fpTag.textContent = "UNIT · WAKING UP";
+    wakeAnimStart = performance.now();
+    wakeProgress = 0;
+    if (sayBoot) setStatusText("Powering visor...");
   }
 
-  function renderBot(rgb, activeCol) {
-    const bob = Math.sin(phase * (appState === "speaking" ? 3.0 : 1.1)) * (appState === "speaking" ? 5 : 3);
-    blinkTimer = (blinkTimer + 1) % 150;
-    const isBlink = blinkTimer > 143 && appState === "idle";
-    if (Math.random() < 0.012 && appState === "idle") {
-      targetGazeX = (Math.random() - 0.5) * 12;
-      targetGazeY = (Math.random() - 0.5) * 6;
-    } else if (appState !== "idle") {
-      targetGazeX = 0; targetGazeY = -1;
+  function renderHardwareBot(now, col, rgb) {
+    const isSleeping = appState === "sleeping";
+    const isWaking = appState === "waking";
+    const isHappy = now < happyUntil;
+
+    let bootOpenH = 1;
+    let bootGazeX = 0, bootGazeY = 0;
+    let nodY = 0;
+
+    if (isWaking) {
+      wakeProgress = Math.min(1, (now - wakeAnimStart) / 1350);
+      if (wakeProgress < 0.25) {
+        // Horizontal CRT line opening vertically
+        bootOpenH = Math.max(0.05, wakeProgress / 0.25);
+        setStatusText("Booting visor...");
+      } else if (wakeProgress < 0.50) {
+        bootOpenH = 1.15; // wide-eyed wake pop
+        nodY = Math.sin(((wakeProgress - 0.25) / 0.25) * Math.PI) * -4;
+        setStatusText("Calibrating eyes...");
+      } else if (wakeProgress < 0.85) {
+        const scanT = (wakeProgress - 0.50) / 0.35;
+        bootGazeX = Math.sin(scanT * Math.PI * 2) * 10; // scan left then right!
+        bootGazeY = -1;
+        setStatusText("Scanning room...");
+      } else {
+        bootOpenH = 1;
+        nodY = Math.sin(((wakeProgress - 0.85) / 0.15) * Math.PI) * 3;
+      }
+      if (wakeProgress >= 1) {
+        appState = "idle";
+        document.body.dataset.state = "idle";
+        fpTag.textContent = "UNIT · ONLINE";
+        setStatusText(wakeWordHint);
+      }
     }
-    gazeX += (targetGazeX - gazeX) * 0.1;
-    gazeY += (targetGazeY - gazeY) * 0.1;
+
+    const bob = isSleeping ? Math.sin(phase * 0.55) * 1.5 : (nodY + Math.sin(phase * (appState === "speaking" ? 3.2 : 1.0)) * (appState === "speaking" ? 3.2 : 1.8));
     const by = CY + bob;
 
-    // Minimalist matte shell & visor
-    ctx.fillStyle = "#121216";
-    ctx.strokeStyle = appState === "idle" ? "#292932" : activeCol;
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(CX - 82, by - 64, 164, 128, 36); ctx.fill(); ctx.stroke();
+    // Gaze logic
+    if (isWaking) {
+      targetGazeX = bootGazeX; targetGazeY = bootGazeY;
+    } else if (appState === "thinking") {
+      targetGazeX = 7; targetGazeY = -4;
+    } else if (appState === "listening") {
+      targetGazeX = 0; targetGazeY = -1;
+    } else if (now - pointerActiveTs < 2500 && !isSleeping) {
+      targetGazeX = pointerX; targetGazeY = pointerY;
+    } else if (!isSleeping) {
+      if (Math.random() < 0.014) {
+        targetGazeX = (Math.random() - 0.5) * 11;
+        targetGazeY = (Math.random() - 0.5) * 5;
+      }
+    }
+    gazeX += (targetGazeX - gazeX) * (isWaking ? 0.25 : 0.12);
+    gazeY += (targetGazeY - gazeY) * (isWaking ? 0.25 : 0.12);
 
-    // Ear tabs
-    ctx.fillStyle = "#1e1e26";
-    ctx.beginPath(); ctx.roundRect(CX - 94, by - 20, 12, 40, 5); ctx.fill();
-    ctx.beginPath(); ctx.roundRect(CX + 82, by - 20, 12, 40, 5); ctx.fill();
+    // Outer matte faceplate bezel
+    const bw = 166, bh = 86;
+    ctx.fillStyle = "#08080b";
+    ctx.strokeStyle = isSleeping ? "#202028" : (appState === "idle" ? "#2f2f3b" : col);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.roundRect(CX - bw / 2, by - bh / 2, bw, bh, 22); ctx.fill(); ctx.stroke();
 
-    // Pure black inner screen
-    ctx.fillStyle = "#050506";
-    ctx.beginPath(); ctx.roundRect(CX - 66, by - 46, 132, 92, 24); ctx.fill();
+    // Side tactile lugs
+    ctx.fillStyle = "#1b1b22";
+    ctx.beginPath(); ctx.roundRect(CX - bw / 2 - 8, by - 14, 6, 28, 3); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(CX + bw / 2 + 2, by - 14, 6, 28, 3); ctx.fill();
 
-    const eyeCol = appState === "error" ? "#ef4444" : (appState === "idle" ? "#f4f4f5" : activeCol);
+    // Inner deep OLED visor
+    ctx.fillStyle = "#030304";
+    ctx.beginPath(); ctx.roundRect(CX - 70, by - 32, 140, 64, 15); ctx.fill();
+
+    // Wake-up initial scanline flash
+    if (isWaking && wakeProgress < 0.24) {
+      const scanW = 40 + (wakeProgress / 0.24) * 90;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.roundRect(CX - scanW / 2, by - 1.5, scanW, 3, 1.5); ctx.fill();
+      return;
+    }
+
+    // Sleeping eyelids + drift zzz dots
+    if (isSleeping) {
+      ctx.strokeStyle = "#52525b";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      for (const side of [-1, 1]) {
+        const ex = CX + side * 26;
+        ctx.beginPath(); ctx.arc(ex, by - 2, 10, 0.2, Math.PI - 0.2); ctx.stroke();
+      }
+      // Gentle rising breathing dot
+      const zp = (phase * 0.4) % 1;
+      ctx.fillStyle = `rgba(161,161,170,${(1 - zp) * 0.55})`;
+      ctx.font = "600 10px monospace";
+      ctx.fillText("z", CX + 50 + zp * 6, by - 12 - zp * 14);
+      return;
+    }
+
+    blinkTimer = (blinkTimer + 1) % 155;
+    const isBlink = (blinkTimer > 149 && appState === "idle") || (isWaking && wakeProgress > 0.78 && wakeProgress < 0.85);
+    const eyeCol = appState === "error" ? "#ef4444" : (appState === "idle" && !isHappy ? "#f4f4f6" : col);
     ctx.fillStyle = eyeCol;
+    ctx.strokeStyle = eyeCol;
 
     for (const side of [-1, 1]) {
       const ex = CX + side * 26 + gazeX;
-      const ey = by - 4 + gazeY;
-      if (isBlink) {
-        ctx.beginPath(); ctx.roundRect(ex - 12, ey - 2, 24, 4, 2); ctx.fill();
+      const ey = by - 2 + gazeY;
+
+      if (isHappy) {
+        // Happy inverted arc squint (^ ^)
+        ctx.lineWidth = 4; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.arc(ex, ey + 5, 11, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      } else if (isBlink) {
+        ctx.beginPath(); ctx.roundRect(ex - 12, ey - 1.5, 24, 3, 1.5); ctx.fill();
       } else if (appState === "listening") {
-        ctx.beginPath(); ctx.roundRect(ex - 11, ey - 15, 22, 30, 11); ctx.fill();
+        // Tall alert listening eyes + active pulse bar
+        const h = 24 + Math.abs(Math.sin(phase * 4.5 + side)) * 4;
+        ctx.beginPath(); ctx.roundRect(ex - 9, ey - h / 2, 18, h, 9); ctx.fill();
       } else if (appState === "thinking") {
-        const sy = Math.sin(phase * 4 + side) * 5;
-        ctx.beginPath(); ctx.arc(ex, ey + sy, 10, 0, Math.PI * 2); ctx.fill();
+        // One eye squinted, one looking up-right
+        if (side === -1) {
+          ctx.beginPath(); ctx.roundRect(ex - 10, ey - 5, 20, 10, 5); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.roundRect(ex - 9, ey - 11, 18, 22, 9); ctx.fill();
+        }
       } else {
-        ctx.beginPath(); ctx.roundRect(ex - 10, ey - 13, 20, 26, 9); ctx.fill();
+        const eh = Math.round(22 * bootOpenH);
+        const ew = Math.round(18 * (isWaking && wakeProgress < 0.45 ? 1.12 : 1));
+        ctx.beginPath(); ctx.roundRect(ex - ew / 2, ey - eh / 2, ew, eh, Math.min(ew, eh) / 2); ctx.fill();
+        // Tiny matte catchlight pupil cutout
+        ctx.fillStyle = "#030304";
+        ctx.beginPath(); ctx.arc(ex + gazeX * 0.25 - 2, ey + gazeY * 0.25 - 4, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = eyeCol;
       }
     }
 
-    // Minimalist audio level inside visor when speaking
+    // Minimalist tactile voice equalizer at bottom edge of visor when speaking
     if (appState === "speaking") {
-      ctx.fillStyle = activeCol;
-      for (let i = -2; i <= 2; i++) {
-        const h = 4 + Math.abs(Math.sin(phase * 5 + i * 0.9)) * 10;
-        ctx.beginPath(); ctx.roundRect(CX + i * 10 - 2.5, by + 25 - h / 2, 5, h, 2.5); ctx.fill();
+      ctx.fillStyle = col;
+      for (let i = -3; i <= 3; i++) {
+        const h = 3 + Math.abs(Math.sin(phase * 5.8 + i * 0.85)) * 7;
+        ctx.beginPath(); ctx.roundRect(CX + i * 7 - 1.5, by + 23 - h / 2, 3, h, 1.5); ctx.fill();
       }
+    } else if (appState === "listening") {
+      ctx.fillStyle = `rgba(${rgb},0.75)`;
+      const lw = 28 + Math.sin(phase * 4) * 14;
+      ctx.beginPath(); ctx.roundRect(CX - lw / 2, by + 23, lw, 2.5, 1.25); ctx.fill();
     }
   }
 
-  function renderGlobe(rgb) {
-    const r0 = 76;
-    const pts = fibPoints.map((p) => {
-      const [rx, ry, rz] = rot3D(p.x, p.y, p.z, phase * 0.25, phase * 0.5);
-      const s = 260 / (260 - rz * r0);
-      return { x: CX + rx * r0 * s, y: CY + ry * r0 * s, z: rz };
-    }).sort((a, b) => a.z - b.z);
-    for (const p of pts) {
-      const a = 0.2 + (p.z + 1) * 0.4;
-      ctx.fillStyle = p.z > 0.35 && appState !== "idle" ? `rgba(${rgb},${a})` : `rgba(244,244,245,${a * 0.85})`;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 1.8 + (p.z + 1) * 1.1, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  function renderCube(rgb) {
-    const sz = 52;
-    const pts = cubeVerts.map(([x, y, z]) => {
-      const [rx, ry, rz] = rot3D(x, y, z, phase * 0.45, phase * 0.65);
-      const s = 260 / (260 - rz * sz);
-      return { x: CX + rx * sz * s, y: CY + ry * sz * s };
-    });
-    ctx.strokeStyle = appState === "idle" ? "#d4d4d8" : `rgb(${rgb})`;
+  function renderWaveVisor(col) {
+    ctx.strokeStyle = appState === "sleeping" ? "#3f3f46" : col;
     ctx.lineWidth = 2.4;
-    for (const [a, b] of cubeEdges) {
-      ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); ctx.stroke();
-    }
-  }
-
-  function renderWaveCenter(rgb, amp) {
-    ctx.strokeStyle = appState === "idle" ? "#a1a1aa" : `rgb(${rgb})`;
-    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    for (let x = 20; x <= OW - 20; x += 6) {
-      const norm = (x - 20) / (OW - 40);
-      const env = Math.sin(norm * Math.PI);
-      const y = CY + Math.sin(norm * 10 + phase * 2.2) * (16 * amp) * env;
-      if (x === 20) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    const active = appState === "listening" || appState === "speaking" || appState === "waking";
+    const amp = appState === "sleeping" ? 2 : (active ? 22 : 7);
+    for (let x = 22; x <= OW - 22; x += 5) {
+      const n = (x - 22) / (OW - 44);
+      const y = CY + Math.sin(n * 12 + phase * (active ? 3.5 : 1.4)) * amp * Math.sin(n * Math.PI);
+      if (x === 22) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
 
+  function renderMatrixVisor(col, rgb) {
+    const colsN = 11, rowsN = 5, gap = 12;
+    const sx = CX - ((colsN - 1) * gap) / 2, sy = CY - ((rowsN - 1) * gap) / 2;
+    for (let r = 0; r < rowsN; r++) {
+      for (let c = 0; c < colsN; c++) {
+        const d = Math.hypot(c - 5, r - 2);
+        const v = appState === "sleeping" ? 0.12 : 0.25 + 0.75 * Math.max(0, Math.sin(phase * 2.4 - d * 0.9));
+        ctx.fillStyle = appState === "idle" ? `rgba(244,244,246,${v * 0.7})` : `rgba(${rgb},${v})`;
+        ctx.beginPath(); ctx.arc(sx + c * gap, sy + r * gap, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
   let lastFrame = 0;
-  function renderOrb(ts = 0) {
-    if (document.hidden) { setTimeout(() => requestAnimationFrame(renderOrb), 300); return; }
-    const minInterval = appState === "idle" ? 45 : 20;
-    if (ts - lastFrame < minInterval) { requestAnimationFrame(renderOrb); return; }
+  function renderLoop(ts = 0) {
+    if (document.hidden) { setTimeout(() => requestAnimationFrame(renderLoop), 300); return; }
+    const minInt = (appState === "idle" || appState === "sleeping") ? 36 : 16;
+    if (ts - lastFrame < minInt) { requestAnimationFrame(renderLoop); return; }
     lastFrame = ts;
     ctx.clearRect(0, 0, OW, OH);
-    const rgb = accentRGB(), col = accentHex();
-    const spd = appState === "idle" ? 0.025 : 0.07;
-    const amp = appState === "idle" ? 1 : 1.7;
-    phase += spd;
+    const col = accentHex(), rgb = accentRGB();
+    phase += (appState === "sleeping" ? 0.015 : appState === "idle" ? 0.03 : 0.075);
+
     if (ripple > 0) {
-      ripple = Math.max(0, ripple - 0.04);
-      ctx.strokeStyle = `rgba(${rgb},${ripple * 0.5})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(CX, CY, 54 + (1 - ripple) * 55, 0, Math.PI * 2); ctx.stroke();
+      ripple = Math.max(0, ripple - 0.045);
+      ctx.strokeStyle = `rgba(${rgb},${ripple * 0.45})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(CX - 86 - (1 - ripple) * 18, CY - 46 - (1 - ripple) * 10, 172 + (1 - ripple) * 36, 92 + (1 - ripple) * 20, 24); ctx.stroke();
     }
-    if (orbMode === "bot") renderBot(rgb, col);
-    else if (orbMode === "globe") renderGlobe(rgb);
-    else if (orbMode === "cube") renderCube(rgb);
-    else renderWaveCenter(rgb, amp);
-    requestAnimationFrame(renderOrb);
+    if (orbMode === "bot") renderHardwareBot(ts, col, rgb);
+    else if (orbMode === "wave") renderWaveVisor(col);
+    else renderMatrixVisor(col, rgb);
+    requestAnimationFrame(renderLoop);
   }
-  renderOrb();
+  requestAnimationFrame(renderLoop);
 
-  const waveCanvas = document.getElementById("waveCanvas");
-  const wCtx = waveCanvas.getContext("2d");
-  function renderWave() {
-    const W = waveCanvas.width, H = waveCanvas.height;
-    const active = appState === "listening" || appState === "speaking" || appState === "thinking";
-    wCtx.clearRect(0, 0, W, H);
-    if (!active) { requestAnimationFrame(renderWave); return; }
-    wCtx.strokeStyle = accentHex();
-    wCtx.lineWidth = 2;
-    wCtx.beginPath();
-    for (let x = 0; x <= W; x += 6) {
-      const norm = x / W;
-      const y = H / 2 + Math.sin(norm * 14 + phase * 3.2) * 10 * Math.sin(norm * Math.PI);
-      if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
-    }
-    wCtx.stroke();
-    requestAnimationFrame(renderWave);
-  }
-  renderWave();
-
-  // ── Clock & HUD + Alerts ─────────────────────────────────
+  // ── Clock, Telemetry & Alerts ────────────────────────────
   function tickClock() {
     document.getElementById("hudClock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
@@ -1363,11 +1365,12 @@
   if (!isRemotePwa) pollHud();
   setInterval(pollHud, lowPower ? 12000 : 6000);
 
-  // ── Chat Messages & Correction Actions ───────────────────
+  // ── Kinetic Chat Formatting & Word Reveal ────────────────
   const seenMsgIds = new Set();
   let lastUserCmd = "";
 
   function formatBubbleText(container, rawText) {
+    container.innerHTML = "";
     const lines = String(rawText || "").split(/\r?\n/);
     lines.forEach((line, lIdx) => {
       if (lIdx > 0) container.appendChild(document.createElement("br"));
@@ -1375,15 +1378,12 @@
       for (const part of parts) {
         if (!part) continue;
         if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-          const st = document.createElement("strong");
-          st.textContent = part.slice(2, -2);
-          container.appendChild(st);
+          const st = document.createElement("strong"); st.textContent = part.slice(2, -2); container.appendChild(st);
         } else if (/^https?:\/\//.test(part)) {
           const a = document.createElement("a");
           a.href = part; a.target = "_blank"; a.rel = "noopener";
           a.style.cssText = "color:var(--accent);text-decoration:underline;word-break:break-all;";
-          a.textContent = part;
-          container.appendChild(a);
+          a.textContent = part; container.appendChild(a);
         } else {
           container.appendChild(document.createTextNode(part));
         }
@@ -1391,7 +1391,32 @@
     });
   }
 
-  function addMessage(role, text, id = null) {
+  function animateBubbleText(container, rawText) {
+    const words = String(rawText || "").split(/(\s+)/);
+    if (words.length <= 2 || words.length > 140) {
+      formatBubbleText(container, rawText);
+      return;
+    }
+    let idx = 0;
+    const stepMs = Math.max(10, Math.min(24, Math.floor(380 / words.length)));
+    const timer = setInterval(() => {
+      const chunk = words.slice(idx, idx + 2).join("");
+      idx += 2;
+      if (chunk) {
+        const sp = document.createElement("span");
+        sp.className = "k-word";
+        sp.textContent = chunk;
+        container.appendChild(sp);
+      }
+      chatEl.scrollTop = chatEl.scrollHeight;
+      if (idx >= words.length) {
+        clearInterval(timer);
+        formatBubbleText(container, rawText);
+      }
+    }, stepMs);
+  }
+
+  function addMessage(role, text, id = null, kinetic = true) {
     if (id !== null && id !== undefined) {
       if (seenMsgIds.has(id)) return;
       seenMsgIds.add(id);
@@ -1403,13 +1428,17 @@
     wrap.className = `msg ${role}`;
     const b = document.createElement("div");
     b.className = "bubble";
-    if (role === "assistant") formatBubbleText(b, text);
-    else b.textContent = text;
+    if (role === "assistant") {
+      if (kinetic) animateBubbleText(b, text);
+      else formatBubbleText(b, text);
+    } else {
+      b.textContent = text;
+    }
     const m = document.createElement("div");
     m.className = "msg-meta";
     const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const metaLabel = document.createElement("span");
-    metaLabel.textContent = `${role === "user" ? "YOU" : assistantNameEl.textContent.toUpperCase()} · ${t}`;
+    metaLabel.textContent = `${role === "user" ? "YOU" : (assistantNameEl.textContent || "NOVA").toUpperCase()} · ${t}`;
     m.appendChild(metaLabel);
 
     if (role === "user" && text) {
@@ -1440,9 +1469,7 @@
         const go = document.createElement("button");
         go.type = "button"; go.className = "action-btn-pill"; go.style.marginTop = "0"; go.textContent = "Fix";
         const sendFix = () => {
-          const v = fi.value.trim();
-          if (!v) return;
-          bar.remove();
+          const v = fi.value.trim(); if (!v) return; bar.remove();
           sendText(prevCmdForReply ? `Correction to my previous command "${prevCmdForReply}": ${v}` : `Correction: ${v}`);
         };
         go.onclick = sendFix;
@@ -1464,7 +1491,7 @@
     if (thinkingBubble) return;
     const wrap = document.createElement("div");
     wrap.className = "msg assistant";
-    wrap.innerHTML = `<div class="bubble"><span class="thinking-dots"><span></span><span></span><span></span></span></div>`;
+    wrap.innerHTML = `<div class="bubble"><span class="thinking-line"><span>PROCESSING</span><span class="thinking-cursor"></span></span></div>`;
     chatEl.appendChild(wrap);
     thinkingBubble = wrap;
     chatEl.scrollTop = chatEl.scrollHeight;
@@ -1472,14 +1499,26 @@
   function removeThinking() { if (thinkingBubble) { thinkingBubble.remove(); thinkingBubble = null; } }
 
   function setState(state, message) {
+    if (state === "idle" && !laptopActive) state = "sleeping";
     appState = state;
     document.body.dataset.state = state;
+    const labels = {
+      sleeping: "UNIT · SLEEPING",
+      waking: "UNIT · WAKING UP",
+      idle: "UNIT · ONLINE",
+      listening: "UNIT · LISTENING",
+      thinking: "UNIT · THINKING",
+      speaking: "UNIT · SPEAKING",
+      error: "UNIT · ATTENTION",
+    };
+    fpTag.textContent = labels[state] || "UNIT · ONLINE";
     if (state === "thinking") showThinking();
-    if (message) statusEl.textContent = message;
-    else if (state === "idle") statusEl.textContent = wakeWordHint;
-    else if (state === "listening") statusEl.textContent = "Listening...";
-    else if (state === "thinking") statusEl.textContent = "Thinking...";
-    else if (state === "speaking") statusEl.textContent = "Speaking...";
+    if (message) setStatusText(message);
+    else if (state === "idle") setStatusText(wakeWordHint);
+    else if (state === "sleeping") setStatusText("Sleeping · Tap visor or AWAKE to wake");
+    else if (state === "listening") setStatusText("Listening... speak now");
+    else if (state === "thinking") setStatusText("Processing command...");
+    else if (state === "speaking") setStatusText("Speaking reply...");
   }
 
   function setConfirmation(prompt) {
@@ -1488,35 +1527,33 @@
   }
 
   const laptopPowerBtn = document.getElementById("laptopPowerBtn");
-  let laptopActive = true;
-
   function applyHeader(data) {
     const name = data.assistant_name || "Nova";
     assistantNameEl.textContent = name;
     document.title = name;
     if (data.accent_color) applyAccent(data.accent_color);
     voiceLockActive = !!data.voice_lock_enabled;
+    const wasActive = laptopActive;
     laptopActive = data.laptop_active !== false;
     demoModeActive = !!data.demo_mode;
     demoBadge.classList.toggle("on", demoModeActive);
-    demoModeBtn.textContent = demoModeActive ? "Demo On" : "Demo Off";
-    demoModeBtn.classList.toggle("demo-on", demoModeActive);
-    if (laptopPowerBtn) {
-      laptopPowerBtn.textContent = laptopActive ? "Laptop On" : "Start Laptop";
-      laptopPowerBtn.classList.toggle("power-on", laptopActive);
-      laptopPowerBtn.classList.toggle("power-off", !laptopActive);
-    }
+    demoModeBtn.textContent = demoModeActive ? "DEMO ON" : "DEMO";
+    demoModeBtn.classList.toggle("warn", demoModeActive);
+    laptopPowerBtn.textContent = laptopActive ? "AWAKE" : "SLEEP";
+    laptopPowerBtn.classList.toggle("accent", laptopActive);
     modeText.textContent = demoModeActive
-      ? "Guest Demo Mode"
-      : (data.gemini_ready ? (voiceLockActive ? "Voice Locked" : "Full Access") : "Offline Mode");
+      ? "Guest Demo"
+      : (!laptopActive ? "Standby" : (data.gemini_ready ? (voiceLockActive ? "Voice Locked" : "Online") : "Offline"));
     wakeBtn.classList.toggle("active", !!data.wake_word_enabled);
     if (ttsBtn) ttsBtn.classList.toggle("active", data.tts_enabled !== false);
     const wake0 = (data.wake_words && data.wake_words[0]) || "hello nova";
     const hk = (data.hotkey || "ctrl+space").toUpperCase();
     wakeWordHint = !laptopActive
-      ? "Standby · Tap Start Laptop to wake"
-      : (data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap to speak`);
-    if (appState === "idle") statusEl.textContent = wakeWordHint;
+      ? "Sleeping · Tap visor or AWAKE to wake"
+      : (data.wake_word_enabled ? `Say "${wake0}" or press ${hk}` : `Press ${hk} or tap visor`);
+    if (!laptopActive && appState !== "sleeping") setState("sleeping");
+    else if (laptopActive && !wasActive) triggerWakeAnimation(true);
+    else if (appState === "idle") setStatusText(wakeWordHint);
   }
 
   laptopPowerBtn.onclick = async () => {
@@ -1526,7 +1563,8 @@
     laptopActive = !!res.active;
     const stateData = await apiGet("/api/state").catch(() => ({}));
     applyHeader({ ...stateData, laptop_active: laptopActive });
-    setState("idle", laptopActive ? "Laptop active" : "Laptop in standby");
+    if (laptopActive) triggerWakeAnimation(true);
+    else setState("sleeping");
   };
 
   demoModeBtn.onclick = async () => {
@@ -1556,16 +1594,12 @@
       TUNNEL_SOURCES.map(async (src) => {
         const headers = src.includes("api.github.com") ? { Accept: "application/vnd.github.raw+json" } : {};
         const sep = src.includes("?") ? "&" : "?";
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 4500);
+        const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), 4500);
         try {
           const res = await fetch(`${src}${sep}t=${Date.now()}`, { headers, cache: "no-store", signal: ctrl.signal });
-          clearTimeout(tid);
-          if (!res.ok) return null;
+          clearTimeout(tid); if (!res.ok) return null;
           const payload = await res.json();
-          if (payload && payload.ct && payload.iv && payload.salt) {
-            return { url: await decryptTunnelPayload(payload, pin), ts: Number(payload.updated_at || 0) };
-          }
+          if (payload && payload.ct && payload.iv && payload.salt) return { url: await decryptTunnelPayload(payload, pin), ts: Number(payload.updated_at || 0) };
           return null;
         } catch (_) { clearTimeout(tid); return null; }
       })
@@ -1577,12 +1611,10 @@
 
   async function probeEndpoint(baseUrl, pin) {
     if (!baseUrl) return null;
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 6500);
+    const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), 6500);
     try {
       const res = await fetch(`${baseUrl}/api/auth_check`, { headers: pin ? { "X-Nova-Pin": pin } : {}, signal: ctrl.signal });
-      clearTimeout(tid);
-      return res.ok ? await res.json() : null;
+      clearTimeout(tid); return res.ok ? await res.json() : null;
     } catch (_) { clearTimeout(tid); return null; }
   }
 
@@ -1621,7 +1653,7 @@
     localStorage.setItem("nova_target_mode_v2", targetMode);
     modeLaptopBtn.classList.toggle("active", targetMode === "laptop");
     modePhoneBtn.classList.toggle("active", targetMode === "phone");
-    if (appState === "idle") statusEl.textContent = targetMode === "phone" ? "Phone Mode" : wakeWordHint;
+    if (appState === "idle") setStatusText(targetMode === "phone" ? "Phone Mode ready" : wakeWordHint);
   }
   modeLaptopBtn.onclick = () => setTargetMode("laptop");
   modePhoneBtn.onclick = () => setTargetMode("phone");
@@ -1634,8 +1666,7 @@
   }
 
   async function fetchWithTimeout(url, opts = {}, timeoutMs = 12000) {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), timeoutMs);
     try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(tid); }
   }
 
@@ -1689,7 +1720,7 @@
   }
 
   function addPhoneActionMessage(text, action) {
-    addMessage("assistant", text);
+    addMessage("assistant", text, null, true);
     if (action && action.type === "open_url" && action.url) {
       const last = chatEl.lastElementChild?.querySelector(".bubble");
       if (last) {
@@ -1702,7 +1733,7 @@
     } else if (action && action.type === "timer") {
       setTimeout(() => {
         const msg = `Timer finished: ${action.label || "Timer"}!`;
-        addMessage("assistant", msg); speakOnPhone(msg);
+        addMessage("assistant", msg, null, true); speakOnPhone(msg);
       }, (action.seconds || 60) * 1000);
     }
   }
@@ -1715,6 +1746,7 @@
     localStorage.setItem("nova_cmd_history", JSON.stringify(cmdHistory));
     histIdx = cmdHistory.length;
     cmdInput.value = "";
+    if (/\b(thanks|thank you|awesome|great|nice|good job)\b/i.test(clean)) happyUntil = performance.now() + 2600;
 
     if (targetMode === "phone") {
       addMessage("user", clean);
@@ -1725,11 +1757,8 @@
         if (!res) res = await runStandalonePhoneCommand(clean);
         addPhoneActionMessage(res.reply || "Done.", res.action || null);
         speakOnPhone(res.reply || "Done.");
-      } catch (_) {
-        setState("error", "Could not run phone command");
-      } finally {
-        if (appState !== "speaking") setState("idle");
-      }
+      } catch (_) { setState("error", "Could not run phone command"); }
+      finally { if (appState !== "speaking") setState("idle"); }
       return;
     }
 
@@ -1743,22 +1772,19 @@
         else seenMsgIds.add(res.user_id);
       }
       if (res.reply) {
-        addMessage("assistant", res.reply, res.bot_id ?? null);
+        addMessage("assistant", res.reply, res.bot_id ?? null, true);
         if (isMobileDevice) speakOnPhone(res.reply);
       }
       setConfirmation(res.pending_prompt || null);
       setState("idle");
     } catch (_) {
       removeThinking();
-      const wrap = addMessage("assistant", "Could not reach your laptop. Check Nova is running on PC or switch to Phone mode.");
+      const wrap = addMessage("assistant", "Could not reach your laptop. Check Nova is running on PC or switch to Phone mode.", null, true);
       const b = wrap && wrap.querySelector(".bubble");
       if (b && isRemotePwa) {
-        const row = document.createElement("div");
-        row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;";
-        const rBtn = document.createElement("button");
-        rBtn.className = "action-btn-pill"; rBtn.textContent = "Retry Laptop"; rBtn.onclick = () => sendText(clean);
-        const pBtn = document.createElement("button");
-        pBtn.className = "action-btn-pill"; pBtn.textContent = "Phone Mode"; pBtn.onclick = () => { setTargetMode("phone"); sendText(clean); };
+        const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;";
+        const rBtn = document.createElement("button"); rBtn.className = "action-btn-pill"; rBtn.textContent = "Retry Laptop"; rBtn.onclick = () => sendText(clean);
+        const pBtn = document.createElement("button"); pBtn.className = "action-btn-pill"; pBtn.textContent = "Phone Mode"; pBtn.onclick = () => { setTargetMode("phone"); sendText(clean); };
         row.appendChild(rBtn); row.appendChild(pBtn); b.appendChild(row);
       }
       setState("error", "Connection error");
@@ -1796,12 +1822,12 @@
   async function handleConfirm(approved) {
     setConfirmation(null);
     const res = await post("/api/confirm", { approved });
-    if (res && res.reply) addMessage("assistant", res.reply);
+    if (res && res.reply) addMessage("assistant", res.reply, null, true);
   }
   document.getElementById("confirmYes").onclick = () => handleConfirm(true);
   document.getElementById("confirmNo").onclick = () => handleConfirm(false);
 
-  // ── Quick Tiles & Tools Drawer Actions ───────────────────
+  // ── Tools, Quick Dock & Live PC Lightbox ─────────────────
   const backdrop = document.getElementById("backdrop");
   function openDrawer(id) { backdrop.classList.add("open"); document.getElementById(id).classList.add("open"); }
   function closeDrawers() { backdrop.classList.remove("open"); document.querySelectorAll(".drawer").forEach((d) => d.classList.remove("open")); }
@@ -1826,50 +1852,39 @@
   document.getElementById("speedupTile").onclick = () => openToolsPanel(false);
   document.getElementById("clipPullBtn").onclick = pullClipboard;
   document.getElementById("clipCopyPhoneBtn").onclick = async () => {
-    const txt = document.getElementById("clipSyncText").value;
-    const out = document.getElementById("toolsResultBox");
+    const txt = document.getElementById("clipSyncText").value, out = document.getElementById("toolsResultBox");
     if (!txt) { out.textContent = "Nothing to copy."; return; }
     try { await navigator.clipboard.writeText(txt); out.textContent = "Copied to this device's clipboard."; }
-    catch (_) { out.textContent = "Select the box and copy manually."; }
+    catch (_) { out.textContent = "Copy manually from box."; }
   };
   document.getElementById("clipPushBtn").onclick = async () => {
-    const txt = document.getElementById("clipSyncText").value;
     const out = document.getElementById("toolsResultBox");
-    try {
-      const r = await post("/api/clipboard", { text: txt, paste: false });
-      out.textContent = r.message || r.error || "Synced.";
-    } catch (_) { out.textContent = "Failed to sync clipboard."; }
+    try { const r = await post("/api/clipboard", { text: document.getElementById("clipSyncText").value, paste: false }); out.textContent = r.message || r.error || "Synced."; }
+    catch (_) { out.textContent = "Failed to sync clipboard."; }
   };
   document.getElementById("clipPasteBtn").onclick = async () => {
-    const txt = document.getElementById("clipSyncText").value;
     const out = document.getElementById("toolsResultBox");
-    try {
-      const r = await post("/api/clipboard", { text: txt, paste: true });
-      out.textContent = r.message || r.error || "Pasted.";
-    } catch (_) { out.textContent = "Failed to paste on laptop."; }
+    try { const r = await post("/api/clipboard", { text: document.getElementById("clipSyncText").value, paste: true }); out.textContent = r.message || r.error || "Pasted."; }
+    catch (_) { out.textContent = "Failed to paste on laptop."; }
   };
   document.getElementById("optTempBtn").onclick = async () => {
-    const out = document.getElementById("toolsResultBox");
-    out.textContent = "Cleaning temp files...";
+    const out = document.getElementById("toolsResultBox"); out.textContent = "Cleaning temp files...";
     try { const r = await post("/api/speedup", { kill_hogs: false }); out.textContent = r.message || r.error || "Done."; }
     catch (_) { out.textContent = "Speedup failed."; }
   };
   document.getElementById("optHogsBtn").onclick = async () => {
-    const out = document.getElementById("toolsResultBox");
-    out.textContent = "Optimizing laptop & closing heavy apps...";
+    const out = document.getElementById("toolsResultBox"); out.textContent = "Optimizing laptop...";
     try { const r = await post("/api/speedup", { kill_hogs: true }); out.textContent = r.message || r.error || "Done."; }
     catch (_) { out.textContent = "Speedup failed."; }
   };
   document.getElementById("netSpeedBtn").onclick = async () => {
-    const out = document.getElementById("toolsResultBox");
-    out.textContent = "Running internet speed test...";
+    const out = document.getElementById("toolsResultBox"); out.textContent = "Testing download speed...";
     try { const r = await post("/api/speedtest"); out.textContent = r.message || r.error || "Done."; }
     catch (_) { out.textContent = "Speed test failed."; }
   };
   document.querySelectorAll("[data-qtoggle]").forEach((btn) => {
     btn.onclick = async () => {
-      const out = document.getElementById("toolsResultBox");
-      out.textContent = `Toggling ${btn.textContent}...`;
+      const out = document.getElementById("toolsResultBox"); out.textContent = `Toggling ${btn.textContent}...`;
       try { const r = await post("/api/quick_toggle", { setting: btn.dataset.qtoggle }); out.textContent = r.message || r.error || "Done."; }
       catch (_) { out.textContent = "Toggle failed."; }
     };
@@ -1885,51 +1900,43 @@
   }
   document.getElementById("lbCloseBtn").onclick = () => liveLightbox.classList.remove("open");
   liveLightbox.onclick = (e) => { if (e.target === liveLightbox) liveLightbox.classList.remove("open"); };
-  document.getElementById("lbRefreshBtn").onclick = async () => {
-    try { liveLightboxImg.src = await fetchLiveScreenUrl(); } catch (_) {}
-  };
+  document.getElementById("lbRefreshBtn").onclick = async () => { try { liveLightboxImg.src = await fetchLiveScreenUrl(); } catch (_) {} };
 
-  document.querySelectorAll(".tile").forEach((tile) => {
-    if (tile.id === "clipTile" || tile.id === "speedupTile") return;
-    tile.onclick = async () => {
+  document.querySelectorAll(".dock-pill").forEach((pill) => {
+    if (pill.id === "clipTile" || pill.id === "speedupTile") return;
+    pill.onclick = async () => {
       ripple = 1;
-      if (tile.id === "liveViewTile") {
+      if (pill.id === "liveViewTile") {
         const wrap = document.createElement("div"); wrap.className = "msg assistant";
         const b = document.createElement("div"); b.className = "bubble live-pc-wrap";
-        b.innerHTML = `<div class="live-pc-head"><span class="live-pc-title">Live PC Screen</span><div class="live-pc-actions"><button type="button" class="msg-act" data-act="refresh">Refresh</button><button type="button" class="msg-act" data-act="auto">Auto Off</button><button type="button" class="msg-act" data-act="expand">Expand</button></div></div><div style="font-size:11px;color:var(--muted);">Loading...</div>`;
+        b.innerHTML = `<div class="live-pc-head"><span class="live-pc-title">LIVE PC STREAM</span><div class="live-pc-actions"><button type="button" class="msg-act" data-act="refresh">Refresh</button><button type="button" class="msg-act" data-act="auto">Auto Off</button><button type="button" class="msg-act" data-act="expand">Expand</button></div></div><div style="font-size:11px;color:var(--muted);">Capturing screen...</div>`;
         wrap.appendChild(b); chatEl.appendChild(wrap); chatEl.scrollTop = chatEl.scrollHeight;
         let autoTimer = null, imgEl = null;
         const refreshImg = async () => {
           try {
             const url = await fetchLiveScreenUrl();
             if (!imgEl) {
-              imgEl = document.createElement("img");
-              imgEl.className = "live-pc-img";
-              imgEl.alt = "Laptop screen";
+              imgEl = document.createElement("img"); imgEl.className = "live-pc-img"; imgEl.alt = "Laptop screen";
               imgEl.onclick = () => { liveLightboxImg.src = imgEl.src; liveLightbox.classList.add("open"); };
               b.lastElementChild.replaceWith(imgEl);
             }
             imgEl.src = url;
             if (liveLightbox.classList.contains("open")) liveLightboxImg.src = url;
-          } catch (_) {
-            if (!imgEl && b.lastElementChild) b.lastElementChild.textContent = "Could not load live laptop screen.";
-          }
+          } catch (_) { if (!imgEl && b.lastElementChild) b.lastElementChild.textContent = "Could not load live laptop screen."; }
         };
-        const rBtn = b.querySelector('[data-act="refresh"]');
         const aBtn = b.querySelector('[data-act="auto"]');
-        const eBtn = b.querySelector('[data-act="expand"]');
-        rBtn.onclick = refreshImg;
+        b.querySelector('[data-act="refresh"]').onclick = refreshImg;
         aBtn.onclick = () => {
           if (autoTimer) { clearInterval(autoTimer); autoTimer = null; aBtn.textContent = "Auto Off"; aBtn.style.color = ""; }
           else { autoTimer = setInterval(() => { if (!document.hidden) refreshImg(); }, 3000); aBtn.textContent = "Auto On"; aBtn.style.color = "var(--accent)"; }
         };
-        eBtn.onclick = () => { if (imgEl) { liveLightboxImg.src = imgEl.src; liveLightbox.classList.add("open"); } };
+        b.querySelector('[data-act="expand"]').onclick = () => { if (imgEl) { liveLightboxImg.src = imgEl.src; liveLightbox.classList.add("open"); } };
         await refreshImg();
         chatEl.scrollTop = chatEl.scrollHeight;
         return;
       }
-      if (tile.dataset.prompt) sendText(tile.dataset.prompt);
-      else if (tile.dataset.fill) { cmdInput.value = tile.dataset.fill; cmdInput.focus(); }
+      if (pill.dataset.prompt) sendText(pill.dataset.prompt);
+      else if (pill.dataset.fill) { cmdInput.value = pill.dataset.fill; cmdInput.focus(); }
     };
   });
 
@@ -1937,18 +1944,14 @@
     const low = text.toLowerCase();
     const contacts = JSON.parse(localStorage.getItem("nova_mobile_contacts") || "[]");
     const resolveC = (q) => {
-      const ql = (q || "").trim().toLowerCase();
-      const digits = ql.replace(/\D/g, "");
+      const ql = (q || "").trim().toLowerCase(), digits = ql.replace(/\D/g, "");
       if (digits.length >= 7 && !/[a-z]/.test(ql)) return { name: q, phone: q.startsWith("+") ? q : "+91" + digits };
       return contacts.find((c) => c.name.toLowerCase().includes(ql) || ql.includes(c.name.toLowerCase())) || null;
     };
     let m = text.match(/^(?:text|whatsapp|message)\s+(.+?)(?:\s+on\s+whatsapp)?(?:\s+saying\s+|\s+)(.+)$/i);
     if (m) {
       const c = resolveC(m[1]);
-      if (c) {
-        const d = c.phone.replace(/\D/g, "");
-        return { reply: `Opening WhatsApp for ${c.name}.`, action: { type: "open_url", url: `https://wa.me/${d}?text=${encodeURIComponent(m[2])}`, label: `Open WhatsApp (${c.name})` } };
-      }
+      if (c) return { reply: `Opening WhatsApp for ${c.name}.`, action: { type: "open_url", url: `https://wa.me/${c.phone.replace(/\D/g, "")}?text=${encodeURIComponent(m[2])}`, label: `Open WhatsApp (${c.name})` } };
       return { reply: "Opening WhatsApp with your message ready.", action: { type: "open_url", url: `https://api.whatsapp.com/send?text=${encodeURIComponent(m[2])}`, label: "Open WhatsApp" } };
     }
     if ((m = text.match(/^(?:call|dial)\s+(.+)$/i))) {
@@ -1963,29 +1966,31 @@
       const city = (low.match(/weather\s+in\s+(.+)/) || [])[1] || "";
       try {
         let wt = await (await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=%l:+%C,+%t`)).text();
-        if (wt.includes("<")) {
-          const doc = new DOMParser().parseFromString(wt, "text/html");
-          wt = (doc.querySelector(".term-container") || doc.body).textContent || wt;
-        }
+        if (wt.includes("<")) { const doc = new DOMParser().parseFromString(wt, "text/html"); wt = (doc.querySelector(".term-container") || doc.body).textContent || wt; }
         return { reply: `Weather: ${wt.replace(/\s+/g, " ").trim()}` };
       } catch (_) { return { reply: "Couldn't fetch weather right now." }; }
     }
     const key = localStorage.getItem("nova_mobile_gemini_key") || "";
-    if (!key) return { reply: "Connect to your laptop (Start Laptop) or add a Gemini key in Settings for Phone AI." };
+    if (!key) return { reply: "Tap AWAKE to connect to your laptop, or add a Gemini key in Settings for Phone AI." };
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text }] }] }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text }] }] }),
     });
     const d = await r.json();
     return { reply: d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "Done." };
   }
 
-  // ── Browser Voice + Voice Lock ───────────────────────────
+  // ── Browser Voice + Wake Visor Click ─────────────────────
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let activeRec = null, recBusy = false;
 
   function startBrowserVoice() {
     ripple = 1;
+    if (appState === "sleeping") {
+      happyUntil = performance.now() + 900;
+      triggerWakeAnimation(true);
+      setTimeout(() => startBrowserVoice(), 950);
+      return;
+    }
     if (!SpeechRec) {
       if (isRemotePwa || targetMode === "phone") { setState("error", "Type command below (voice unsupported here)"); cmdInput.focus(); }
       else post("/api/listen_py").catch(() => {});
@@ -2005,12 +2010,7 @@
     let voiceAc = null, voiceSrc = null, voiceProc = null, voiceStream = null, voiceSr = 16000;
 
     async function stopMonitor() {
-      try {
-        if (voiceProc) voiceProc.disconnect();
-        if (voiceSrc) voiceSrc.disconnect();
-        if (voiceStream) voiceStream.getTracks().forEach((t) => t.stop());
-        if (voiceAc) await voiceAc.close();
-      } catch (_) {}
+      try { if (voiceProc) voiceProc.disconnect(); if (voiceSrc) voiceSrc.disconnect(); if (voiceStream) voiceStream.getTracks().forEach((t) => t.stop()); if (voiceAc) await voiceAc.close(); } catch (_) {}
       voiceProc = voiceSrc = voiceStream = voiceAc = null;
     }
     if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && navigator.mediaDevices?.getUserMedia) {
@@ -2029,8 +2029,7 @@
     async function finish(shouldSend) {
       if (finished) return;
       finished = true; recBusy = false; activeRec = null;
-      const copy = voiceChunks.slice();
-      await stopMonitor();
+      const copy = voiceChunks.slice(); await stopMonitor();
       const cleaned = (finalText.trim() || lastTranscript.trim());
       if (shouldSend && cleaned) {
         if (voiceLockActive && !isRemotePwa && targetMode === "laptop" && copy.length > 0) {
@@ -2056,7 +2055,7 @@
         if (e.results[i].isFinal) finalText += " " + piece; else interim += piece;
       }
       const preview = (finalText + " " + interim).trim();
-      if (preview) { lastTranscript = preview; statusEl.textContent = `"${preview}"`; }
+      if (preview) { lastTranscript = preview; setStatusText(`"${preview}"`); }
     };
     rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
@@ -2080,18 +2079,14 @@
   document.getElementById("micBtn").onclick = startBrowserVoice;
   document.getElementById("orbTrigger").onclick = startBrowserVoice;
 
-  // ── Contacts, Help & Settings Drawers ────────────────────
+  // ── Contacts, Help & Settings ────────────────────────────
   document.getElementById("helpBtn").onclick = () => openDrawer("helpDrawer");
   document.querySelectorAll("[data-demo]").forEach((btn) => { btn.onclick = () => { closeDrawers(); sendText(btn.dataset.demo); }; });
 
   async function refreshContacts() {
     const data = await apiGet("/api/contacts");
-    const list = document.getElementById("contactsList");
-    list.innerHTML = "";
-    if (!data.contacts.length) {
-      list.innerHTML = '<div style="color:var(--muted);font-size:12px;text-align:center;padding:8px;">No contacts yet.</div>';
-      return;
-    }
+    const list = document.getElementById("contactsList"); list.innerHTML = "";
+    if (!data.contacts.length) { list.innerHTML = '<div style="color:var(--muted);font-size:12px;text-align:center;padding:8px;">No contacts yet.</div>'; return; }
     data.contacts.forEach((c) => {
       const row = document.createElement("div"); row.className = "contact-row";
       const alias = c.aliases?.length ? ` (${c.aliases.join(", ")})` : "";
@@ -2163,11 +2158,7 @@
     btn.disabled = true; await post("/api/voice_pause");
     try {
       const recorded = []; let sr = 16000;
-      for (let i = 1; i <= 3; i++) {
-        status.textContent = `Sample ${i}/3: Say "Hello Nova"...`;
-        const clip = await recordPCM(2.2); recorded.push(clip.samples); sr = clip.sample_rate;
-        if (i < 3) await new Promise((r) => setTimeout(r, 450));
-      }
+      for (let i = 1; i <= 3; i++) { status.textContent = `Sample ${i}/3: Say "Hello Nova"...`; const clip = await recordPCM(2.2); recorded.push(clip.samples); sr = clip.sample_rate; if (i < 3) await new Promise((r) => setTimeout(r, 450)); }
       const res = await post("/api/voiceprint/enroll", { samples: recorded, sample_rate: sr });
       status.textContent = res.message || "Saved.";
       if (res.ok) document.getElementById("sVoiceLock").checked = true;
@@ -2176,9 +2167,7 @@
   };
 
   document.getElementById("clearVoiceBtn").onclick = async () => {
-    await post("/api/voiceprint/clear");
-    document.getElementById("sVoiceLock").checked = false;
-    document.getElementById("vpStatus").textContent = "Voiceprint cleared.";
+    await post("/api/voiceprint/clear"); document.getElementById("sVoiceLock").checked = false; document.getElementById("vpStatus").textContent = "Voiceprint cleared.";
   };
   document.getElementById("testVoiceBtn").onclick = () => {
     const name = document.getElementById("sName").value.trim() || "Nova";
@@ -2186,9 +2175,7 @@
   };
 
   document.getElementById("saveSettingsBtn").onclick = async () => {
-    const newPin = document.getElementById("sPin").value.trim();
-    const newKey = document.getElementById("sKey").value.trim();
-    const newAccent = document.getElementById("sAccent").value;
+    const newPin = document.getElementById("sPin").value.trim(), newKey = document.getElementById("sKey").value.trim(), newAccent = document.getElementById("sAccent").value;
     applyAccent(newAccent);
     if (newPin) { novaPin = newPin; localStorage.setItem("nova_pin", newPin); }
     if (newKey) localStorage.setItem("nova_mobile_gemini_key", newKey);
@@ -2221,14 +2208,14 @@
     closeDrawers();
   };
 
-  // ── Bootstrap, PIN Unlock & Live Events ──────────────────
+  // ── Bootstrap, PIN & Events ──────────────────────────────
   let sseConn = null;
   async function connectApp() {
     const data = await apiGet("/api/state");
     applyHeader(data);
     if (!hasLocalActivity || chatEl.children.length === 0) {
       seenMsgIds.clear(); chatEl.innerHTML = "";
-      (data.messages || []).forEach((m) => addMessage(m.role, m.text, m.id ?? null));
+      (data.messages || []).forEach((m, i, arr) => addMessage(m.role, m.text, m.id ?? null, i === arr.length - 1));
     } else {
       (data.messages || []).forEach((m) => { if (m.id !== undefined && m.id !== null) seenMsgIds.add(m.id); });
     }
@@ -2241,9 +2228,9 @@
     sseConn.onmessage = (ev) => {
       if (targetMode === "phone") return;
       const msg = JSON.parse(ev.data);
-      if (msg.type === "message") addMessage(msg.role, msg.text, msg.id ?? null);
+      if (msg.type === "message") addMessage(msg.role, msg.text, msg.id ?? null, true);
       else if (msg.type === "state") { if (!recBusy) setState(msg.state, msg.text); }
-      else if (msg.type === "start_voice") startBrowserVoice();
+      else if (msg.type === "start_voice") { triggerWakeAnimation(false); setTimeout(startBrowserVoice, 350); }
       else if (msg.type === "confirm") setConfirmation(msg.prompt);
       else if (msg.type === "header") applyHeader(msg.data);
       else if (msg.type === "alert") showAlert(msg.alert);
@@ -2269,12 +2256,13 @@
   });
 
   async function init() {
+    triggerWakeAnimation(true);
     if (isRemotePwa) {
       if (!novaPin) { document.getElementById("pinOverlay").classList.add("open"); return; }
       if (await ensureRemoteConnection(true)) await connectApp();
       else {
-        addMessage("assistant", "Could not reach your laptop right now. Tap Start Laptop or switch to Phone mode.");
-        setState("idle", "Tap Start Laptop or Phone");
+        addMessage("assistant", "Could not reach your laptop right now. Tap AWAKE or switch to PHONE mode.", null, true);
+        setState("sleeping");
       }
       return;
     }
