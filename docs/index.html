@@ -1184,6 +1184,9 @@
       onDoubleTap: () => {
         if (laptopConnected && laptopActive) setStatusText("Hey! Ready whenever you are.");
       },
+      onTripleTap: () => {
+        if (laptopConnected && laptopActive) setStatusText("Whoa! You startled me!");
+      },
       onWakeDone: () => {
         if (appState === "waking") {
           if (!laptopConnected || !laptopActive) {
@@ -1214,6 +1217,7 @@
     seenAlertIds.add(alertObj.id);
     alertBannerText.textContent = `${alertObj.title}: ${alertObj.message} (${alertObj.ts || ""})`;
     alertBanner.classList.add("open");
+    bot3d?.playGesture("shock", 1350);
   }
   document.getElementById("alertCloseBtn").onclick = () => {
     alertBanner.classList.remove("open");
@@ -1675,8 +1679,8 @@
       if (res.reply) {
         addMessage("assistant", res.reply, res.bot_id ?? null, true);
         if (isMobileDevice) speakOnPhone(res.reply);
-        if (/^(sorry|could not|blocked|no |failed)/i.test(res.reply.trim())) bot3d?.playGesture("shake");
-        else if (/\b(sent|opened|done|created|saved|toggled|cleaned|started)\b/i.test(res.reply)) bot3d?.playGesture("nod");
+        if (/^(sorry|could not|blocked|no |failed)/i.test(res.reply.trim())) bot3d?.playGesture("shock", 1200);
+        else if (/\b(sent|opened|done|created|saved|toggled|cleaned|started)\b/i.test(res.reply)) bot3d?.playGesture("happy", 1150);
       }
       laptopConnected = true;
       hudFailCount = 0;
@@ -1703,6 +1707,7 @@
     if (now - lastSubmitTs < 180) return;
     lastSubmitTs = now;
     hasLocalActivity = true;
+    bot3d?.setTyping(false);
     sendText(cmdInput.value);
   }
   document.getElementById("cmdForm").addEventListener("submit", (e) => { e.preventDefault(); submitComposer(); });
@@ -1716,6 +1721,10 @@
       if (open) chatEl.scrollTop = chatEl.scrollHeight;
     });
   }
+  cmdInput.addEventListener("input", () => {
+    if (cmdInput.value.trim()) bot3d?.setTyping(true);
+    else bot3d?.setTyping(false);
+  });
   cmdInput.addEventListener("keydown", (e) => {
     if (e.key === "ArrowUp" && cmdHistory.length) { e.preventDefault(); histIdx = Math.max(0, histIdx - 1); cmdInput.value = cmdHistory[histIdx] || ""; }
     else if (e.key === "ArrowDown" && cmdHistory.length) { e.preventDefault(); histIdx = Math.min(cmdHistory.length, histIdx + 1); cmdInput.value = cmdHistory[histIdx] || ""; }
