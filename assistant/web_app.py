@@ -210,7 +210,7 @@ class NovaWebApp:
         self._last_listen_ts = 0.0
         self._voice_gen = 0
         self._server = None
-        self._laptop_active = bool(self.settings.wake_word_enabled)
+        self._laptop_active = True
         self.alerts: List[dict] = []
         self._alert_seq = 0
         self._failed_pin_count = 0
