@@ -399,6 +399,8 @@
   /* ── Chat Stream ────────────────────────────────────────── */
   .chat {
     flex: 1;
+    min-height: 0;
+    position: relative;
     overflow-y: auto;
     padding: 4px 2px 6px;
     display: flex;
@@ -409,6 +411,65 @@
   }
   .chat::-webkit-scrollbar { width: 4px; }
   .chat::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+
+  .scroll-bottom-btn {
+    position: fixed;
+    right: 18px;
+    bottom: 72px;
+    z-index: 20;
+    display: none;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .scroll-bottom-btn.visible { display: inline-flex; }
+
+  body.compact .hero,
+  body.compact .tiles { display: none; }
+
+  .card-group {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .card-group-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .live-pc-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .live-pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .live-pc-title { font-size: 11px; font-weight: 700; color: var(--text); }
+  .live-pc-actions { display: flex; gap: 5px; }
+  .live-pc-img {
+    width: 100%; max-width: 340px; border-radius: 8px;
+    border: 1px solid var(--border-strong); display: block; cursor: zoom-in;
+    background: #000;
+  }
+
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(5, 5, 6, 0.94);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 14px; gap: 10px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 96vw; max-height: 84vh; border-radius: 10px; border: 1px solid var(--border-strong); object-fit: contain; }
+  .lightbox-bar { display: flex; gap: 8px; align-items: center; }
 
   .msg {
     display: flex;
@@ -690,6 +751,9 @@
         </div>
       </div>
       <div class="top-btns">
+        <button class="icon-btn" id="compactBtn" title="Toggle Compact Chat View">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
         <button class="icon-btn" id="toolsBtn" title="Clipboard Sync, Speedup & Quick Toggles">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
@@ -776,6 +840,7 @@
 
     <!-- Chat Stream -->
     <main class="chat" id="chat"></main>
+    <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn">&darr; Latest</button>
 
     <!-- Confirmation Card -->
     <div class="confirm-card" id="confirmCard">
@@ -800,6 +865,15 @@
   </div>
 
   <div class="backdrop" id="backdrop"></div>
+
+  <!-- Fullscreen Live PC Lightbox -->
+  <div class="lightbox" id="liveLightbox">
+    <img id="liveLightboxImg" alt="Live PC Fullscreen" />
+    <div class="lightbox-bar">
+      <button type="button" class="chip" id="lbRefreshBtn">Refresh</button>
+      <button type="button" class="chip" id="lbCloseBtn">Close</button>
+    </div>
+  </div>
 
   <!-- Mobile Remote PIN Screen -->
   <div class="pin-overlay" id="pinOverlay">
@@ -898,58 +972,71 @@
   <div class="drawer" id="settingsDrawer">
     <div class="drawer-head"><h2>Settings, Security &amp; Appearance</h2><button class="icon-btn" data-close>&times;</button></div>
     <div class="drawer-body">
-      <div class="field"><label>Assistant Name</label><input id="sName" /></div>
-      <div class="field">
-        <label>Accent Color</label>
-        <select id="sAccent">
-          <option value="emerald">Emerald (Default Matte)</option>
-          <option value="zinc">Pure Monochrome White</option>
-          <option value="blue">Steel Blue</option>
-          <option value="amber">Amber</option>
-        </select>
+      <div class="card-group">
+        <div class="card-group-title">Appearance &amp; Identity</div>
+        <div class="field"><label>Assistant Name</label><input id="sName" /></div>
+        <div class="field">
+          <label>Accent Color</label>
+          <select id="sAccent">
+            <option value="emerald">Emerald (Default Matte)</option>
+            <option value="zinc">Pure Monochrome White</option>
+            <option value="blue">Steel Blue</option>
+            <option value="amber">Amber</option>
+          </select>
+        </div>
       </div>
-      <div class="field"><label>Gemini API Key</label><input id="sKey" type="password" placeholder="Paste Gemini key" /></div>
-      <div class="field"><label>Gemini Model</label><input id="sModel" /></div>
-      <div class="field"><label>Backup Groq API Key</label><input id="sGroqKey" type="password" placeholder="Optional: console.groq.com/keys" /></div>
-      <div class="field"><label>Tavily Web Search Key</label><input id="sTavilyKey" type="password" placeholder="Optional: tavily.com" /></div>
-      <div class="field"><label>Wake Words (comma-separated)</label><input id="sWake" /></div>
-      <div class="field"><label>Global Hotkey</label><input id="sHotkey" /></div>
-      <div class="field">
-        <label>Voice (edge-tts)</label>
-        <select id="sVoice">
-          <option value="en-US-AriaNeural">Aria (US Female)</option>
-          <option value="en-US-GuyNeural">Guy (US Male)</option>
-          <option value="en-IN-NeerjaNeural">Neerja (Indian Female)</option>
-          <option value="en-IN-PrabhatNeural">Prabhat (Indian Male)</option>
-          <option value="en-GB-SoniaNeural">Sonia (UK Female)</option>
-        </select>
+
+      <div class="card-group">
+        <div class="card-group-title">Demo, Security Watch &amp; Alerts</div>
+        <div class="toggle-row"><span>Demo Mode (protect WhatsApp, Gmail &amp; power)</span><input type="checkbox" id="sDemoMode" /></div>
+        <div class="toggle-row"><span>Security Watch &amp; Charger/Battery Alerts</span><input type="checkbox" id="sSecWatch" /></div>
+        <div class="field"><label>Low Battery Alert Threshold (%)</label><input id="sBatThresh" type="number" min="5" max="80" /></div>
+        <div class="toggle-row"><span>Auto-send WhatsApp</span><input type="checkbox" id="sWaAuto" /></div>
+        <div class="toggle-row"><span>Auto-click Call in Phone Link</span><input type="checkbox" id="sPlAuto" /></div>
+        <div class="toggle-row"><span>Skip confirmation prompt</span><input type="checkbox" id="sSkipConf" /></div>
       </div>
-      <div class="field"><label>Default Country Code</label><input id="sCC" /></div>
-      <div class="field"><label>Mic Sensitivity Threshold</label><input id="sThresh" /></div>
-      <div class="toggle-row"><span>Demo Mode (protect WhatsApp, Gmail &amp; power)</span><input type="checkbox" id="sDemoMode" /></div>
-      <div class="toggle-row"><span>Security Watch &amp; Charger/Battery Alerts</span><input type="checkbox" id="sSecWatch" /></div>
-      <div class="field"><label>Low Battery Alert Threshold (%)</label><input id="sBatThresh" type="number" min="5" max="80" /></div>
-      <div class="toggle-row"><span>Auto-send WhatsApp</span><input type="checkbox" id="sWaAuto" /></div>
-      <div class="toggle-row"><span>Auto-click Call in Phone Link</span><input type="checkbox" id="sPlAuto" /></div>
-      <div class="toggle-row"><span>Skip confirmation prompt</span><input type="checkbox" id="sSkipConf" /></div>
-      <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
-      <div class="field">
-        <label>Voice Lock (Only My Voice)</label>
-        <div id="vpStatus" style="font-size:11px;color:var(--muted);margin-bottom:6px;">Not enrolled yet</div>
+
+      <div class="card-group">
+        <div class="card-group-title">AI Engines &amp; Speech</div>
+        <div class="field"><label>Gemini API Key</label><input id="sKey" type="password" placeholder="Paste Gemini key" /></div>
+        <div class="field"><label>Gemini Model</label><input id="sModel" /></div>
+        <div class="field"><label>Backup Groq API Key</label><input id="sGroqKey" type="password" placeholder="Optional: console.groq.com/keys" /></div>
+        <div class="field"><label>Tavily Web Search Key</label><input id="sTavilyKey" type="password" placeholder="Optional: tavily.com" /></div>
+        <div class="field"><label>Wake Words (comma-separated)</label><input id="sWake" /></div>
+        <div class="field"><label>Global Hotkey</label><input id="sHotkey" /></div>
+        <div class="field">
+          <label>Voice (edge-tts)</label>
+          <select id="sVoice">
+            <option value="en-US-AriaNeural">Aria (US Female)</option>
+            <option value="en-US-GuyNeural">Guy (US Male)</option>
+            <option value="en-IN-NeerjaNeural">Neerja (Indian Female)</option>
+            <option value="en-IN-PrabhatNeural">Prabhat (Indian Male)</option>
+            <option value="en-GB-SoniaNeural">Sonia (UK Female)</option>
+          </select>
+        </div>
+        <div class="field"><label>Default Country Code</label><input id="sCC" /></div>
+        <div class="field"><label>Mic Sensitivity Threshold</label><input id="sThresh" /></div>
+      </div>
+
+      <div class="card-group">
+        <div class="card-group-title">Voice Lock (Only My Voice)</div>
+        <div id="vpStatus" style="font-size:11px;color:var(--muted);">Not enrolled yet</div>
         <div style="display:flex;gap:6px;">
           <button type="button" class="btn btn-primary" id="enrollVoiceBtn" style="padding:7px 10px;font-size:11.5px;">Enroll My Voice</button>
           <button type="button" class="btn btn-cancel" id="clearVoiceBtn" style="flex:0.55;padding:7px 10px;font-size:11.5px;">Clear</button>
         </div>
+        <div class="toggle-row"><span>Enable Voice Lock on commands</span><input type="checkbox" id="sVoiceLock" /></div>
       </div>
-      <div class="toggle-row"><span>Enable Voice Lock on commands</span><input type="checkbox" id="sVoiceLock" /></div>
-      <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
-      <div class="field">
-        <label>Mobile Access (Anywhere &amp; Same Wi-Fi)</label>
-        <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
-        <img id="mobileQrImg" alt="QR" style="display:none;margin:8px auto 0;width:128px;height:128px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:6px;" />
+
+      <div class="card-group">
+        <div class="card-group-title">Mobile Remote Access</div>
+        <div class="field">
+          <div id="mobileInfoBox" style="font-size:11px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 10px;user-select:text;line-height:1.5;">Loading...</div>
+          <img id="mobileQrImg" alt="QR" style="display:none;margin:8px auto 0;width:128px;height:128px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:6px;" />
+        </div>
+        <div class="field"><label>Mobile Remote PIN (6 digits)</label><input id="sPin" /></div>
+        <div class="toggle-row"><span>Allow Phone Remote Access</span><input type="checkbox" id="sRemote" /></div>
       </div>
-      <div class="field"><label>Mobile Remote PIN (6 digits)</label><input id="sPin" /></div>
-      <div class="toggle-row"><span>Allow Phone Remote Access</span><input type="checkbox" id="sRemote" /></div>
     </div>
     <div class="drawer-foot">
       <button class="btn btn-ghost" id="testVoiceBtn" style="flex:0.6;">Test Voice</button>
@@ -1028,9 +1115,32 @@
     ripple = 1;
   };
 
+  const compactBtn = document.getElementById("compactBtn");
+  let isCompact = localStorage.getItem("nova_compact") === "1";
+  document.body.classList.toggle("compact", isCompact);
+  compactBtn.classList.toggle("active", isCompact);
+  compactBtn.onclick = () => {
+    isCompact = !isCompact;
+    document.body.classList.toggle("compact", isCompact);
+    compactBtn.classList.toggle("active", isCompact);
+    localStorage.setItem("nova_compact", isCompact ? "1" : "0");
+    chatEl.scrollTop = chatEl.scrollHeight;
+  };
+
+  const scrollBottomBtn = document.getElementById("scrollBottomBtn");
+  chatEl.addEventListener("scroll", () => {
+    const gap = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight;
+    scrollBottomBtn.classList.toggle("visible", gap > 90);
+  });
+  scrollBottomBtn.onclick = () => { chatEl.scrollTop = chatEl.scrollHeight; };
+
   const canvas = document.getElementById("orbCanvas");
   const ctx = canvas.getContext("2d");
-  const OW = canvas.width, OH = canvas.height;
+  const OW = 300, OH = 252;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width = Math.round(OW * dpr);
+  canvas.height = Math.round(OH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const CX = OW / 2, CY = OH / 2;
   let phase = 0, blinkTimer = 0, gazeX = 0, gazeY = 0, targetGazeX = 0, targetGazeY = 0;
 
@@ -1257,6 +1367,30 @@
   const seenMsgIds = new Set();
   let lastUserCmd = "";
 
+  function formatBubbleText(container, rawText) {
+    const lines = String(rawText || "").split(/\r?\n/);
+    lines.forEach((line, lIdx) => {
+      if (lIdx > 0) container.appendChild(document.createElement("br"));
+      const parts = line.split(/(\*\*[^*]+\*\*|https?:\/\/[^\s)]+)/g);
+      for (const part of parts) {
+        if (!part) continue;
+        if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+          const st = document.createElement("strong");
+          st.textContent = part.slice(2, -2);
+          container.appendChild(st);
+        } else if (/^https?:\/\//.test(part)) {
+          const a = document.createElement("a");
+          a.href = part; a.target = "_blank"; a.rel = "noopener";
+          a.style.cssText = "color:var(--accent);text-decoration:underline;word-break:break-all;";
+          a.textContent = part;
+          container.appendChild(a);
+        } else {
+          container.appendChild(document.createTextNode(part));
+        }
+      }
+    });
+  }
+
   function addMessage(role, text, id = null) {
     if (id !== null && id !== undefined) {
       if (seenMsgIds.has(id)) return;
@@ -1269,7 +1403,8 @@
     wrap.className = `msg ${role}`;
     const b = document.createElement("div");
     b.className = "bubble";
-    b.textContent = text;
+    if (role === "assistant") formatBubbleText(b, text);
+    else b.textContent = text;
     const m = document.createElement("div");
     m.className = "msg-meta";
     const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -1286,6 +1421,13 @@
       redoBtn.onclick = () => sendText(text);
       m.appendChild(editBtn); m.appendChild(redoBtn);
     } else if (role === "assistant" && !/^Hey! I'm /i.test(text || "")) {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button"; copyBtn.className = "msg-act"; copyBtn.textContent = "Copy";
+      copyBtn.onclick = async () => {
+        try { await navigator.clipboard.writeText(text || ""); copyBtn.textContent = "Copied"; setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200); }
+        catch (_) {}
+      };
+      m.appendChild(copyBtn);
       const fixBtn = document.createElement("button");
       fixBtn.type = "button"; fixBtn.className = "msg-act"; fixBtn.textContent = "Correct";
       fixBtn.onclick = () => {
@@ -1733,22 +1875,56 @@
     };
   });
 
+  const liveLightbox = document.getElementById("liveLightbox");
+  const liveLightboxImg = document.getElementById("liveLightboxImg");
+  async function fetchLiveScreenUrl() {
+    if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
+    const r = await fetch(apiUrl(`/api/live_screen?t=${Date.now()}`), { headers: authHeaders() });
+    if (!r.ok) throw new Error();
+    return URL.createObjectURL(await r.blob());
+  }
+  document.getElementById("lbCloseBtn").onclick = () => liveLightbox.classList.remove("open");
+  liveLightbox.onclick = (e) => { if (e.target === liveLightbox) liveLightbox.classList.remove("open"); };
+  document.getElementById("lbRefreshBtn").onclick = async () => {
+    try { liveLightboxImg.src = await fetchLiveScreenUrl(); } catch (_) {}
+  };
+
   document.querySelectorAll(".tile").forEach((tile) => {
     if (tile.id === "clipTile" || tile.id === "speedupTile") return;
     tile.onclick = async () => {
       ripple = 1;
       if (tile.id === "liveViewTile") {
         const wrap = document.createElement("div"); wrap.className = "msg assistant";
-        const b = document.createElement("div"); b.className = "bubble";
-        b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><div style="font-size:11px;color:var(--muted);">Loading...</div>`;
+        const b = document.createElement("div"); b.className = "bubble live-pc-wrap";
+        b.innerHTML = `<div class="live-pc-head"><span class="live-pc-title">Live PC Screen</span><div class="live-pc-actions"><button type="button" class="msg-act" data-act="refresh">Refresh</button><button type="button" class="msg-act" data-act="auto">Auto Off</button><button type="button" class="msg-act" data-act="expand">Expand</button></div></div><div style="font-size:11px;color:var(--muted);">Loading...</div>`;
         wrap.appendChild(b); chatEl.appendChild(wrap); chatEl.scrollTop = chatEl.scrollHeight;
-        try {
-          if (isRemotePwa && !remoteBase) await ensureRemoteConnection(false);
-          const r = await fetch(apiUrl(`/api/live_screen?t=${Date.now()}`), { headers: authHeaders() });
-          if (!r.ok) throw new Error();
-          const blobUrl = URL.createObjectURL(await r.blob());
-          b.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Live Laptop Screen</div><img src="${blobUrl}" alt="Laptop screen" style="width:100%;max-width:300px;border-radius:8px;border:1px solid var(--border);display:block;" />`;
-        } catch (_) { b.textContent = "Could not load live laptop screen."; }
+        let autoTimer = null, imgEl = null;
+        const refreshImg = async () => {
+          try {
+            const url = await fetchLiveScreenUrl();
+            if (!imgEl) {
+              imgEl = document.createElement("img");
+              imgEl.className = "live-pc-img";
+              imgEl.alt = "Laptop screen";
+              imgEl.onclick = () => { liveLightboxImg.src = imgEl.src; liveLightbox.classList.add("open"); };
+              b.lastElementChild.replaceWith(imgEl);
+            }
+            imgEl.src = url;
+            if (liveLightbox.classList.contains("open")) liveLightboxImg.src = url;
+          } catch (_) {
+            if (!imgEl && b.lastElementChild) b.lastElementChild.textContent = "Could not load live laptop screen.";
+          }
+        };
+        const rBtn = b.querySelector('[data-act="refresh"]');
+        const aBtn = b.querySelector('[data-act="auto"]');
+        const eBtn = b.querySelector('[data-act="expand"]');
+        rBtn.onclick = refreshImg;
+        aBtn.onclick = () => {
+          if (autoTimer) { clearInterval(autoTimer); autoTimer = null; aBtn.textContent = "Auto Off"; aBtn.style.color = ""; }
+          else { autoTimer = setInterval(() => { if (!document.hidden) refreshImg(); }, 3000); aBtn.textContent = "Auto On"; aBtn.style.color = "var(--accent)"; }
+        };
+        eBtn.onclick = () => { if (imgEl) { liveLightboxImg.src = imgEl.src; liveLightbox.classList.add("open"); } };
+        await refreshImg();
         chatEl.scrollTop = chatEl.scrollHeight;
         return;
       }
