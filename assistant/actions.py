@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import datetime as dt
+import difflib
 import json
 import os
 import re
@@ -164,7 +165,16 @@ def _find_uwp_app_id(query: str) -> Optional[tuple[str, str]]:
         if score > best_score:
             best_score = score
             best = (name, app_id)
-    return best if best_score >= 55 else None
+    if best and best_score >= 55:
+        return best
+    # Fuzzy match for speech typos (e.g. "pinterst" -> "Pinterest", "watsapp" -> "WhatsApp")
+    if len(q) >= 4:
+        apps = _get_uwp_apps()
+        names_map = {n.lower(): (n, aid) for n, aid in apps}
+        close = difflib.get_close_matches(q, list(names_map.keys()), n=1, cutoff=0.72)
+        if close:
+            return names_map[close[0]]
+    return None
 
 
 def is_installed_app(app_name: str) -> bool:
@@ -253,18 +263,24 @@ def _scan_start_menu_shortcuts(query: str) -> Optional[Path]:
     if len(q) < 2:
         return None
     best: Optional[Path] = None
+    all_lnks: dict[str, Path] = {}
     for root in roots:
         if not root.exists():
             continue
         try:
             for lnk in root.rglob("*.lnk"):
                 stem = lnk.stem.lower()
+                all_lnks.setdefault(stem, lnk)
                 if stem == q:
                     return lnk
                 if len(q) >= 3 and re.search(rf"\b{re.escape(q)}\b", stem) and best is None:
                     best = lnk
         except OSError:
             continue
+    if best is None and len(q) >= 4 and all_lnks:
+        close = difflib.get_close_matches(q, list(all_lnks.keys()), n=1, cutoff=0.72)
+        if close:
+            return all_lnks[close[0]]
     return best
 
 
@@ -1668,7 +1684,7 @@ class ActionExecutor:
 
         if self._vision_click(q):
             return {"ok": True, "message": f"Clicked '{q}' on screen."}
-        return {"ok": False, "error": f"Could not find '{q}' on screen."}
+        return {"ok": False, "error": f"Could not find '{q}' on screen. Call inspect_screen_ui() to see the exact labels visible right now."}
 
     def _tool_type_into_field(self, field: str, text: str, press_enter: bool = False, replace_existing: bool = True) -> dict:
         """Click/focus a specific input box or field by name and type text into it."""

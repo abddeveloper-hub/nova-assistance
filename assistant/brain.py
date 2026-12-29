@@ -751,6 +751,9 @@ class AssistantBrain:
             "3) Call inspect_screen_ui() if unsure what buttons/fields exist, "
             "4) Call click_ui_element(...) for buttons/templates/tabs ('Blank presentation', 'New meeting', 'Schedule', 'Log in'), type_into_field(field=..., text=..., press_enter=True) for specific inputs ('Email', 'Ask Gemini', 'Search'), or search_in_app(...). "
             "Never blindly call type_text on a fresh window unless the input box is already confirmed focused — prefer type_into_field! "
+            "SELF-CORRECTION & ERROR RECOVERY RULES: "
+            "- If ANY tool fails (ok=false), NEVER give up immediately: inspect_screen_ui(), try a closer visible button/input label, search files/contacts broadly, or try an alternative tool before reporting failure. "
+            "- If the user corrects you ('Correction to...', 'no I meant...', 'wrong', 'instead...', 'actually...'), look at the previous command and executed actions in Session memory and immediately perform the corrected intent (undoing or replacing cleanly if needed). "
             "CRITICAL CONTINUITY & FOLLOW-UP RULES: Always remember and build upon Session memory and Active desktop state! "
             "When the user gives a follow-up with words like 'it', 'in it', 'on it', 'there', 'that', 'first link', 'second result', 'his', 'her', 'their': "
             "- If they just searched or opened a page and say 'open first link in it', 'click the second result', 'open Wikipedia link', or 'click Images', call click_on_page on the CURRENT page (NEVER open_app and NEVER start an unrelated new page!). "
@@ -856,6 +859,8 @@ class AssistantBrain:
             return BrainReply("You're welcome!")
         if low in {"how are you", "how are u", "how r u"}:
             return BrainReply("Doing great and ready whenever you are!")
+        if low in {"undo", "undo that", "revert", "undo last"}:
+            return self._fast("press_hotkey", {"keys": "ctrl+z"}, user_text=text)
         if " and " in low or " then " in low or "," in text:
             return None
 
@@ -1057,10 +1062,29 @@ class AssistantBrain:
         if self._gemini_tool is None:
             self._gemini_tool = _build_gemini_tools()
         tool = self._gemini_tool
+        low_u = user_text.lower()
+        is_correction = low_u.startswith(("correction to my previous command", "no i meant", "no, i meant", "wrong,", "wrong ", "instead ", "not that", "actually ", "fix it"))
+        is_multistep = is_correction or any(
+            tok in low_u
+            for tok in (
+                " and ", " then ", " after ", " using ", " named ", " called ",
+                " inside ", " arrange ", " schedule ", " login", " log in", " sign in",
+                " create ", " make ", " write ", " fill ", " select ",
+            )
+        )
+
+        prompt_text = user_text
+        if is_correction and self._session_ctx.get("last_user_command"):
+            last_act = self._recent_actions[-1] if self._recent_actions else "none"
+            prompt_text = (
+                f"[USER CORRECTION — Previous command was {self._session_ctx['last_user_command']!r}; "
+                f"last action was {last_act}. Fix or replace that action according to user feedback.]\n{user_text}"
+            )
+
         contents = []
         for turn in self._history[-80:]:
             contents.append(types.Content(role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]))
-        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
+        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt_text)]))
 
         cfg_kwargs = dict(
             system_instruction=self._system_instruction(),
@@ -1070,7 +1094,7 @@ class AssistantBrain:
             max_output_tokens=8192,
         )
         if "3." in (self.settings.gemini_model or ""):
-            cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+            cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="MEDIUM" if is_multistep else "LOW")
         config = types.GenerateContentConfig(**cfg_kwargs)
 
         response = self._client.models.generate_content(
@@ -1079,17 +1103,7 @@ class AssistantBrain:
             config=config,
         )
 
-        low_u = user_text.lower()
-        is_multistep = any(
-            tok in low_u
-            for tok in (
-                " and ", " then ", " after ", " using ", " named ", " called ",
-                " inside ", " arrange ", " schedule ", " login", " log in", " sign in",
-                " create ", " make ", " write ", " fill ", " select ",
-            )
-        )
-
-        # Direct action tools already return a clear spoken message; skip a second LLM round-trip for simple 1-step commands
+        # Direct action tools already return a clear spoken message; skip a second LLM round-trip only when simple AND succeeded
         direct_reply_tools = {
             "open_app", "close_app", "window_control", "web_search", "search_in_app",
             "click_on_page", "browser_action", "youtube_control", "play_youtube",
@@ -1111,6 +1125,7 @@ class AssistantBrain:
             response_parts = []
             direct_msgs: List[str] = []
             all_direct = True
+            all_succeeded = True
             for call_part in calls:
                 fn_name = call_part.name
                 fn_args = dict(call_part.args) if call_part.args else {}
@@ -1120,15 +1135,18 @@ class AssistantBrain:
                     self._history.append({"role": "model", "text": pending.prompt})
                     return BrainReply(pending.prompt, pending_action=pending)
                 executed_traces.append(self._record_action(user_text, fn_name, fn_args, result))
-                if fn_name in direct_reply_tools and isinstance(result, dict) and (result.get("message") or result.get("error")):
-                    direct_msgs.append(str(result.get("message") or result.get("error")))
+                ok_res = isinstance(result, dict) and result.get("ok") is not False
+                if not ok_res:
+                    all_succeeded = False
+                if fn_name in direct_reply_tools and ok_res and result.get("message"):
+                    direct_msgs.append(str(result["message"]))
                 else:
                     all_direct = False
                 response_parts.append(
                     types.Part.from_function_response(name=fn_name, response=result or {})
                 )
 
-            if not is_multistep and all_direct and direct_msgs:
+            if not is_multistep and all_direct and all_succeeded and direct_msgs:
                 final_text = " ".join(direct_msgs)
                 break
 

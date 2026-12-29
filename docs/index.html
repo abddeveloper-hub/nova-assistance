@@ -443,7 +443,44 @@
     color: var(--muted);
     margin-top: 3px;
     padding: 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
+  .msg-act {
+    border: none;
+    background: rgba(15, 23, 42, 0.06);
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    cursor: pointer;
+    text-transform: none;
+    letter-spacing: 0.1px;
+  }
+  body[data-theme="obsidian"] .msg-act { background: rgba(255,255,255,0.1); color: #cbd5e1; }
+  .msg-act:hover { color: var(--accent-2); background: rgba(var(--rgb-2), 0.14); }
+  .fix-bar {
+    display: flex;
+    gap: 5px;
+    margin-top: 6px;
+    align-items: center;
+  }
+  .fix-input {
+    flex: 1;
+    min-width: 140px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+    font-family: inherit;
+  }
+  .fix-input:focus { border-color: var(--accent-2); }
 
   .thinking-dots { display: inline-flex; gap: 5px; padding: 2px; }
   .thinking-dots span {
@@ -1470,6 +1507,7 @@
 
   // ── Chat & Actions ───────────────────────────────────────
   const seenMsgIds = new Set();
+  let lastUserCmd = "";
 
   function addMessage(role, text, id = null) {
     if (id !== null && id !== undefined) {
@@ -1477,6 +1515,8 @@
       seenMsgIds.add(id);
     }
     removeThinking();
+    if (role === "user" && text) lastUserCmd = text;
+    const prevCmdForReply = lastUserCmd;
     const wrap = document.createElement("div");
     wrap.className = `msg ${role}`;
     const b = document.createElement("div");
@@ -1485,7 +1525,69 @@
     const m = document.createElement("div");
     m.className = "msg-meta";
     const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    m.textContent = `${role === "user" ? "YOU" : assistantNameEl.textContent.toUpperCase()} • ${t}`;
+    const metaLabel = document.createElement("span");
+    metaLabel.textContent = `${role === "user" ? "YOU" : assistantNameEl.textContent.toUpperCase()} • ${t}`;
+    m.appendChild(metaLabel);
+
+    if (role === "user" && text) {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "msg-act";
+      editBtn.textContent = "Edit";
+      editBtn.onclick = () => {
+        cmdInput.value = text;
+        cmdInput.focus();
+        if (cmdInput.setSelectionRange) cmdInput.setSelectionRange(text.length, text.length);
+      };
+      const redoBtn = document.createElement("button");
+      redoBtn.type = "button";
+      redoBtn.className = "msg-act";
+      redoBtn.textContent = "Retry";
+      redoBtn.onclick = () => sendText(text);
+      m.appendChild(editBtn);
+      m.appendChild(redoBtn);
+    } else if (role === "assistant" && !/^Hey! I'm /i.test(text || "")) {
+      const fixBtn = document.createElement("button");
+      fixBtn.type = "button";
+      fixBtn.className = "msg-act";
+      fixBtn.textContent = "Correct";
+      fixBtn.onclick = () => {
+        const existing = b.querySelector(".fix-bar");
+        if (existing) { existing.remove(); return; }
+        const bar = document.createElement("div");
+        bar.className = "fix-bar";
+        const fi = document.createElement("input");
+        fi.className = "fix-input";
+        fi.type = "text";
+        fi.placeholder = "What should Nova do instead?";
+        const go = document.createElement("button");
+        go.type = "button";
+        go.className = "action-btn-pill";
+        go.style.marginTop = "0";
+        go.textContent = "Fix";
+        const sendFix = () => {
+          const v = fi.value.trim();
+          if (!v) return;
+          bar.remove();
+          const ctxCmd = prevCmdForReply ? `Correction to my previous command "${prevCmdForReply}": ${v}` : `Correction: ${v}`;
+          sendText(ctxCmd);
+        };
+        go.onclick = sendFix;
+        fi.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); sendFix(); } });
+        bar.appendChild(fi);
+        bar.appendChild(go);
+        b.appendChild(bar);
+        fi.focus();
+      };
+      const undoBtn = document.createElement("button");
+      undoBtn.type = "button";
+      undoBtn.className = "msg-act";
+      undoBtn.textContent = "Undo";
+      undoBtn.onclick = () => sendText("undo");
+      m.appendChild(fixBtn);
+      m.appendChild(undoBtn);
+    }
+
     wrap.appendChild(b); wrap.appendChild(m);
     chatEl.appendChild(wrap);
     chatEl.scrollTop = chatEl.scrollHeight;
