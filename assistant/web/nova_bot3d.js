@@ -382,7 +382,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     earLedMeshes.push(earLed);
   }
 
-  // Expressive Visor Facial Decal Canvas
+  // Expressive Visor Facial Decal Canvas (bold luminous strokes visible even on mobile)
   const faceCanvas = document.createElement("canvas");
   faceCanvas.width = 512;
   faceCanvas.height = 256;
@@ -390,252 +390,287 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   const faceTex = new THREE.CanvasTexture(faceCanvas);
   faceTex.colorSpace = THREE.SRGBColorSpace;
   const facePlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.76, 0.42),
-    new THREE.MeshBasicMaterial({ map: faceTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+    new THREE.PlaneGeometry(0.78, 0.45),
+    new THREE.MeshBasicMaterial({
+      map: faceTex,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      blending: THREE.NormalBlending,
+    })
   );
-  facePlane.renderOrder = 2;
-  facePlane.position.set(0, -0.005, 0.2975);
+  facePlane.renderOrder = 3;
+  facePlane.position.set(0, -0.004, 0.301);
   headGroup.add(facePlane);
 
-  function drawVisorExpression(expr, phase, colorHex, glowAlpha = 0.96) {
+  function drawVisorExpression(expr, phase, colorHex, glowAlpha = 1.0) {
     const W = 512, H = 256;
     fCtx.clearRect(0, 0, W, H);
     if (glowAlpha <= 0.02) { faceTex.needsUpdate = true; return; }
 
     const col = colorHex || "#00E5FF";
+    const coreCol = expr === "love" ? "#FFD6EC" : expr === "shock" ? "#FFF7CC" : "#E8FFFF";
     const cx = W / 2;
-    const mouthY = 198;
-    const lEyeX = 134, rEyeX = 378, browY = 30;
+    const mouthY = 190;
+    const lEyeX = 134, rEyeX = 378, eyeCenterY = 98, browY = 30;
 
     fCtx.save();
     fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha));
-    fCtx.strokeStyle = col;
-    fCtx.fillStyle = col;
     fCtx.lineCap = "round";
     fCtx.lineJoin = "round";
-    fCtx.shadowColor = col;
-    fCtx.shadowBlur = 18;
 
-    const drawSmileBrows = (lift = 14) => {
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.arc(lEyeX, browY + lift, 30, Math.PI * 1.24, Math.PI * 1.76);
-      fCtx.stroke();
-      fCtx.beginPath();
-      fCtx.arc(rEyeX, browY + lift, 30, Math.PI * 1.24, Math.PI * 1.76);
-      fCtx.stroke();
+    const strokeGlow = (w, drawPath) => {
+      fCtx.shadowColor = col;
+      fCtx.shadowBlur = 22;
+      fCtx.strokeStyle = col;
+      fCtx.lineWidth = w;
+      fCtx.beginPath(); drawPath(); fCtx.stroke();
+
+      fCtx.shadowBlur = 6;
+      fCtx.strokeStyle = coreCol;
+      fCtx.lineWidth = Math.max(4, w * 0.46);
+      fCtx.beginPath(); drawPath(); fCtx.stroke();
     };
 
-    const drawCheeks = (alphaMul = 0.55) => {
+    const fillGlow = (drawPath, withCore = true) => {
+      fCtx.shadowColor = col;
+      fCtx.shadowBlur = 24;
+      fCtx.fillStyle = col;
+      fCtx.beginPath(); drawPath(); fCtx.fill();
+      if (withCore) {
+        fCtx.shadowBlur = 0;
+        fCtx.globalAlpha *= 0.55;
+        fCtx.fillStyle = coreCol;
+        fCtx.beginPath(); drawPath(); fCtx.fill();
+        fCtx.globalAlpha = Math.max(0, Math.min(1, glowAlpha));
+      }
+    };
+
+    const drawSmileBrows = (lift = 14) => {
+      strokeGlow(14, () => {
+        fCtx.moveTo(lEyeX - 32, browY + lift);
+        fCtx.quadraticCurveTo(lEyeX, browY + lift - 18, lEyeX + 32, browY + lift);
+      });
+      strokeGlow(14, () => {
+        fCtx.moveTo(rEyeX - 32, browY + lift);
+        fCtx.quadraticCurveTo(rEyeX, browY + lift - 18, rEyeX + 32, browY + lift);
+      });
+    };
+
+    const drawCheeks = (alphaMul = 0.72) => {
       fCtx.save();
       fCtx.globalAlpha *= alphaMul;
+      fCtx.shadowColor = col;
+      fCtx.shadowBlur = 16;
+      fCtx.fillStyle = col;
       fCtx.beginPath();
-      fCtx.ellipse(94, 174, 18, 6.5, 0, 0, Math.PI * 2);
-      fCtx.ellipse(418, 174, 18, 6.5, 0, 0, Math.PI * 2);
+      fCtx.ellipse(86, 156, 26, 10, 0, 0, Math.PI * 2);
+      fCtx.ellipse(426, 156, 26, 10, 0, 0, Math.PI * 2);
       fCtx.fill();
       fCtx.restore();
     };
 
     if (expr === "sleep") {
-      fCtx.lineWidth = 6;
-      fCtx.beginPath();
-      const bw = 18 + Math.sin(phase * 1.4) * 5;
-      fCtx.moveTo(cx - bw, mouthY);
-      fCtx.lineTo(cx + bw, mouthY);
-      fCtx.stroke();
+      // Peaceful closed crescent eyes + tiny breathing line mouth + floating Zz
+      strokeGlow(15, () => {
+        fCtx.arc(lEyeX, eyeCenterY + 6, 36, Math.PI * 0.14, Math.PI * 0.86);
+      });
+      strokeGlow(15, () => {
+        fCtx.arc(rEyeX, eyeCenterY + 6, 36, Math.PI * 0.14, Math.PI * 0.86);
+      });
+      const bw = 24 + Math.sin(phase * 1.4) * 7;
+      strokeGlow(12, () => {
+        fCtx.moveTo(cx - bw, mouthY - 6);
+        fCtx.lineTo(cx + bw, mouthY - 6);
+      });
 
-      fCtx.font = "700 26px monospace";
+      fCtx.font = "800 34px monospace";
       const zFloat = ((phase * 0.55) % 1);
-      fCtx.globalAlpha = Math.max(0.15, (1 - zFloat) * 0.78);
-      fCtx.fillText("z", 436, 62 - zFloat * 24);
-      fCtx.font = "700 18px monospace";
-      fCtx.fillText("z", 458, 42 - ((zFloat + 0.4) % 1) * 18);
+      fCtx.globalAlpha = Math.max(0.25, (1 - zFloat) * 0.9);
+      fCtx.fillStyle = coreCol;
+      fCtx.shadowColor = col; fCtx.shadowBlur = 14;
+      fCtx.fillText("Z", 434, 66 - zFloat * 24);
+      fCtx.font = "800 24px monospace";
+      fCtx.fillText("z", 460, 44 - ((zFloat + 0.4) % 1) * 18);
     } else if (expr === "shock") {
-      drawSmileBrows(10);
-      const oR = 26 + Math.sin(phase * 6) * 2.5;
-      fCtx.lineWidth = 9;
-      fCtx.beginPath();
-      fCtx.ellipse(cx, mouthY - 4, oR * 0.88, oR, 0, 0, Math.PI * 2);
-      fCtx.stroke();
+      drawSmileBrows(8);
+      const oR = 30 + Math.sin(phase * 6) * 3;
+      strokeGlow(18, () => {
+        fCtx.ellipse(cx, mouthY - 6, oR * 0.92, oR, 0, 0, Math.PI * 2);
+      });
     } else if (expr === "smile" || expr === "happy") {
-      drawSmileBrows(14);
-      fCtx.lineWidth = 10;
-      fCtx.beginPath();
-      fCtx.arc(cx, mouthY - 30, 46, Math.PI * 0.17, Math.PI * 0.83);
-      fCtx.stroke();
-      drawCheeks(0.55);
-    } else if (expr === "laugh") {
-      drawSmileBrows(10);
-      const hop = Math.abs(Math.sin(phase * 8)) * 5;
-      fCtx.lineWidth = 8.5;
-      fCtx.beginPath();
-      fCtx.moveTo(cx - 42, mouthY - 22 + hop);
-      fCtx.lineTo(cx + 42, mouthY - 22 + hop);
-      fCtx.quadraticCurveTo(cx + 38, mouthY + 24 + hop, cx, mouthY + 24 + hop);
-      fCtx.quadraticCurveTo(cx - 38, mouthY + 24 + hop, cx - 42, mouthY - 22 + hop);
-      fCtx.stroke();
-      drawCheeks(0.75);
-    } else if (expr === "wink") {
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.arc(lEyeX, browY + 14, 30, Math.PI * 1.24, Math.PI * 1.76);
-      fCtx.stroke();
-      // Right eye curved playful wink arc
-      fCtx.lineWidth = 9;
-      fCtx.beginPath();
-      fCtx.arc(rEyeX, 126, 36, Math.PI * 1.15, Math.PI * 1.85);
-      fCtx.stroke();
-      // Cheeky slanted smirk
-      fCtx.lineWidth = 9;
-      fCtx.beginPath();
-      fCtx.moveTo(cx - 34, mouthY - 6);
-      fCtx.quadraticCurveTo(cx + 8, mouthY + 18, cx + 44, mouthY - 18);
-      fCtx.stroke();
-      drawCheeks(0.45);
-    } else if (expr === "love") {
-      // Glowing cyan/rose heart overlays over eye centers + sweet smile
-      const drawHeart = (hx, hy, sc) => {
-        fCtx.save();
-        fCtx.translate(hx, hy);
-        fCtx.scale(sc, sc);
-        fCtx.beginPath();
-        fCtx.moveTo(0, 14);
-        fCtx.bezierCurveTo(-18, -4, -30, 16, 0, 34);
-        fCtx.bezierCurveTo(30, 16, 18, -4, 0, 14);
-        fCtx.fill();
-        fCtx.restore();
-      };
-      const pulse = 1.15 + Math.sin(phase * 5) * 0.12;
-      drawHeart(lEyeX, 92, pulse);
-      drawHeart(rEyeX, 92, pulse);
-      fCtx.lineWidth = 9;
-      fCtx.beginPath();
-      fCtx.arc(cx, mouthY - 28, 38, Math.PI * 0.15, Math.PI * 0.85);
-      fCtx.stroke();
-      drawCheeks(0.8);
-    } else if (expr === "cool") {
-      // Sleek cyber visor shades + smirk
-      fCtx.lineWidth = 6;
-      fCtx.beginPath();
-      fCtx.roundRect(lEyeX - 58, 72, 114, 52, 14);
-      fCtx.roundRect(rEyeX - 56, 72, 114, 52, 14);
-      fCtx.moveTo(lEyeX + 56, 92);
-      fCtx.lineTo(rEyeX - 56, 92);
-      fCtx.fillStyle = col;
-      fCtx.globalAlpha = glowAlpha * 0.28;
-      fCtx.fill();
-      fCtx.globalAlpha = glowAlpha;
-      fCtx.stroke();
-      // Diagonal glare highlight on shades
-      fCtx.lineWidth = 4;
-      fCtx.beginPath();
-      fCtx.moveTo(lEyeX - 30, 82); fCtx.lineTo(lEyeX - 10, 114);
-      fCtx.moveTo(rEyeX - 30, 82); fCtx.lineTo(rEyeX - 10, 114);
-      fCtx.stroke();
-      // Confident smirk
-      fCtx.lineWidth = 8.5;
-      fCtx.beginPath();
-      fCtx.moveTo(cx - 28, mouthY - 4);
-      fCtx.quadraticCurveTo(cx + 12, mouthY + 14, cx + 40, mouthY - 12);
-      fCtx.stroke();
-    } else if (expr === "dance") {
-      // Glowing 5-bar musical EQ mouth + upbeat happy brows
       drawSmileBrows(12);
-      for (let i = -2; i <= 2; i++) {
-        const bh = 8 + Math.abs(Math.sin(phase * 6.5 + i * 0.95)) * 24;
-        fCtx.beginPath();
-        fCtx.roundRect(cx + i * 20 - 6, mouthY - bh / 2, 12, bh, 5);
-        fCtx.fill();
-      }
-      drawCheeks(0.5);
-    } else if (expr === "speak") {
-      const talkOpen = 5 + Math.abs(Math.sin(phase * 4.4)) * 18 + Math.abs(Math.cos(phase * 7.1)) * 7;
-      const talkW = 34 + Math.sin(phase * 3.1) * 10;
+      strokeGlow(18, () => {
+        fCtx.arc(cx, mouthY - 38, 56, Math.PI * 0.16, Math.PI * 0.84);
+      });
+      drawCheeks(0.7);
+    } else if (expr === "laugh") {
+      // Bold squeezed '^ ^' laughing eyes + wide bright open 'D' laughing mouth!
+      strokeGlow(18, () => {
+        fCtx.moveTo(lEyeX - 42, eyeCenterY + 14);
+        fCtx.quadraticCurveTo(lEyeX, eyeCenterY - 26, lEyeX + 42, eyeCenterY + 14);
+      });
+      strokeGlow(18, () => {
+        fCtx.moveTo(rEyeX - 42, eyeCenterY + 14);
+        fCtx.quadraticCurveTo(rEyeX, eyeCenterY - 26, rEyeX + 42, eyeCenterY + 14);
+      });
+      const hop = Math.abs(Math.sin(phase * 8)) * 6;
+      fillGlow(() => {
+        fCtx.moveTo(cx - 54, mouthY - 28 + hop);
+        fCtx.lineTo(cx + 54, mouthY - 28 + hop);
+        fCtx.quadraticCurveTo(cx + 50, mouthY + 34 + hop, cx, mouthY + 34 + hop);
+        fCtx.quadraticCurveTo(cx - 50, mouthY + 34 + hop, cx - 54, mouthY - 28 + hop);
+      }, true);
+      drawCheeks(0.85);
+    } else if (expr === "wink") {
+      // Left eye stays bright 3D oval with lifted brow; right eye becomes bold curved wink + playful grin!
+      strokeGlow(14, () => {
+        fCtx.arc(lEyeX, browY + 12, 32, Math.PI * 1.22, Math.PI * 1.78);
+      });
+      strokeGlow(18, () => {
+        fCtx.arc(rEyeX, eyeCenterY + 18, 42, Math.PI * 1.15, Math.PI * 1.85);
+      });
+      strokeGlow(18, () => {
+        fCtx.moveTo(cx - 46, mouthY - 10);
+        fCtx.quadraticCurveTo(cx + 12, mouthY + 24, cx + 56, mouthY - 24);
+      });
+      drawCheeks(0.65);
+    } else if (expr === "love") {
+      // Large vibrant glowing heart eyes + big sweet smile + warm cheeks
+      const drawHeart = (hx, hy, sc) => {
+        fillGlow(() => {
+          fCtx.save();
+          fCtx.translate(hx, hy);
+          fCtx.scale(sc, sc);
+          fCtx.moveTo(0, -8);
+          fCtx.bezierCurveTo(-18, -34, -52, -16, -42, 16);
+          fCtx.bezierCurveTo(-34, 40, 0, 56, 0, 56);
+          fCtx.bezierCurveTo(0, 56, 34, 40, 42, 16);
+          fCtx.bezierCurveTo(52, -16, 18, -34, 0, -8);
+          fCtx.restore();
+        }, true);
+      };
+      const pulse = 1.0 + Math.sin(phase * 5) * 0.09;
+      drawHeart(lEyeX, eyeCenterY - 12, pulse);
+      drawHeart(rEyeX, eyeCenterY - 12, pulse);
+      strokeGlow(17, () => {
+        fCtx.arc(cx, mouthY - 34, 48, Math.PI * 0.16, Math.PI * 0.84);
+      });
+      drawCheeks(0.9);
+    } else if (expr === "cool") {
+      // Bold cyber shades blocking both eyes + confident smirk
+      fillGlow(() => {
+        fCtx.roundRect(lEyeX - 66, eyeCenterY - 34, 130, 68, 16);
+        fCtx.roundRect(rEyeX - 64, eyeCenterY - 34, 130, 68, 16);
+      }, false);
+      strokeGlow(10, () => {
+        fCtx.roundRect(lEyeX - 66, eyeCenterY - 34, 130, 68, 16);
+        fCtx.roundRect(rEyeX - 64, eyeCenterY - 34, 130, 68, 16);
+        fCtx.moveTo(lEyeX + 64, eyeCenterY - 6);
+        fCtx.lineTo(rEyeX - 64, eyeCenterY - 6);
+      });
+      // Glare stripes across shades
+      fCtx.strokeStyle = coreCol;
       fCtx.lineWidth = 8;
       fCtx.beginPath();
-      fCtx.roundRect(cx - talkW, mouthY - talkOpen * 0.6, talkW * 2, Math.max(8, talkOpen * 1.25), 14);
+      fCtx.moveTo(lEyeX - 38, eyeCenterY - 22); fCtx.lineTo(lEyeX - 10, eyeCenterY + 20);
+      fCtx.moveTo(rEyeX - 38, eyeCenterY - 22); fCtx.lineTo(rEyeX - 10, eyeCenterY + 20);
       fCtx.stroke();
-      fCtx.globalAlpha *= 0.45;
-      fCtx.beginPath();
-      fCtx.roundRect(cx - talkW * 0.65, mouthY - 2, talkW * 1.3, 4, 2);
-      fCtx.fill();
+      strokeGlow(16, () => {
+        fCtx.moveTo(cx - 38, mouthY - 8);
+        fCtx.quadraticCurveTo(cx + 14, mouthY + 20, cx + 52, mouthY - 16);
+      });
+    } else if (expr === "dance") {
+      drawSmileBrows(10);
+      for (let i = -2; i <= 2; i++) {
+        const bh = 16 + Math.abs(Math.sin(phase * 6.5 + i * 0.95)) * 38;
+        fillGlow(() => {
+          fCtx.roundRect(cx + i * 26 - 9, mouthY - 4 - bh / 2, 18, bh, 7);
+        }, true);
+      }
+      drawCheeks(0.7);
+    } else if (expr === "speak") {
+      const talkOpen = 10 + Math.abs(Math.sin(phase * 4.4)) * 28 + Math.abs(Math.cos(phase * 7.1)) * 8;
+      const talkW = 46 + Math.sin(phase * 3.1) * 14;
+      strokeGlow(15, () => {
+        fCtx.roundRect(cx - talkW, mouthY - 6 - talkOpen * 0.55, talkW * 2, Math.max(14, talkOpen * 1.15), 18);
+      });
+      fillGlow(() => {
+        fCtx.roundRect(cx - talkW * 0.65, mouthY - 8, talkW * 1.3, 6, 3);
+      }, false);
     } else if (expr === "listen") {
-      fCtx.lineWidth = 6.5;
-      fCtx.beginPath();
-      fCtx.moveTo(lEyeX - 24, browY + 8); fCtx.lineTo(lEyeX + 24, browY + 14);
-      fCtx.stroke();
-      fCtx.beginPath();
-      fCtx.arc(rEyeX, browY + 20, 30, Math.PI * 1.25, Math.PI * 1.75);
-      fCtx.stroke();
-
-      const pulseR = 11 + Math.sin(phase * 3.5) * 3;
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.ellipse(cx, mouthY - 4, pulseR * 1.2, pulseR * 0.85, 0, 0, Math.PI * 2);
-      fCtx.stroke();
-
-      fCtx.lineWidth = 5;
+      strokeGlow(13, () => {
+        fCtx.moveTo(lEyeX - 32, browY + 12); fCtx.lineTo(lEyeX + 32, browY + 18);
+      });
+      strokeGlow(13, () => {
+        fCtx.arc(rEyeX, browY + 18, 34, Math.PI * 1.22, Math.PI * 1.78);
+      });
+      const pulseR = 16 + Math.sin(phase * 3.5) * 4;
+      strokeGlow(15, () => {
+        fCtx.ellipse(cx, mouthY - 8, pulseR * 1.3, pulseR * 0.95, 0, 0, Math.PI * 2);
+      });
       for (let i = 0; i < 2; i++) {
-        fCtx.globalAlpha = glowAlpha * (0.25 + 0.55 * Math.abs(Math.sin(phase * 3.2 - i * 0.8)));
-        fCtx.beginPath(); fCtx.arc(38, 128, 18 + i * 16, -0.55, 0.55); fCtx.stroke();
-        fCtx.beginPath(); fCtx.arc(W - 38, 128, 18 + i * 16, Math.PI - 0.55, Math.PI + 0.55); fCtx.stroke();
+        fCtx.globalAlpha = glowAlpha * (0.4 + 0.6 * Math.abs(Math.sin(phase * 3.2 - i * 0.8)));
+        strokeGlow(9, () => { fCtx.arc(34, 128, 22 + i * 20, -0.58, 0.58); });
+        strokeGlow(9, () => { fCtx.arc(W - 34, 128, 22 + i * 20, Math.PI - 0.58, Math.PI + 0.58); });
       }
     } else if (expr === "think") {
-      fCtx.lineWidth = 6.5;
-      fCtx.beginPath();
-      fCtx.moveTo(lEyeX - 24, browY + 12); fCtx.lineTo(lEyeX + 24, browY + 18);
-      fCtx.moveTo(rEyeX - 24, browY + 18); fCtx.lineTo(rEyeX + 24, browY + 8);
-      fCtx.stroke();
+      strokeGlow(13, () => {
+        fCtx.moveTo(lEyeX - 30, browY + 14); fCtx.lineTo(lEyeX + 30, browY + 22);
+        fCtx.moveTo(rEyeX - 30, browY + 22); fCtx.lineTo(rEyeX + 30, browY + 10);
+      });
       for (let i = -1; i <= 1; i++) {
-        const bounce = Math.sin(phase * 3.4 - i * 0.9) * 5;
-        fCtx.beginPath();
-        fCtx.arc(cx + i * 26, mouthY - 2 + bounce, 6.5, 0, Math.PI * 2);
-        fCtx.fill();
+        const bounce = Math.sin(phase * 3.4 - i * 0.9) * 7;
+        fillGlow(() => { fCtx.arc(cx + i * 34, mouthY - 6 + bounce, 10, 0, Math.PI * 2); }, true);
       }
     } else if (expr === "shy" || expr === "peek") {
-      drawCheeks(0.85);
-      // Cute nervous ':3' / wavy 'w' mouth
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.arc(cx - 14, mouthY - 6, 14, 0, Math.PI);
-      fCtx.arc(cx + 14, mouthY - 6, 14, 0, Math.PI);
-      fCtx.stroke();
+      drawCheeks(0.95);
+      strokeGlow(15, () => {
+        fCtx.arc(cx - 19, mouthY - 12, 19, 0.1, Math.PI - 0.1);
+        fCtx.arc(cx + 19, mouthY - 12, 19, 0.1, Math.PI - 0.1);
+      });
     } else if (expr === "curious") {
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.moveTo(cx - 30, mouthY - 2);
-      fCtx.quadraticCurveTo(cx - 6, mouthY + 10, cx + 10, mouthY - 4);
-      fCtx.quadraticCurveTo(cx + 22, mouthY - 10, cx + 32, mouthY - 3);
-      fCtx.stroke();
+      strokeGlow(15, () => {
+        fCtx.moveTo(cx - 40, mouthY - 6);
+        fCtx.quadraticCurveTo(cx - 8, mouthY + 14, cx + 14, mouthY - 6);
+        fCtx.quadraticCurveTo(cx + 30, mouthY - 18, cx + 44, mouthY - 4);
+      });
     } else if (expr === "dizzy") {
-      fCtx.lineWidth = 7;
-      fCtx.beginPath();
-      for (let x = -34; x <= 34; x += 4) {
-        const yy = mouthY + Math.sin(x * 0.16 + phase * 6) * 7;
-        if (x === -34) fCtx.moveTo(cx + x, yy);
-        else fCtx.lineTo(cx + x, yy);
+      for (const ex of [lEyeX, rEyeX]) {
+        strokeGlow(11, () => {
+          for (let a = 0; a < Math.PI * 5.2; a += 0.22) {
+            const rad = a * 2.5;
+            const px = ex + Math.cos(a + phase * 6) * rad;
+            const py = eyeCenterY + Math.sin(a + phase * 6) * rad;
+            if (a === 0) fCtx.moveTo(px, py); else fCtx.lineTo(px, py);
+          }
+        });
       }
-      fCtx.stroke();
+      strokeGlow(14, () => {
+        for (let x = -46; x <= 46; x += 5) {
+          const yy = mouthY - 4 + Math.sin(x * 0.14 + phase * 6) * 10;
+          if (x === -46) fCtx.moveTo(cx + x, yy); else fCtx.lineTo(cx + x, yy);
+        }
+      });
     } else if (expr === "yawn") {
-      const yR = 16 + Math.sin(phase * 2.5) * 6;
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.ellipse(cx, mouthY - 3, yR * 0.78, yR, 0, 0, Math.PI * 2);
-      fCtx.stroke();
+      const yR = 22 + Math.sin(phase * 2.5) * 7;
+      strokeGlow(16, () => {
+        fCtx.ellipse(cx, mouthY - 6, yR * 0.82, yR, 0, 0, Math.PI * 2);
+      });
     } else {
-      fCtx.lineWidth = 7.5;
-      fCtx.beginPath();
-      fCtx.arc(cx, mouthY - 36, 46, Math.PI * 0.28, Math.PI * 0.72);
-      fCtx.stroke();
+      // Vivid friendly resting smile so idle always looks alive and expressive!
+      strokeGlow(15, () => {
+        fCtx.arc(cx, mouthY - 38, 48, Math.PI * 0.20, Math.PI * 0.80);
+      });
     }
 
     fCtx.restore();
     faceTex.needsUpdate = true;
   }
 
-  // Eyes + Micro-HUD Ring Accents
+  // Eyes + Micro-HUD Ring Accents (positioned in upper visor band cleanly above mouth)
   const eyesRoot = new THREE.Group();
-  eyesRoot.position.set(0, 0.022, 0.299);
+  eyesRoot.position.set(0, 0.048, 0.299);
   headGroup.add(eyesRoot);
 
   function createEye(xPos) {
@@ -643,23 +678,23 @@ export function mountNovaBot3D(containerEl, opts = {}) {
     eyeWrap.position.set(xPos, 0, 0);
 
     const halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending })
+      new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending })
     );
-    halo.scale.set(0.32, 0.36, 1);
+    halo.scale.set(0.28, 0.30, 1);
     halo.position.z = -0.002;
     eyeWrap.add(halo);
 
-    const eyeGeo = new THREE.SphereGeometry(0.072, 24, 24);
-    eyeGeo.scale(0.84, 1.32, 0.22);
+    const eyeGeo = new THREE.SphereGeometry(0.062, 24, 24);
+    eyeGeo.scale(0.84, 1.24, 0.22);
     const eyeMesh = new THREE.Mesh(eyeGeo, cyanEmissiveMat.clone());
     eyeWrap.add(eyeMesh);
 
     const hudGroup = new THREE.Group();
     hudGroup.position.z = 0.003;
-    const arc1 = new THREE.Mesh(new THREE.RingGeometry(0.115, 0.123, 32, 1, 0.35, 1.65), hudRingMat.clone());
-    const arc2 = new THREE.Mesh(new THREE.RingGeometry(0.115, 0.123, 32, 1, Math.PI + 0.35, 1.65), hudRingMat.clone());
-    const arcInner = new THREE.Mesh(new THREE.RingGeometry(0.098, 0.102, 40), hudRingMat.clone());
-    arcInner.material.opacity = 0.25;
+    const arc1 = new THREE.Mesh(new THREE.RingGeometry(0.102, 0.109, 32, 1, 0.35, 1.65), hudRingMat.clone());
+    const arc2 = new THREE.Mesh(new THREE.RingGeometry(0.102, 0.109, 32, 1, Math.PI + 0.35, 1.65), hudRingMat.clone());
+    const arcInner = new THREE.Mesh(new THREE.RingGeometry(0.088, 0.092, 40), hudRingMat.clone());
+    arcInner.material.opacity = 0.24;
     hudGroup.add(arc1, arc2, arcInner);
     eyeWrap.add(hudGroup);
 
@@ -794,6 +829,7 @@ export function mountNovaBot3D(containerEl, opts = {}) {
   };
 
   function startSpatialBehavior(kind, durationMs) {
+    gestureName = "";
     const hw = getHalfFrustumW();
     const side = Math.random() > 0.5 ? 1 : -1;
     autoBehavior = kind;
@@ -816,10 +852,13 @@ export function mountNovaBot3D(containerEl, opts = {}) {
       startSpatialBehavior(name, durationMs);
       return;
     }
+    homeNow(true);
     gestureName = name;
     gestureStart = performance.now();
     gestureDur = durationMs || GESTURE_DURATIONS[name] || 1300;
     if (name === "dance") notifyBehavior("UNIT · GROOVING");
+    else if (name === "laugh") notifyBehavior("UNIT · LAUGHING");
+    else if (name === "wink") notifyBehavior("UNIT · WINKING");
     else if (name === "love") notifyBehavior("UNIT · HAPPY");
     else if (name === "sneeze") notifyBehavior("UNIT · ACHOO!");
     else if (name === "yawn") notifyBehavior("UNIT · STRETCHING");
@@ -1250,20 +1289,26 @@ export function mountNovaBot3D(containerEl, opts = {}) {
 
     if (frameCounter <= 2 || frameCounter % 2 === 0 || gestureName === "shock" || gestureName === "dance") {
       const hexStr = "#" + eyeColorHex.toString(16).padStart(6, "0");
-      drawVisorExpression(visorExpr, tPhase, hexStr, isSleep ? 0.45 : 0.96);
+      drawVisorExpression(visorExpr, tPhase, hexStr, isSleep ? 0.92 : 1.0);
     }
 
+    // Hide physical 3D eye spheres when visor draws custom hero eye art (love hearts, laugh arcs, wink eye, cool shades, dizzy spirals, sleep)
+    const customBothEyes = visorExpr === "love" || visorExpr === "laugh" || visorExpr === "cool" || visorExpr === "dizzy" || visorExpr === "sleep";
     const hudSpin = (isThink || gestureName === "scan" || gestureName === "shock" || gestureName === "dizzy" ? 3.4 : isListen ? 1.7 : 0.36) * dt;
     const cursorShiftX = (!isSleep && !isWake && !isThink) ? (isTypingLook ? -0.01 : cursorX * 0.025) : (isThink ? 0.022 : 0);
     const cursorShiftY = (!isSleep && !isWake && !isThink) ? (isTypingLook ? -0.024 : -cursorY * 0.018) : (isThink ? 0.018 : 0);
 
     for (const [idx, eye] of [leftEye, rightEye].entries()) {
+      const hideThisEye = customBothEyes || (visorExpr === "wink" && idx === 1);
+      eye.eyeMesh.visible = !hideThisEye;
+      eye.halo.visible = !hideThisEye;
+      eye.hudGroup.visible = !customBothEyes && !(visorExpr === "wink" && idx === 1);
       const targetEy = (idx === 1 && rEyeScaleYOverride !== null) ? rEyeScaleYOverride : eyeScaleY;
       eye.eyeMesh.material.emissive.setHex(eyeColorHex);
       eye.eyeMesh.material.emissiveIntensity = ledPower;
       eye.eyeMesh.scale.x += (eyeScaleX - eye.eyeMesh.scale.x) * lerp(15);
       eye.eyeMesh.scale.y += (targetEy - eye.eyeMesh.scale.y) * lerp(16);
-      eye.halo.material.opacity = isSleep || eyeScaleX < 0.25 ? 0.04 : 0.38;
+      eye.halo.material.opacity = isSleep || hideThisEye ? 0.0 : 0.34;
       eye.hudGroup.rotation.z += hudSpin * (idx === 0 ? 1 : -1);
       eye.eyeWrap.position.x += ((idx === 0 ? -0.185 : 0.185) + cursorShiftX - eye.eyeWrap.position.x) * lerp(10);
       eye.eyeWrap.position.y += (cursorShiftY - eye.eyeWrap.position.y) * lerp(10);

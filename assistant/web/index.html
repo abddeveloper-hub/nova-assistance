@@ -325,33 +325,8 @@
   body[data-state="waking"] .faceplate,
   body[data-state="listening"] .faceplate { border-color: rgba(var(--accent-rgb), 0.55); }
 
-  .fp-ticks {
-    width: calc(100% - 24px);
-    height: 5px;
-    margin-top: 2px;
-    background-image: repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 10px);
-    opacity: 0.65;
-    pointer-events: none;
-  }
-  .fp-backdrop-word {
-    position: absolute;
-    left: 14px;
-    right: 14px;
-    top: 52%;
-    transform: translateY(-50%);
-    text-align: center;
-    font-size: clamp(36px, 11vw, 56px);
-    font-weight: 900;
-    letter-spacing: -0.04em;
-    line-height: 1;
-    color: var(--text);
-    opacity: 0.045;
-    pointer-events: none;
-    user-select: none;
-    z-index: 1;
-    transition: opacity 0.3s ease, transform 0.3s ease;
-  }
-  body[data-surface="light"] .fp-backdrop-word { opacity: 0.06; }
+  .fp-ticks,
+  .fp-backdrop-word { display: none; }
 
   .fp-top {
     position: relative;
@@ -733,12 +708,6 @@
   /* Layout 2: MONOLITH (Nothing / Editorial Dot-Matrix Capsule) */
   body[data-layout="monolith"] .console-top { border-radius: 18px; }
   body[data-layout="monolith"] .faceplate { border-radius: 20px; border-color: var(--border); }
-  body[data-layout="monolith"] .fp-ticks { opacity: 0.22; }
-  body[data-layout="monolith"] .fp-backdrop-word {
-    font-size: clamp(44px, 14vw, 68px);
-    opacity: 0.085;
-    letter-spacing: -0.055em;
-  }
   body[data-layout="monolith"] .dock-pill {
     border-radius: 16px;
     align-items: center;
@@ -754,31 +723,10 @@
   body[data-layout="monolith"] .send-btn,
   body[data-layout="monolith"] .mic-btn { border-radius: 50%; width: 38px; height: 38px; box-shadow: none; }
 
-  /* Layout 3: COCKPIT (Tactical Studio Instrument + Viewfinder Reticles) */
+  /* Layout 3: COCKPIT (Tactical Studio Instrument — Plain Bot Bay) */
   body[data-layout="cockpit"] .console-top,
   body[data-layout="cockpit"] .faceplate,
   body[data-layout="cockpit"] .composer { border-radius: 8px; }
-  body[data-layout="cockpit"] .faceplate {
-    background-image: repeating-linear-gradient(0deg, rgba(var(--accent-rgb), 0.028) 0 1px, transparent 1px 18px);
-  }
-  body[data-layout="cockpit"] .faceplate::before {
-    content: "";
-    position: absolute;
-    inset: 34px 10px 26px;
-    pointer-events: none;
-    background:
-      linear-gradient(var(--accent), var(--accent)) left top / 12px 1.5px no-repeat,
-      linear-gradient(var(--accent), var(--accent)) left top / 1.5px 12px no-repeat,
-      linear-gradient(var(--accent), var(--accent)) right top / 12px 1.5px no-repeat,
-      linear-gradient(var(--accent), var(--accent)) right top / 1.5px 12px no-repeat,
-      linear-gradient(var(--accent), var(--accent)) left bottom / 12px 1.5px no-repeat,
-      linear-gradient(var(--accent), var(--accent)) left bottom / 1.5px 12px no-repeat,
-      linear-gradient(var(--accent), var(--accent)) right bottom / 12px 1.5px no-repeat,
-      linear-gradient(var(--accent), var(--accent)) right bottom / 1.5px 12px no-repeat;
-    opacity: 0.48;
-    z-index: 2;
-  }
-  body[data-layout="cockpit"] .fp-ticks { display: none; }
   body[data-layout="cockpit"] .dock-pill {
     border-radius: 6px;
     border-style: solid;
